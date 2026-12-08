@@ -60,15 +60,15 @@ export default function Navbar({
 
   return (
     <header
-      className={`rounded-2xl border p-4 sm:p-5 mb-6 transition ${
+      className={`sticky top-3 z-40 rounded-2xl border p-3.5 sm:p-4 mb-6 backdrop-blur-md transition ${
         darkMode
-          ? 'bg-slate-800/95 border-slate-700/80 text-slate-100'
-          : 'bg-white border-slate-200/80 text-slate-800 shadow-2xs'
+          ? 'bg-slate-800/95 border-slate-700/80 text-slate-100 shadow-lg'
+          : 'bg-white/95 border-slate-200/80 text-slate-800 shadow-sm'
       }`}
     >
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3.5 border-b border-slate-200/70 dark:border-slate-700/70">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-slate-200/70 dark:border-slate-700/70">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-xl bg-sky-600 text-white flex items-center justify-center font-extrabold text-lg shrink-0 shadow-xs">
+          <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
             SB
           </div>
           <div className="min-w-0">
@@ -109,12 +109,12 @@ export default function Navbar({
         </div>
       </div>
 
-      <div className="pt-3 flex items-center justify-between gap-2">
-        <nav className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar flex-1">
+      <div className="pt-2.5 flex items-center justify-between gap-2">
+        <nav className="flex items-center gap-2 overflow-x-auto pb-0.5 flex-1">
           <button
             type="button"
             onClick={onToggleDark}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold border shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-3 py-2 rounded-xl text-xs font-bold border shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer ${
               darkMode
                 ? 'bg-slate-700 border-slate-600 text-amber-300 hover:bg-slate-600'
                 : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -131,7 +131,7 @@ export default function Navbar({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1.5 border transition ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1.5 border transition ${
                   active
                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
                     : darkMode
@@ -151,7 +151,7 @@ export default function Navbar({
             type="button"
             onClick={onRefresh}
             disabled={refreshing}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            className="px-3 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
           >
             <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
             รีเฟรช

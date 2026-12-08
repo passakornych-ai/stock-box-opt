@@ -28,6 +28,7 @@ export default function ReportsPage() {
   const [rawRows, setRawRows] = useState<PendingTransaction[]>([])
   const [pendingCount, setPendingCount] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [todayStr, setTodayStr] = useState('')
 
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'RECEIVE' | 'ISSUE' | 'MOVE'>('ALL')
   const [searchText, setSearchText] = useState('')
@@ -49,6 +50,7 @@ export default function ReportsPage() {
   }
 
   useEffect(() => {
+    setTodayStr(new Date().toISOString().slice(0, 10))
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
@@ -104,10 +106,11 @@ export default function ReportsPage() {
     })
   }, [docSummaries, typeFilter, dateFilter, searchText, sortAsc])
 
-  const todayStr = new Date().toISOString().slice(0, 10)
   const totalDocs = docSummaries.length
   const totalItemsAllDocs = docSummaries.reduce((s, d) => s + d.item_count, 0)
-  const todayDocs = docSummaries.filter((d) => (d.created_at || '').startsWith(todayStr)).length
+  const todayDocs = todayStr
+    ? docSummaries.filter((d) => (d.created_at || '').startsWith(todayStr)).length
+    : 0
 
   const handleCopy = (docNo: string) => {
     navigator.clipboard.writeText(docNo)
@@ -118,6 +121,7 @@ export default function ReportsPage() {
   const handleExportExcel = () => {
     const allowedDocs = new Set(filteredDocs.map((d) => d.doc_no))
     const detailRows = rawRows.filter((r) => allowedDocs.has(r.doc_no))
+    const exportDate = new Date().toISOString().slice(0, 10)
 
     const ws = XLSX.utils.json_to_sheet(
       detailRows.map((r) => ({
@@ -138,7 +142,7 @@ export default function ReportsPage() {
     )
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Report_Receive_Issue_Move')
-    XLSX.writeFile(wb, `Report_StockBox_${todayStr}.xlsx`)
+    XLSX.writeFile(wb, `Report_StockBox_${exportDate}.xlsx`)
   }
 
   const cardCls = `p-5 rounded-2xl border transition ${
@@ -169,7 +173,6 @@ export default function ReportsPage() {
           refreshing={loading}
         />
 
-        {/* กรอบสีส้ม รูปที่ 2 */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           <div className={cardCls}>
             <div className="text-xs font-bold text-slate-400 mb-2">TOTAL DOCUMENTS</div>
@@ -248,7 +251,6 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* กรอบสีเขียว รูปที่ 2: แสดงจำนวนที่ทำรายการในเลขที่เอกสาร */}
         <div
           className={`rounded-2xl border overflow-x-auto ${
             darkMode

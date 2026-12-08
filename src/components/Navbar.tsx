@@ -5,6 +5,7 @@ import {
   Sun,
   Moon,
   Package,
+  ClipboardEdit,
   ArrowDownToLine,
   ArrowUpFromLine,
   ArrowLeftRight,
@@ -43,6 +44,7 @@ export default function Navbar({
 
   const navItems = [
     { href: '/dashboard', label: 'สต๊อกคงเหลือ', icon: Package },
+    { href: '/form', label: 'ทำรายการ', icon: ClipboardEdit },
     { href: '/receive', label: 'รับกล่องเข้าคลัง', icon: ArrowDownToLine },
     { href: '/issue', label: 'เบิกใช้กล่อง', icon: ArrowUpFromLine },
     { href: '/move', label: 'ย้ายตำแหน่ง', icon: ArrowLeftRight },

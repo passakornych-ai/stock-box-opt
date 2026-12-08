@@ -8,7 +8,6 @@ import Navbar from '@/components/Navbar'
 
 const supabase = createClient()
 
-
 export default function LocationsPage() {
   const router = useRouter()
 

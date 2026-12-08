@@ -21,6 +21,7 @@ import Navbar from '@/components/Navbar'
 const supabase = createClient()
 
 type TxTabType = 'RECEIVE' | 'ISSUE' | 'MOVE'
+type StatusFilterType = 'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED'
 
 interface DocSummaryRow {
   doc_no: string
@@ -43,6 +44,7 @@ export default function ReportsPage() {
   const [todayStr, setTodayStr] = useState('')
 
   const [activeTab, setActiveTab] = useState<TxTabType>('RECEIVE')
+  const [statusFilter, setStatusFilter] = useState<StatusFilterType>('ALL')
   const [searchText, setSearchText] = useState('')
   const [dateFilter, setDateFilter] = useState('')
   const [sortAsc, setSortAsc] = useState(false)
@@ -81,6 +83,8 @@ export default function ReportsPage() {
   const docSummaries = useMemo<DocSummaryRow[]>(() => {
     const map = new Map<string, DocSummaryRow>()
     for (const row of rawRows) {
+      if (statusFilter !== 'ALL' && row.status !== statusFilter) continue
+
       const existing = map.get(row.doc_no)
       if (!existing) {
         map.set(row.doc_no, {
@@ -99,7 +103,7 @@ export default function ReportsPage() {
       }
     }
     return Array.from(map.values())
-  }, [rawRows])
+  }, [rawRows, statusFilter])
 
   const tabCounts = useMemo(() => {
     return {
@@ -150,6 +154,7 @@ export default function ReportsPage() {
 
   const exportRowsToExcel = (rowsToExport: PendingTransaction[], filePrefix: string) => {
     const exportDate = new Date().toISOString().slice(0, 10)
+    const statusSuffix = statusFilter === 'ALL' ? '' : `_${statusFilter}`
     const ws = XLSX.utils.json_to_sheet(
       rowsToExport.map((r) => ({
         DOC_NO: r.doc_no,
@@ -171,7 +176,7 @@ export default function ReportsPage() {
     )
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, activeTab)
-    XLSX.writeFile(wb, `${filePrefix}_${exportDate}.xlsx`)
+    XLSX.writeFile(wb, `${filePrefix}${statusSuffix}_${exportDate}.xlsx`)
   }
 
   const handleExportTabExcel = () => {
@@ -233,7 +238,7 @@ export default function ReportsPage() {
             <div className="text-xs font-bold text-slate-400 mb-2">TOTAL DOCUMENTS</div>
             <div className="text-3xl font-extrabold text-sky-600 mb-1">{totalDocs}</div>
             <div className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              จำนวนเอกสาร เบิก,ใช้,ย้าย ทั้งหมด
+              จำนวนเอกสาร เบิก,ใช้,ย้าย ตามตัวกรอง
             </div>
           </div>
 
@@ -256,7 +261,6 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* แถบค้นหา + 3 แท็บในกรอบสีเขียว */}
         <div
           className={`p-4 sm:p-5 rounded-2xl border mb-5 space-y-3.5 ${
             darkMode
@@ -265,6 +269,17 @@ export default function ReportsPage() {
           }`}
         >
           <div className="flex flex-wrap items-center gap-3">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilterType)}
+              className={`${fieldCls} font-semibold`}
+            >
+              <option value="ALL">สถานะ: ทั้งหมด</option>
+              <option value="APPROVED">อนุมัติแล้ว</option>
+              <option value="PENDING">รออนุมัติ</option>
+              <option value="REJECTED">ปฏิเสธแล้ว</option>
+            </select>
+
             <input
               type="text"
               value={searchText}
@@ -282,7 +297,6 @@ export default function ReportsPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            {/* 3 แท็บชุดรายการ: รับเข้าคลัง / เบิกใช้ / ย้ายตำแหน่ง */}
             <div className="flex flex-wrap items-center gap-2">
               {tabItems.map((t) => {
                 const Icon = t.icon
@@ -336,7 +350,6 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* ตารางชุดเอกสารของแท็บที่เลือก (กดแถวเพื่อดูรายการข้างใน) */}
         <div
           className={`rounded-2xl border overflow-x-auto ${
             darkMode
@@ -377,7 +390,7 @@ export default function ReportsPage() {
               {filteredDocs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-sm text-slate-400">
-                    ไม่พบชุดเอกสารในหมวดนี้
+                    ไม่พบชุดเอกสารตามเงื่อนไขที่เลือก
                   </td>
                 </tr>
               ) : (
@@ -467,7 +480,6 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {/* Modal แสดงรายการย่อยทั้งหมดในเลขที่เอกสารที่กดเลือก */}
       {selectedDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div

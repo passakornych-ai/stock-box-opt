@@ -6,6 +6,9 @@ import {
   Moon,
   Package,
   ClipboardEdit,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ArrowLeftRight,
   FileSpreadsheet,
   MapPin,
   ShieldCheck,
@@ -42,6 +45,9 @@ export default function Navbar({
   const navItems = [
     { href: '/dashboard', label: 'สต๊อกคงเหลือ', icon: Package },
     { href: '/form', label: 'ทำรายการ', icon: ClipboardEdit },
+    { href: '/receive', label: 'รับกล่องเข้าคลัง', icon: ArrowDownToLine },
+    { href: '/issue', label: 'เบิกใช้กล่อง', icon: ArrowUpFromLine },
+    { href: '/move', label: 'ย้ายตำแหน่ง', icon: ArrowLeftRight },
     { href: '/reports', label: 'รายการ เบิก,ใช้,ย้าย', icon: FileSpreadsheet },
     { href: '/locations', label: 'ผัง Location', icon: MapPin },
   ]
@@ -52,13 +58,6 @@ export default function Navbar({
       label: pendingCount > 0 ? `รออนุมัติ (${pendingCount})` : 'ตรวจสอบ/อนุมัติ',
       icon: ShieldCheck,
     })
-  }
-
-  const isFormSection = (href: string) => {
-    if (href === '/form') {
-      return ['/form', '/receive', '/issue', '/move'].includes(pathname || '')
-    }
-    return pathname === href
   }
 
   return (
@@ -129,7 +128,7 @@ export default function Navbar({
 
           {navItems.map((item) => {
             const Icon = item.icon
-            const active = isFormSection(item.href)
+            const active = pathname === item.href
             return (
               <Link
                 key={item.href}

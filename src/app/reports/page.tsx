@@ -1,56 +1,55 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import * as XLSX from 'xlsx'
-import { Copy, Check, Download, ArrowUpDown } from 'lucide-react'
+import { Plus, Pencil, Trash2, Send } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { SessionUser, PendingTransaction } from '@/lib/types'
+import { SessionUser } from '@/lib/types'
+import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 import Navbar from '@/components/Navbar'
+import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
 
-interface DocSummaryRow {
-  doc_no: string
-  tx_type: 'RECEIVE' | 'ISSUE' | 'MOVE'
-  created_at: string
-  created_by: string
-  item_count: number
-  total_qty: number
-  status: string
+interface ReceiveDraftItem {
+  id: string
+  lot_no: string
+  part_name: string
+  type_carton: string
+  location_name: string
+  qty: number
+  sub_type: string
 }
 
-export default function ReportsPage() {
+export default function ReceivePage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
-  const [rawRows, setRawRows] = useState<PendingTransaction[]>([])
-  const [pendingCount, setPendingCount] = useState(0)
-  const [loading, setLoading] = useState(false)
-  const [todayStr, setTodayStr] = useState('')
 
-  const [typeFilter, setTypeFilter] = useState<'ALL' | 'RECEIVE' | 'ISSUE' | 'MOVE'>('ALL')
-  const [searchText, setSearchText] = useState('')
-  const [dateFilter, setDateFilter] = useState('')
-  const [sortAsc, setSortAsc] = useState(false)
-  const [copiedDoc, setCopiedDoc] = useState<string | null>(null)
+  const [products, setProducts] = useState<any[]>([])
+  const [typeCartons, setTypeCartons] = useState<any[]>([])
+  const [locations, setLocations] = useState<any[]>([])
 
-  const loadReports = async () => {
-    setLoading(true)
-    const { data } = await supabase
-      .from('pending_transactions')
-      .select('*')
-      .order('created_at', { ascending: false })
+  const [docNo, setDocNo] = useState('')
+  const [lotNo, setLotNo] = useState('')
+  const [partName, setPartName] = useState('')
+  const [typeCarton, setTypeCarton] = useState('-')
+  const [locationName, setLocationName] = useState('')
+  const [qty, setQty] = useState<number>(1)
+  const [subType, setSubType] = useState('กล่องรับเข้าคลัง')
+  const [timestamp, setTimestamp] = useState('')
 
-    const list = (data || []) as PendingTransaction[]
-    setRawRows(list)
-    setPendingCount(list.filter((r) => r.status === 'PENDING').length)
-    setLoading(false)
-  }
+  const [items, setItems] = useState<ReceiveDraftItem[]>([])
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
+    msg: '',
+    type: 'success',
+  })
 
   useEffect(() => {
-    setTodayStr(new Date().toISOString().slice(0, 10))
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
@@ -60,101 +59,170 @@ export default function ReportsPage() {
       return unsubscribe
     }
     setUser(JSON.parse(raw))
-    loadReports()
 
-    return unsubscribe
+    const now = new Date()
+    setLotNo(now.toISOString().split('T')[0])
+    setTimestamp(formatThaiTimestamp(now))
+
+    const init = async () => {
+      setDocNo(await generateDocNumber('รับเข้าคลัง'))
+      const [{ data: p }, { data: tc }, { data: loc }] = await Promise.all([
+        supabase.from('products').select('*').order('part_name'),
+        supabase.from('types_cartons').select('*').order('type_name'),
+        supabase.from('locations').select('*').order('location_name'),
+      ])
+      if (p) setProducts(p)
+      if (tc) setTypeCartons(tc)
+      if (loc) setLocations(loc)
+    }
+    init()
+
+    const timer = setInterval(() => setTimestamp(formatThaiTimestamp(new Date())), 1000)
+    return () => {
+      clearInterval(timer)
+      unsubscribe()
+    }
   }, [router])
 
-  const docSummaries = useMemo<DocSummaryRow[]>(() => {
-    const map = new Map<string, DocSummaryRow>()
-    for (const row of rawRows) {
-      const existing = map.get(row.doc_no)
-      if (!existing) {
-        map.set(row.doc_no, {
-          doc_no: row.doc_no,
-          tx_type: row.tx_type,
-          created_at: row.created_at,
-          created_by: row.created_by,
-          item_count: 1,
-          total_qty: Number(row.qty) || 0,
-          status: row.status,
-        })
-      } else {
-        existing.item_count += 1
-        existing.total_qty += Number(row.qty) || 0
-      }
-    }
-    return Array.from(map.values())
-  }, [rawRows])
+  const handlePartChange = (val: string) => {
+    setPartName(val)
+    const found = products.find((item) => item.part_name === val)
+    if (found?.type_name) setTypeCarton(found.type_name)
+  }
 
-  const filteredDocs = useMemo(() => {
-    const list = docSummaries.filter((d) => {
-      if (typeFilter !== 'ALL' && d.tx_type !== typeFilter) return false
-      if (dateFilter && !(d.created_at || '').startsWith(dateFilter)) return false
-      if (!searchText.trim()) return true
-      const q = searchText.toLowerCase()
-      return (
-        d.doc_no.toLowerCase().includes(q) ||
-        d.created_by.toLowerCase().includes(q)
+  const resetFormFields = () => {
+    setPartName('')
+    setTypeCarton('-')
+    setLocationName('')
+    setQty(1)
+    setSubType('กล่องรับเข้าคลัง')
+    setEditingId(null)
+  }
+
+  const handleSaveDraftItem = () => {
+    const fallbackLot = new Date().toISOString().split('T')[0]
+    const cleanLoc = locationName.trim().toUpperCase() || '-'
+    const cleanQty = Number(qty) || 1
+    const cleanLot = lotNo || fallbackLot
+
+    if (editingId) {
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === editingId
+            ? {
+                ...row,
+                lot_no: cleanLot,
+                part_name: partName || '-',
+                type_carton: typeCarton || '-',
+                location_name: cleanLoc,
+                qty: cleanQty,
+                sub_type: subType || 'กล่องรับเข้าคลัง',
+              }
+            : row
+        )
       )
-    })
+      setToast({ msg: 'อัปเดตรายการที่เลือกเรียบร้อยแล้ว', type: 'success' })
+      resetFormFields()
+      return
+    }
 
-    return [...list].sort((a, b) => {
-      const tA = new Date(a.created_at || 0).getTime()
-      const tB = new Date(b.created_at || 0).getTime()
-      return sortAsc ? tA - tB : tB - tA
-    })
-  }, [docSummaries, typeFilter, dateFilter, searchText, sortAsc])
-
-  const totalDocs = docSummaries.length
-  const totalItemsAllDocs = docSummaries.reduce((s, d) => s + d.item_count, 0)
-  const todayDocs = todayStr
-    ? docSummaries.filter((d) => (d.created_at || '').startsWith(todayStr)).length
-    : 0
-
-  const handleCopy = (docNo: string) => {
-    navigator.clipboard.writeText(docNo)
-    setCopiedDoc(docNo)
-    setTimeout(() => setCopiedDoc(null), 1200)
+    const newItem: ReceiveDraftItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      lot_no: cleanLot,
+      part_name: partName || '-',
+      type_carton: typeCarton || '-',
+      location_name: cleanLoc,
+      qty: cleanQty,
+      sub_type: subType || 'กล่องรับเข้าคลัง',
+    }
+    setItems((prev) => [...prev, newItem])
+    setToast({ msg: 'เพิ่มรายการเข้ารอ อนุมัติแล้ว', type: 'success' })
+    resetFormFields()
   }
 
-  const handleExportExcel = () => {
-    const allowedDocs = new Set(filteredDocs.map((d) => d.doc_no))
-    const detailRows = rawRows.filter((r) => allowedDocs.has(r.doc_no))
-
-    const ws = XLSX.utils.json_to_sheet(
-      detailRows.map((r) => ({
-        DOC_NO: r.doc_no,
-        TX_TYPE: r.tx_type,
-        PART_NAME: r.part_name,
-        TYPE_CARTON: r.type_carton || '-',
-        LOT_NO: r.lot_no || '-',
-        FROM_LOCATION: r.location_name || '-',
-        TO_LOCATION: r.new_location_name || '-',
-        QTY: r.qty,
-        ORDER_NUMBER: r.order_number || '-',
-        SERVICE_TAG: r.service_tag || '-',
-        STATUS: r.status,
-        CREATED_BY: r.created_by,
-        CREATED_AT: r.created_at,
-      }))
-    )
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Report_Receive_Issue_Move')
-    const fileDate = todayStr || new Date().toISOString().slice(0, 10)
-    XLSX.writeFile(wb, `Report_StockBox_${fileDate}.xlsx`)
+  const handleEditItem = (row: ReceiveDraftItem) => {
+    setEditingId(row.id)
+    setLotNo(row.lot_no)
+    setPartName(row.part_name === '-' ? '' : row.part_name)
+    setTypeCarton(row.type_carton || '-')
+    setLocationName(row.location_name === '-' ? '' : row.location_name)
+    setQty(row.qty)
+    setSubType(row.sub_type || 'กล่องรับเข้าคลัง')
   }
 
-  const cardCls = `p-5 rounded-2xl border transition ${
-    darkMode
-      ? 'bg-slate-800/90 border-slate-700/80'
-      : 'bg-white border-slate-200/80 shadow-2xs'
-  }`
+  const handleRemoveItem = (id: string) => {
+    setItems((prev) => prev.filter((item) => item.id !== id))
+    if (editingId === id) resetFormFields()
+  }
 
-  const fieldCls = `px-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
+  const handleOpenConfirm = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!user) return
+    setConfirmOpen(true)
+  }
+
+  const handleConfirmSend = async () => {
+    if (!user) return
+    const fallbackLot = new Date().toISOString().split('T')[0]
+    const listToSend: ReceiveDraftItem[] =
+      items.length > 0
+        ? items
+        : [
+            {
+              id: 'single',
+              lot_no: lotNo || fallbackLot,
+              part_name: partName || '-',
+              type_carton: typeCarton || '-',
+              location_name: locationName.trim().toUpperCase() || '-',
+              qty: Number(qty) || 1,
+              sub_type: subType || 'กล่องรับเข้าคลัง',
+            },
+          ]
+
+    setSaving(true)
+    const activeDocNo = docNo || (await generateDocNumber('รับเข้าคลัง'))
+
+    const payload = listToSend.map((row) => ({
+      doc_no: activeDocNo,
+      tx_type: 'RECEIVE',
+      part_name: row.part_name,
+      type_carton: row.type_carton,
+      lot_no: row.lot_no,
+      new_location_name: row.location_name,
+      qty: row.qty,
+      sub_type: row.sub_type,
+      status: 'PENDING',
+      created_by: user.username,
+    }))
+
+    const { error } = await supabase.from('pending_transactions').insert(payload)
+
+    setSaving(false)
+    setConfirmOpen(false)
+
+    if (error) {
+      setToast({ msg: `ส่งรายการไม่สำเร็จ: ${error.message}`, type: 'error' })
+      return
+    }
+
+    setToast({
+      msg: `ส่งเลขที่ ${activeDocNo} (${payload.length} รายการ) สถานะ รอ อนุมัติเรียบร้อยแล้ว`,
+      type: 'success',
+    })
+    setTimeout(() => router.push('/dashboard'), 900)
+  }
+
+  const totalCount = items.length > 0 ? items.length : 1
+
+  const inputCls = `w-full px-4 py-2.5 rounded-xl border text-sm outline-none transition ${
     darkMode
       ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-sky-500'
-      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
+      : 'bg-slate-50/70 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
+  }`
+  const roCls = `w-full px-4 py-2.5 rounded-xl border text-sm font-semibold cursor-not-allowed select-none ${
+    darkMode
+      ? 'bg-slate-900 border-slate-700/80 text-slate-400'
+      : 'bg-slate-100 border-slate-200 text-slate-600'
   }`
 
   return (
@@ -166,194 +234,290 @@ export default function ReportsPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
         <Navbar
           user={user}
-          pendingCount={pendingCount}
           darkMode={darkMode}
           onToggleDark={() => setSavedDarkMode(!darkMode)}
-          onRefresh={loadReports}
-          refreshing={loading}
         />
 
-        {/* กรอบสีส้ม รูปที่ 2 */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          <div className={cardCls}>
-            <div className="text-xs font-bold text-slate-400 mb-2">TOTAL DOCUMENTS</div>
-            <div className="text-3xl font-extrabold text-sky-600 mb-1">{totalDocs}</div>
-            <div className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              จำนวนเอกสาร เบิก,ใช้,ย้าย ทั้งหมด
-            </div>
-          </div>
-
-          <div className={cardCls}>
-            <div className="text-xs font-bold text-slate-400 mb-2">TOTAL ITEMS IN DOCS</div>
-            <div className="text-3xl font-extrabold text-emerald-600 mb-1">
-              {totalItemsAllDocs}
-            </div>
-            <div className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              ยอดรวมจำนวนรายการที่ทำในเอกสาร
-            </div>
-          </div>
-
-          <div className={cardCls}>
-            <div className="text-xs font-bold text-slate-400 mb-2">TODAY RECORDS</div>
-            <div className="text-3xl font-extrabold text-indigo-600 mb-1">{todayDocs}</div>
-            <div className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              เอกสารที่ทำรายการวันนี้
-            </div>
-          </div>
-        </div>
-
-        <div
-          className={`p-4 sm:p-5 rounded-2xl border mb-5 flex flex-wrap items-center gap-3 ${
-            darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-2xs'
-          }`}
-        >
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as any)}
-            className={`${fieldCls} font-semibold`}
+        <div className="max-w-3xl mx-auto space-y-6">
+          <div
+            className={`rounded-2xl border p-6 sm:p-7 ${
+              darkMode
+                ? 'bg-slate-800/90 border-slate-700/80'
+                : 'bg-white border-slate-200/80 shadow-2xs'
+            }`}
           >
-            <option value="ALL">ประเภท: ทั้งหมด (เบิก,ใช้,ย้าย)</option>
-            <option value="RECEIVE">รับเข้าคลัง</option>
-            <option value="ISSUE">เบิกใช้</option>
-            <option value="MOVE">ย้ายตำแหน่ง</option>
-          </select>
+            <div className="mb-6">
+              <h1 className="text-lg font-bold">1. รับกล่องเข้าคลัง (Receive)</h1>
+              <p className={`text-xs mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                เพิ่มหลายรายการภายใต้เลขที่เอกสารเดียวกันเพื่อทำรายงาน ข้อมูลจะบันทึกลงสต๊อกจริงเมื่อ Admin อนุมัติเท่านั้น
+              </p>
+            </div>
 
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="ค้นหาเลขที่เอกสาร หรือผู้สร้าง..."
-            className={`${fieldCls} flex-1 min-w-[200px]`}
-          />
+            <form onSubmit={handleOpenConfirm} className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1.5">
+                    ReceiveNO (ล็อกไม่ให้แก้ไข)
+                  </label>
+                  <input type="text" readOnly tabIndex={-1} value={docNo} className={roCls} />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1.5">
+                    ทำรายการล่าสุด
+                  </label>
+                  <input type="text" readOnly tabIndex={-1} value={timestamp} className={roCls} />
+                </div>
+              </div>
 
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className={fieldCls}
-          />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold mb-1.5">Lot</label>
+                  <input
+                    type="date"
+                    value={lotNo}
+                    onChange={(e) => setLotNo(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1.5">
+                    Carton Part (Products)
+                  </label>
+                  <select
+                    value={partName}
+                    onChange={(e) => handlePartChange(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">-- เลือก Carton Part --</option>
+                    {products.map((p) => (
+                      <option key={p.product_id} value={p.part_name}>
+                        {p.part_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-          <div className="flex items-center gap-3 ml-auto">
-            <span className="text-xs font-bold text-slate-400">
-              SHOWING:{' '}
-              <span className="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-700">
-                {filteredDocs.length}
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Download size={16} /> Export .xlsx
-            </button>
-          </div>
-        </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold mb-1.5">
+                    Type Carton (Types_Cartons)
+                  </label>
+                  <select
+                    value={typeCarton}
+                    onChange={(e) => setTypeCarton(e.target.value)}
+                    className={inputCls}
+                  >
+                    {typeCartons.map((tc) => (
+                      <option key={tc.type_id} value={tc.type_name}>
+                        {tc.type_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1.5">
+                    Location (Locations)
+                  </label>
+                  <input
+                    list="loc-list"
+                    value={locationName}
+                    onChange={(e) => setLocationName(e.target.value.toUpperCase())}
+                    placeholder="พิมพ์หรือเลือก Location"
+                    className={inputCls}
+                  />
+                  <datalist id="loc-list">
+                    {locations.map((l) => (
+                      <option key={l.location_id} value={l.location_name} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
 
-        {/* กรอบสีเขียว รูปที่ 2: แสดงจำนวนที่ทำรายการในเลขที่เอกสาร */}
-        <div
-          className={`rounded-2xl border overflow-x-auto ${
-            darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-2xs'
-          }`}
-        >
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr
-                className={`border-b text-xs font-bold uppercase ${
-                  darkMode
-                    ? 'border-slate-700 text-slate-400 bg-slate-900/40'
-                    : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
-                }`}
-              >
-                <th className="py-3.5 px-4">เลขที่เอกสาร</th>
-                <th className="py-3.5 px-4">ประเภท</th>
-                <th className="py-3.5 px-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold mb-1.5">QTY</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={qty}
+                    onChange={(e) => setQty(Number(e.target.value))}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1.5">Type</label>
+                  <select
+                    value={subType}
+                    onChange={(e) => setSubType(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="กล่องรับเข้าคลัง">กล่องรับเข้าคลัง</option>
+                    <option value="กล่องนอกรายการ">กล่องนอกรายการ</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleSaveDraftItem}
+                  className={`flex-1 py-3 px-4 rounded-xl border font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+                    darkMode
+                      ? 'bg-slate-700/80 border-slate-600 text-sky-300 hover:bg-slate-700'
+                      : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                  }`}
+                >
+                  <Plus size={17} />
+                  {editingId ? 'บันทึกการแก้ไขรายการ' : 'เพิ่มรายการนี้เข้ารอ อนุมัติ'}
+                </button>
+
+                {editingId && (
                   <button
                     type="button"
-                    onClick={() => setSortAsc((p) => !p)}
-                    className="inline-flex items-center gap-1 cursor-pointer hover:text-sky-600"
+                    onClick={resetFormFields}
+                    className={`py-3 px-4 rounded-xl border text-sm font-semibold transition cursor-pointer ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'
+                        : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200'
+                    }`}
                   >
-                    วันที่ทำรายการ <ArrowUpDown size={13} />
+                    ยกเลิกแก้ไข
                   </button>
-                </th>
-                <th className="py-3.5 px-4">ผู้สร้าง</th>
-                <th className="py-3.5 px-4 text-right">จำนวนรายการ</th>
-              </tr>
-            </thead>
-            <tbody
-              className={`divide-y ${
-                darkMode ? 'divide-slate-700/70' : 'divide-slate-100'
+                )}
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                >
+                  <Send size={16} />
+                  {items.length > 0
+                    ? `ส่งรายการทั้งหมด (${items.length} รายการ) • รอ อนุมัติ`
+                    : 'ส่งรายการ • รอ อนุมัติ'}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {items.length > 0 && (
+            <div
+              className={`rounded-2xl border p-5 sm:p-6 ${
+                darkMode
+                  ? 'bg-slate-800/90 border-slate-700/80'
+                  : 'bg-white border-slate-200/80 shadow-2xs'
               }`}
             >
-              {filteredDocs.map((doc) => (
-                <tr
-                  key={doc.doc_no}
-                  className={darkMode ? 'hover:bg-slate-700/35' : 'hover:bg-slate-50/80'}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="text-base font-bold">
+                    รายการที่เพิ่มไว้ รอ อนุมัติ ({items.length} รายการ)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    เลขที่เอกสารรายงาน: <strong className="font-mono">{docNo}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setItems([])
+                    resetFormFields()
+                  }}
+                  className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
                 >
-                  <td className="py-3.5 px-4 font-mono text-xs font-bold">
-                    <div className="flex items-center gap-2">
-                      <span>{doc.doc_no}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(doc.doc_no)}
-                        className={`px-2 py-0.5 text-xs font-sans border rounded-md inline-flex items-center gap-1 cursor-pointer ${
-                          darkMode
-                            ? 'border-slate-600 text-slate-300 hover:bg-slate-700'
-                            : 'border-slate-200 text-slate-500 hover:bg-slate-100'
-                        }`}
-                      >
-                        {copiedDoc === doc.doc_no ? (
-                          <Check size={12} className="text-emerald-600" />
-                        ) : (
-                          <Copy size={12} />
-                        )}
-                        Copy
-                      </button>
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                        doc.tx_type === 'RECEIVE'
-                          ? 'bg-sky-100 text-sky-700'
-                          : doc.tx_type === 'ISSUE'
-                          ? 'bg-amber-100 text-amber-700'
-                          : 'bg-indigo-100 text-indigo-700'
+                  ล้างทั้งหมด
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr
+                      className={`border-b text-xs font-bold uppercase ${
+                        darkMode
+                          ? 'border-slate-700 text-slate-400'
+                          : 'border-slate-200 text-slate-500'
                       }`}
                     >
-                      {doc.tx_type === 'RECEIVE'
-                        ? 'รับเข้าคลัง'
-                        : doc.tx_type === 'ISSUE'
-                        ? 'เบิกใช้'
-                        : 'ย้ายตำแหน่ง'}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 font-mono text-xs">
-                    {doc.created_at
-                      ? new Date(doc.created_at).toLocaleString('th-TH', {
-                          year: 'numeric',
-                          month: '2-digit',
-                          day: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })
-                      : '-'}
-                  </td>
-                  <td className="py-3.5 px-4 text-xs font-semibold">{doc.created_by}</td>
-                  <td className="py-3.5 px-4 text-right font-extrabold">
-                    {doc.item_count} รายการ
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      <th className="py-2.5 px-3">#</th>
+                      <th className="py-2.5 px-3">Lot</th>
+                      <th className="py-2.5 px-3">Carton Part</th>
+                      <th className="py-2.5 px-3">Type Carton</th>
+                      <th className="py-2.5 px-3">Location</th>
+                      <th className="py-2.5 px-3 text-right">QTY</th>
+                      <th className="py-2.5 px-3">Type</th>
+                      <th className="py-2.5 px-3 text-center">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody
+                    className={`divide-y ${
+                      darkMode ? 'divide-slate-700/70' : 'divide-slate-100'
+                    }`}
+                  >
+                    {items.map((row, index) => (
+                      <tr
+                        key={row.id}
+                        className={
+                          editingId === row.id
+                            ? darkMode
+                              ? 'bg-sky-950/35'
+                              : 'bg-sky-50/80'
+                            : ''
+                        }
+                      >
+                        <td className="py-2.5 px-3 font-semibold">{index + 1}</td>
+                        <td className="py-2.5 px-3 font-mono text-xs">{row.lot_no}</td>
+                        <td className="py-2.5 px-3 font-bold">{row.part_name}</td>
+                        <td className="py-2.5 px-3">{row.type_carton}</td>
+                        <td className="py-2.5 px-3">{row.location_name}</td>
+                        <td className="py-2.5 px-3 text-right font-bold">{row.qty}</td>
+                        <td className="py-2.5 px-3 text-xs">{row.sub_type}</td>
+                        <td className="py-2.5 px-3 text-center">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEditItem(row)}
+                              className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
+                              title="แก้ไขรายการ"
+                            >
+                              <Pencil size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(row.id)}
+                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                              title="ลบรายการ"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        darkMode={darkMode}
+        title="ยืนยันการส่งรายการ รอ อนุมัติ"
+        description={`ยืนยันส่งเลขที่เอกสาร "${docNo}" จำนวน ${totalCount} รายการ เข้าสถานะ รอ อนุมัติใช่หรือไม่? ข้อมูลจะบันทึกลงสต๊อกจริงต่อเมื่อ Admin อนุมัติแล้วเท่านั้น`}
+        confirmText="ยืนยันส่ง รอ อนุมัติ"
+        loading={saving}
+        onConfirm={handleConfirmSend}
+        onCancel={() => !saving && setConfirmOpen(false)}
+      />
+
+      <ToastBanner
+        message={toast.msg}
+        type={toast.type}
+        onClose={() => setToast((prev) => ({ ...prev, msg: '' }))}
+      />
     </div>
   )
 }

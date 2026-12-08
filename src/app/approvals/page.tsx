@@ -34,6 +34,8 @@ export default function ApprovalsPage() {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [rows, setRows] = useState<PendingTransaction[]>([])
+  const [operators, setOperators] = useState<any[]>([])
+  const [typesList, setTypesList] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>(
@@ -47,7 +49,7 @@ export default function ApprovalsPage() {
   const [editRow, setEditRow] = useState<PendingTransaction | null>(null)
   const [editForm, setEditForm] = useState({
     part_name: '',
-    type_carton: '',
+    type_carton: '-',
     lot_no: '',
     location_name: '',
     new_location_name: '',
@@ -55,6 +57,11 @@ export default function ApprovalsPage() {
     order_number: '',
     service_tag: '',
     remark: '',
+    blow: '-',
+    stick: '-',
+    change: '-',
+    pull: '-',
+    sub_type: '',
   })
   const [savingEdit, setSavingEdit] = useState(false)
 
@@ -71,16 +78,22 @@ export default function ApprovalsPage() {
 
   const loadPending = async () => {
     setLoading(true)
-    const { data, error } = await supabase
-      .from('pending_transactions')
-      .select('*')
-      .order('created_at', { ascending: false })
+    const [{ data, error }, { data: ops }, { data: tp }] = await Promise.all([
+      supabase
+        .from('pending_transactions')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase.from('operators').select('*').order('operator'),
+      supabase.from('types').select('*').order('type_name'),
+    ])
 
     if (error) {
       setToast({ msg: `โหลดข้อมูลไม่สำเร็จ: ${error.message}`, type: 'error' })
     } else if (data) {
       setRows(data as PendingTransaction[])
     }
+    if (ops) setOperators(ops)
+    if (tp) setTypesList(tp)
     setLoading(false)
   }
 
@@ -163,6 +176,11 @@ export default function ApprovalsPage() {
       order_number: tx.order_number || '',
       service_tag: tx.service_tag || '',
       remark: tx.remark || '',
+      blow: (tx as any).blow || '-',
+      stick: (tx as any).stick || '-',
+      change: (tx as any).change || '-',
+      pull: (tx as any).pull || '-',
+      sub_type: tx.sub_type || (tx.tx_type === 'RECEIVE' ? 'กล่องรับเข้าคลัง' : ''),
     })
   }
 
@@ -180,9 +198,15 @@ export default function ApprovalsPage() {
         location_name: editForm.location_name.trim().toUpperCase() || null,
         new_location_name: editForm.new_location_name.trim().toUpperCase() || null,
         qty: Number(editForm.qty) || 1,
-        order_number: editForm.order_number.trim() || null,
-        service_tag: editForm.service_tag.trim().toUpperCase() || null,
+        order_number: editRow.tx_type === 'ISSUE' ? editForm.order_number.trim() || null : null,
+        service_tag:
+          editRow.tx_type === 'ISSUE' ? editForm.service_tag.trim().toUpperCase() || null : null,
         remark: editForm.remark.trim() || null,
+        blow: editForm.blow || '-',
+        stick: editForm.stick || '-',
+        change: editForm.change || '-',
+        pull: editForm.pull || '-',
+        sub_type: editForm.sub_type || null,
       })
       .eq('id', editRow.id)
 
@@ -441,11 +465,11 @@ export default function ApprovalsPage() {
         </div>
       </div>
 
-      {/* Modal ดูรายละเอียด (มีปุ่มแก้ไขเฉพาะในหน้าต่างรายละเอียด) */}
+      {/* Modal ดูรายละเอียด */}
       {detailRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div
-            className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${
+            className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl max-h-[90vh] overflow-y-auto ${
               darkMode
                 ? 'bg-slate-800 border-slate-700 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-800'
@@ -504,14 +528,37 @@ export default function ApprovalsPage() {
                 <span className="text-xs text-slate-400 block">Location ปลายทาง</span>
                 <strong className="font-semibold">{detailRow.new_location_name || '-'}</strong>
               </div>
-              <div>
-                <span className="text-xs text-slate-400 block">Order Number</span>
-                <strong className="font-semibold">{detailRow.order_number || '-'}</strong>
-              </div>
-              <div>
-                <span className="text-xs text-slate-400 block">Service Tag</span>
-                <strong className="font-semibold">{detailRow.service_tag || '-'}</strong>
-              </div>
+
+              {/* เฉพาะ ISSUE จึงแสดง Order Number และ Service Tag */}
+              {detailRow.tx_type === 'ISSUE' && (
+                <>
+                  <div>
+                    <span className="text-xs text-slate-400 block">Order Number</span>
+                    <strong className="font-semibold">{detailRow.order_number || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400 block">Service Tag</span>
+                    <strong className="font-semibold">{detailRow.service_tag || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400 block">เป่าสติ๊กเกอร์</span>
+                    <strong className="font-semibold">{(detailRow as any).blow || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400 block">ติดสติ๊กเกอร์</span>
+                    <strong className="font-semibold">{(detailRow as any).stick || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400 block">เปลี่ยนกล่อง</span>
+                    <strong className="font-semibold">{(detailRow as any).change || '-'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400 block">หยิบกล่อง</span>
+                    <strong className="font-semibold">{(detailRow as any).pull || '-'}</strong>
+                  </div>
+                </>
+              )}
+
               <div>
                 <span className="text-xs text-slate-400 block">ผู้ส่งรายการ</span>
                 <strong className="font-semibold">{detailRow.created_by}</strong>
@@ -521,7 +568,7 @@ export default function ApprovalsPage() {
                 <strong className="font-semibold">{detailRow.reviewed_by || '-'}</strong>
               </div>
               <div className="sm:col-span-2">
-                <span className="text-xs text-slate-400 block">Remark / Type ย่อย</span>
+                <span className="text-xs text-slate-400 block">Type / Remark</span>
                 <strong className="font-semibold">
                   {detailRow.sub_type || '-'} {detailRow.remark ? `• ${detailRow.remark}` : ''}
                 </strong>
@@ -558,7 +605,7 @@ export default function ApprovalsPage() {
         </div>
       )}
 
-      {/* Modal แก้ไขก่อนอนุมัติ */}
+      {/* Modal แก้ไขก่อนอนุมัติ ให้ตรงกับฟอร์มแต่ละประเภท */}
       {editRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div
@@ -570,7 +617,9 @@ export default function ApprovalsPage() {
           >
             <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-200/70 dark:border-slate-700">
               <div>
-                <h2 className="text-base font-bold">แก้ไขรายการก่อนอนุมัติ</h2>
+                <h2 className="text-base font-bold">
+                  แก้ไขรายการก่อนอนุมัติ ({editRow.tx_type})
+                </h2>
                 <p className="text-xs font-mono text-slate-500 mt-0.5">{editRow.doc_no}</p>
               </div>
               <button
@@ -584,6 +633,31 @@ export default function ApprovalsPage() {
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-4 text-sm">
+              {editRow.tx_type === 'ISSUE' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Order_Number</label>
+                    <input
+                      type="text"
+                      value={editForm.order_number}
+                      onChange={(e) => setEditForm({ ...editForm, order_number: e.target.value })}
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Service_Tag</label>
+                    <input
+                      type="text"
+                      value={editForm.service_tag}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, service_tag: e.target.value.toUpperCase() })
+                      }
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-semibold mb-1">Carton Part</label>
@@ -605,75 +679,169 @@ export default function ApprovalsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Location ต้นทาง</label>
-                  <input
-                    type="text"
-                    value={editForm.location_name}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, location_name: e.target.value.toUpperCase() })
-                    }
-                    className={`${fieldCls} w-full`}
-                  />
+              {editRow.tx_type === 'RECEIVE' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Type Carton</label>
+                    <input
+                      type="text"
+                      value={editForm.type_carton}
+                      onChange={(e) => setEditForm({ ...editForm, type_carton: e.target.value })}
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Location</label>
+                    <input
+                      type="text"
+                      value={editForm.new_location_name}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          new_location_name: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">QTY</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editForm.qty}
+                      onChange={(e) => setEditForm({ ...editForm, qty: Number(e.target.value) })}
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Location ปลายทาง</label>
-                  <input
-                    type="text"
-                    value={editForm.new_location_name}
-                    onChange={(e) =>
-                      setEditForm({
-                        ...editForm,
-                        new_location_name: e.target.value.toUpperCase(),
-                      })
-                    }
-                    className={`${fieldCls} w-full`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">QTY</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={editForm.qty}
-                    onChange={(e) => setEditForm({ ...editForm, qty: Number(e.target.value) })}
-                    className={`${fieldCls} w-full`}
-                  />
-                </div>
-              </div>
+              )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Order Number</label>
-                  <input
-                    type="text"
-                    value={editForm.order_number}
-                    onChange={(e) => setEditForm({ ...editForm, order_number: e.target.value })}
-                    className={`${fieldCls} w-full`}
-                  />
+              {editRow.tx_type === 'MOVE' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Location ต้นทาง</label>
+                    <input
+                      type="text"
+                      value={editForm.location_name}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, location_name: e.target.value.toUpperCase() })
+                      }
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">NewLocation</label>
+                    <input
+                      type="text"
+                      value={editForm.new_location_name}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          new_location_name: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">QTY</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editForm.qty}
+                      onChange={(e) => setEditForm({ ...editForm, qty: Number(e.target.value) })}
+                      className={`${fieldCls} w-full`}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Service Tag</label>
-                  <input
-                    type="text"
-                    value={editForm.service_tag}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, service_tag: e.target.value.toUpperCase() })
-                    }
-                    className={`${fieldCls} w-full`}
-                  />
-                </div>
-              </div>
+              )}
+
+              {editRow.tx_type === 'ISSUE' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">QTY</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editForm.qty}
+                        onChange={(e) => setEditForm({ ...editForm, qty: Number(e.target.value) })}
+                        className={`${fieldCls} w-full`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Remark</label>
+                      <input
+                        type="text"
+                        value={editForm.remark}
+                        onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })}
+                        className={`${fieldCls} w-full`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      { label: 'เป่าสติ๊กเกอร์', key: 'blow' as const },
+                      { label: 'ติดสติ๊กเกอร์', key: 'stick' as const },
+                      { label: 'เปลี่ยนกล่อง', key: 'change' as const },
+                      { label: 'หยิบกล่อง', key: 'pull' as const },
+                    ].map((op) => (
+                      <div key={op.key}>
+                        <label className="block text-xs font-semibold mb-1">{op.label}</label>
+                        <select
+                          value={editForm[op.key]}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, [op.key]: e.target.value })
+                          }
+                          className={`${fieldCls} w-full`}
+                        >
+                          <option value="-">-</option>
+                          {operators.map((o) => (
+                            <option key={o.opt_id} value={o.operator}>
+                              {o.operator}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Remark</label>
-                <input
-                  type="text"
-                  value={editForm.remark}
-                  onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })}
-                  className={`${fieldCls} w-full`}
-                />
+                <label className="block text-xs font-semibold mb-1">Type</label>
+                {editRow.tx_type === 'RECEIVE' ? (
+                  <select
+                    value={editForm.sub_type || 'กล่องรับเข้าคลัง'}
+                    onChange={(e) => setEditForm({ ...editForm, sub_type: e.target.value })}
+                    className={`${fieldCls} w-full`}
+                  >
+                    <option value="กล่องรับเข้าคลัง">กล่องรับเข้าคลัง</option>
+                    <option value="กล่องนอกรายการ">กล่องนอกรายการ</option>
+                  </select>
+                ) : editRow.tx_type === 'ISSUE' ? (
+                  <select
+                    value={editForm.sub_type}
+                    onChange={(e) => setEditForm({ ...editForm, sub_type: e.target.value })}
+                    className={`${fieldCls} w-full`}
+                  >
+                    {typesList.map((t) => (
+                      <option key={t.type_id} value={t.type_name}>
+                        {t.type_name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={editForm.remark}
+                    onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })}
+                    className={`${fieldCls} w-full`}
+                    placeholder="Remark"
+                  />
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

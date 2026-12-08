@@ -258,6 +258,10 @@ export default function IssuePage() {
       return
     }
 
+    setItems([])
+    resetFormFields()
+    setDocNo(await generateDocNumber('เบิกใช้'))
+
     setToast({
       msg: `ส่งเลขที่ ${activeDocNo} (${payload.length} รายการ) สถานะ รอ อนุมัติเรียบร้อยแล้ว`,
       type: 'success',

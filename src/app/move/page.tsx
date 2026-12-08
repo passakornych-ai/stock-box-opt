@@ -222,6 +222,10 @@ export default function MovePage() {
       return
     }
 
+    setItems([])
+    resetFormFields()
+    setDocNo(await generateDocNumber('ย้ายตำแหน่ง'))
+
     setToast({
       msg: `ส่งเลขที่ ${activeDocNo} (${payload.length} รายการ) สถานะ รอ อนุมัติเรียบร้อยแล้ว`,
       type: 'success',

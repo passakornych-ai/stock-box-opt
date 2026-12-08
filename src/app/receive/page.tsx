@@ -205,6 +205,10 @@ export default function ReceivePage() {
       return
     }
 
+    setItems([])
+    resetFormFields()
+    setDocNo(await generateDocNumber('รับเข้าคลัง'))
+
     setToast({
       msg: `ส่งเลขที่ ${activeDocNo} (${payload.length} รายการ) สถานะ รอ อนุมัติเรียบร้อยแล้ว`,
       type: 'success',

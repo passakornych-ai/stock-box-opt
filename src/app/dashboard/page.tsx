@@ -11,30 +11,29 @@ import { ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
 
-type SortKey = 'part_name' | 'type_carton' | 'lot_no' | 'location_name' | 'qty'
+type SortKey = 'part_name' | 'type_carton' | 'lot_no' | 'location_name' | 'qty_balance'
 
-const getRowId = (r: any, idx: number) =>
+const getStockBoxId = (r: any, idx: number) =>
   String(r?.stock_box_id || r?.id || `row-${idx}`)
 
-const getPartName = (r: any) => String(r?.part_name || r?.part || '-').trim()
+const getPartName = (r: any) => String(r?.part_name || '-').trim()
 
-const getTypeCarton = (r: any) =>
-  String(r?.type_carton || r?.type_cartons || r?.type || '-').trim()
+const getTypeCarton = (r: any) => String(r?.type_carton || '-').trim()
 
-const getLotNo = (r: any) => String(r?.lot_no || r?.lot || r?.lotno || '-').trim()
+const getTypeCategory = (r: any) => String(r?.type || '').trim()
 
-const getLocation = (r: any) =>
-  String(r?.location_name || r?.location || '-').trim()
+const getLotNo = (r: any) => String(r?.lot_no || '-').trim()
 
-const getQty = (r: any) => {
-  const raw = r?.qty_balance ?? r?.qty ?? r?.balance ?? r?.stock_qty ?? 0
-  const num = Number(raw)
+const getLocation = (r: any) => String(r?.location_name || '-').trim()
+
+const getQtyBalance = (r: any) => {
+  const num = Number(r?.qty_balance ?? 0)
   return Number.isFinite(num) ? num : 0
 }
 
-const getStatusLabel = (r: any, qty: number) => {
-  if (r?.status) return String(r.status)
-  return qty > 0 ? 'พร้อมใช้งาน' : 'หมดสต๊อก'
+const getStatusText = (r: any) => {
+  if (r?.status) return String(r.status).trim()
+  return getQtyBalance(r) > 0 ? 'พร้อมใช้' : 'หมด'
 }
 
 export default function StockPage() {
@@ -61,7 +60,7 @@ export default function StockPage() {
   const loadStockData = async () => {
     setLoading(true)
     const [{ data: st, error: stErr }, { count }] = await Promise.all([
-      supabase.from('stock_box').select('*'),
+      supabase.from('stock_box').select('*').order('created_at', { ascending: false }),
       supabase
         .from('pending_transactions')
         .select('*', { count: 'exact', head: true })
@@ -95,27 +94,38 @@ export default function StockPage() {
   const typeOptions = useMemo(() => {
     const set = new Set<string>()
     stockRows.forEach((r) => {
-      const t = getTypeCarton(r)
-      if (t && t !== '-') set.add(t)
+      const cat = getTypeCategory(r)
+      const carton = getTypeCarton(r)
+      if (cat && cat !== '-') set.add(cat)
+      if (carton && carton !== '-') set.add(carton)
     })
     return Array.from(set).sort()
   }, [stockRows])
 
+  const statusOptions = useMemo(() => {
+    const set = new Set<string>()
+    stockRows.forEach((r) => {
+      const st = getStatusText(r)
+      if (st) set.add(st)
+    })
+    return Array.from(set)
+  }, [stockRows])
+
   const kpiStats = useMemo(() => {
     const totalBoxes = stockRows.length
-    const totalQtyBalance = stockRows.reduce((sum, r) => sum + getQty(r), 0)
+    const totalQtyBalance = stockRows.reduce((sum, r) => sum + getQtyBalance(r), 0)
     const outOfListQty = stockRows
       .filter((r) => {
-        const t = getTypeCarton(r).toLowerCase()
-        const st = String(r?.status || '').toLowerCase()
-        return t.includes('นอกรายการ') || st.includes('นอกรายการ')
+        const cat = getTypeCategory(r).toLowerCase()
+        const st = getStatusText(r).toLowerCase()
+        return cat.includes('นอกรายการ') || st.includes('นอกรายการ')
       })
-      .reduce((sum, r) => sum + getQty(r), 0)
+      .reduce((sum, r) => sum + getQtyBalance(r), 0)
 
     const activeLocSet = new Set<string>()
     stockRows.forEach((r) => {
       const loc = getLocation(r)
-      if (loc && loc !== '-' && getQty(r) > 0) {
+      if (loc && loc !== '-' && getQtyBalance(r) > 0) {
         activeLocSet.add(loc.toUpperCase())
       }
     })
@@ -133,31 +143,35 @@ export default function StockPage() {
 
     const list = stockRows.filter((r) => {
       const part = getPartName(r)
-      const type = getTypeCarton(r)
+      const carton = getTypeCarton(r)
+      const cat = getTypeCategory(r)
       const lot = getLotNo(r)
       const loc = getLocation(r)
-      const qty = getQty(r)
-      const status = getStatusLabel(r, qty)
+      const status = getStatusText(r)
 
-      if (typeFilter !== 'ALL' && type !== typeFilter) return false
+      if (typeFilter !== 'ALL' && carton !== typeFilter && cat !== typeFilter) {
+        return false
+      }
 
-      if (statusFilter === 'AVAILABLE' && qty <= 0) return false
-      if (statusFilter === 'EMPTY' && qty > 0) return false
+      if (statusFilter !== 'ALL' && status !== statusFilter) {
+        return false
+      }
 
       if (q) {
         if (searchColumn === 'part_name') return part.toLowerCase().includes(q)
-        if (searchColumn === 'type_carton') return type.toLowerCase().includes(q)
+        if (searchColumn === 'type_carton') return carton.toLowerCase().includes(q)
         if (searchColumn === 'lot_no') return lot.toLowerCase().includes(q)
         if (searchColumn === 'location_name') return loc.toLowerCase().includes(q)
         if (searchColumn === 'status') return status.toLowerCase().includes(q)
 
         return (
           part.toLowerCase().includes(q) ||
-          type.toLowerCase().includes(q) ||
+          carton.toLowerCase().includes(q) ||
+          cat.toLowerCase().includes(q) ||
           lot.toLowerCase().includes(q) ||
           loc.toLowerCase().includes(q) ||
           status.toLowerCase().includes(q) ||
-          String(r?.stock_box_id || '').toLowerCase().includes(q)
+          getStockBoxId(r, 0).toLowerCase().includes(q)
         )
       }
 
@@ -165,8 +179,10 @@ export default function StockPage() {
     })
 
     return list.sort((a, b) => {
-      if (sortKey === 'qty') {
-        return sortAsc ? getQty(a) - getQty(b) : getQty(b) - getQty(a)
+      if (sortKey === 'qty_balance') {
+        return sortAsc
+          ? getQtyBalance(a) - getQtyBalance(b)
+          : getQtyBalance(b) - getQtyBalance(a)
       }
       const va =
         sortKey === 'part_name'
@@ -203,13 +219,14 @@ export default function StockPage() {
       return
     }
     const rows = filteredRows.map((r, idx) => ({
-      STOCK_BOX_ID: getRowId(r, idx),
+      STOCK_BOX_ID: getStockBoxId(r, idx),
       CARTON_PART_NO: getPartName(r),
       TYPE_CARTONS: getTypeCarton(r),
+      TYPE: getTypeCategory(r) || '-',
       LOT_FIFO: getLotNo(r),
       LOCATION: getLocation(r),
-      QTY: getQty(r),
-      STATUS: getStatusLabel(r, getQty(r)),
+      QTY: getQtyBalance(r),
+      STATUS: getStatusText(r),
     }))
     const ws = XLSX.utils.json_to_sheet(rows)
     const wb = XLSX.utils.book_new()
@@ -355,8 +372,11 @@ export default function StockPage() {
               className={fieldCls}
             >
               <option value="ALL">สถานะ: ทั้งหมด</option>
-              <option value="AVAILABLE">พร้อมใช้งาน</option>
-              <option value="EMPTY">หมดสต๊อก</option>
+              {statusOptions.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -426,7 +446,7 @@ export default function StockPage() {
                   <th className="py-3 px-3 text-right">
                     <button
                       type="button"
-                      onClick={() => handleSort('qty')}
+                      onClick={() => handleSort('qty_balance')}
                       className="inline-flex items-center gap-1 ml-auto cursor-pointer"
                     >
                       QTY <ArrowUpDown size={12} />
@@ -444,11 +464,11 @@ export default function StockPage() {
                   </tr>
                 ) : (
                   filteredRows.map((r, idx) => {
-                    const qty = getQty(r)
-                    const statusText = getStatusLabel(r, qty)
+                    const qty = getQtyBalance(r)
+                    const statusText = getStatusText(r)
                     return (
                       <tr
-                        key={getRowId(r, idx)}
+                        key={getStockBoxId(r, idx)}
                         className={
                           darkMode ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50/80'
                         }

@@ -420,18 +420,18 @@ export default function MovePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">4. NewLocation (ปลายทาง)</label>
-                <input
-                  list="move-to-locations"
+                <select
                   value={newLocationName}
-                  onChange={(e) => setNewLocationName(e.target.value.toUpperCase())}
-                  placeholder="เช่น TA202/1"
+                  onChange={(e) => setNewLocationName(e.target.value)}
                   className={fieldCls}
-                />
-                <datalist id="move-to-locations">
+                >
+                  <option value="">-- เลือก Location ปลายทาง --</option>
                   {toLocationOptions.map((l) => (
-                    <option key={l} value={l} />
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
 
               <div>

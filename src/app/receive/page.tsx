@@ -135,7 +135,7 @@ export default function ReceivePage() {
     const fallbackLot = defaultLot || new Date().toISOString().slice(0, 10)
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
-      setToast({ msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน', type: 'error' })
+      setToast({ msg: 'กรุณาเลือก Carton Part, Location และระบุ QTY ให้ครบถ้วน', type: 'error' })
       return
     }
 
@@ -351,18 +351,18 @@ export default function ReceivePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
-                <input
-                  list="receive-parts-list"
+                <select
                   value={partName}
                   onChange={(e) => handlePartChange(e.target.value)}
-                  placeholder="พิมพ์หรือเลือก Part..."
                   className={fieldCls}
-                />
-                <datalist id="receive-parts-list">
+                >
+                  <option value="">-- เลือก Part --</option>
                   {partOptions.map((p) => (
-                    <option key={p} value={p} />
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
 
               <div>
@@ -378,18 +378,18 @@ export default function ReceivePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">3. Location</label>
-                <input
-                  list="receive-locations-list"
+                <select
                   value={newLocationName}
-                  onChange={(e) => setNewLocationName(e.target.value.toUpperCase())}
-                  placeholder="เช่น TA201/1"
+                  onChange={(e) => setNewLocationName(e.target.value)}
                   className={fieldCls}
-                />
-                <datalist id="receive-locations-list">
+                >
+                  <option value="">-- เลือก Location --</option>
                   {locationOptions.map((l) => (
-                    <option key={l} value={l} />
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
             </div>
 

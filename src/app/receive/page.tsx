@@ -63,8 +63,8 @@ export default function ReceivePage() {
 
   const loadMasterData = async () => {
     const [{ data: pm }, { data: lm }, { count }] = await Promise.all([
-      supabase.from('parts_master').select('*').order('part_name'),
-      supabase.from('locations_master').select('*').order('location_name'),
+      supabase.from('products').select('*').order('part_name'),
+      supabase.from('locations').select('*').order('location_name'),
       supabase
         .from('pending_transactions')
         .select('*', { count: 'exact', head: true })

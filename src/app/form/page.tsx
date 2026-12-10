@@ -64,7 +64,7 @@ export default function FormHubPage() {
     },
     {
       title: '2. เบิกใช้กล่อง (Issue)',
-      desc: 'เบิกใช้กล่องตามระบบ FIFO (Lot เก่าสุดก่อน) พร้อมบันทึก Order Number, Service Tag และผู้ปฏิบัติงาน',
+      desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
       href: '/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',
@@ -96,7 +96,6 @@ export default function FormHubPage() {
           refreshing={loading}
         />
 
-        {/* หัวข้อ + 2 ปุ่มหลัก: ทำรายการกล่อง / ทำรายการ CLASS */}
         <div
           className={`rounded-2xl border p-5 sm:p-6 mb-6 ${
             darkMode
@@ -112,7 +111,6 @@ export default function FormHubPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* ปุ่มที่ 1: ทำรายการกล่อง */}
             <button
               type="button"
               onClick={() => setActiveMode('BOX')}
@@ -160,7 +158,6 @@ export default function FormHubPage() {
               </span>
             </button>
 
-            {/* ปุ่มที่ 2: ทำรายการ CLASS */}
             <button
               type="button"
               onClick={() => setActiveMode('CLASS')}
@@ -210,7 +207,6 @@ export default function FormHubPage() {
           </div>
         </div>
 
-        {/* เนื้อหาตามปุ่มที่เลือก */}
         {activeMode === 'BOX' ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {boxForms.map((item) => {
@@ -241,7 +237,9 @@ export default function FormHubPage() {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-4">
-                      <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${iconColor}`}>
+                      <div
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center ${iconColor}`}
+                      >
                         <Icon size={22} />
                       </div>
                       <span className="text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
@@ -263,7 +261,11 @@ export default function FormHubPage() {
                     type="button"
                     className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer ${btnColor}`}
                   >
-                    เปิดแบบฟอร์ม <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
+                    เปิดแบบฟอร์ม{' '}
+                    <ArrowRight
+                      size={16}
+                      className="group-hover:translate-x-0.5 transition-transform"
+                    />
                   </button>
                 </div>
               )

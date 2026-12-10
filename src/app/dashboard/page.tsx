@@ -47,8 +47,7 @@ export default function StockPage() {
   const [stockRows, setStockRows] = useState<any[]>([])
   const [searchColumn, setSearchColumn] = useState<string>('ALL')
   const [typeFilter, setTypeFilter] = useState<string>('ALL')
-    const [statusFilter, setStatusFilter] = useState<string>('AVAILABLE')
-
+  const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [sortKey, setSortKey] = useState<SortKey>('part_name')
   const [sortAsc, setSortAsc] = useState<boolean>(true)
@@ -326,17 +325,18 @@ export default function StockPage() {
 
                 {/* Filter & Table */}
         <div
-          className={`rounded-2xl border p-5 sm:p-6 ${
+          className={`rounded-3xl border p-5 sm:p-6 transition ${
             darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-xs'
+              ? 'bg-slate-800/95 border-slate-700/80 shadow-xl'
+              : 'bg-white border-slate-200/75 shadow-[0_8px_30px_rgb(15,23,42,0.04)]'
           }`}
         >
-          <div className="flex flex-wrap items-center gap-2.5 mb-4">
+          {/* แถบค้นหาและตัวกรอง */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 mb-4">
             <select
               value={searchColumn}
               onChange={(e) => setSearchColumn(e.target.value)}
-              className={`${fieldCls} font-semibold text-xs sm:text-sm`}
+              className={`${fieldCls} lg:col-span-2 font-bold text-xs sm:text-sm h-11`}
             >
               <option value="ALL">ALL COLUMNS</option>
               <option value="part_name">CARTON PART NO.</option>
@@ -349,7 +349,7 @@ export default function StockPage() {
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className={`${fieldCls} text-xs sm:text-sm`}
+              className={`${fieldCls} lg:col-span-2 text-xs sm:text-sm h-11`}
             >
               <option value="ALL">Type: ทั้งหมด</option>
               {typeOptions.map((t) => (
@@ -359,7 +359,7 @@ export default function StockPage() {
               ))}
             </select>
 
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative lg:col-span-6">
               <Search
                 size={15}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -368,109 +368,149 @@ export default function StockPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="พิมพ์คำค้นหา Part, Type, Lot หรือ Location..."
-                className={`${fieldCls} w-full pl-9 text-xs sm:text-sm`}
+                placeholder="พิมพ์คำค้นหาตามคอลัมน์ที่เลือก..."
+                className={`${fieldCls} w-full pl-9 h-11 text-xs sm:text-sm`}
               />
             </div>
 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className={`${fieldCls} font-semibold text-xs sm:text-sm`}
+              className={`${fieldCls} lg:col-span-2 text-xs sm:text-sm h-11`}
             >
-              <option value="AVAILABLE">สถานะ: พร้อมใช้</option>
               <option value="ALL">สถานะ: ทั้งหมด</option>
-              {statusOptions
-                .filter((st) => st !== 'พร้อมใช้')
-                .map((st) => (
-                  <option key={st} value={st}>
-                    สถานะ: {st}
-                  </option>
-                ))}
+              {statusOptions.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
             </select>
           </div>
 
-          <div className="flex items-center justify-between gap-3 pb-4 mb-2 border-b border-slate-100 dark:border-slate-700/70">
-            <span className="text-xs font-medium text-slate-400">
-              แสดงผล{' '}
-              <strong className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300 font-bold">
-                {filteredRows.length}
-              </strong>{' '}
-              รายการ
-            </span>
+          {/* แถบสรุปจำนวนและปุ่ม Export */}
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 pb-4 mb-2 border-b ${
+              darkMode ? 'border-slate-700/80' : 'border-slate-100'
+            }`}
+          >
+            <div className="text-xs text-slate-400">
+              เรียงตาม:{' '}
+              <span
+                className={`font-bold ${
+                  darkMode ? 'text-slate-200' : 'text-slate-700'
+                }`}
+              >
+                {sortKey === 'qty_balance'
+                  ? 'QTY'
+                  : sortKey === 'part_name'
+                  ? 'CARTON PART NO.'
+                  : sortKey === 'type_carton'
+                  ? 'TYPE_CARTONS'
+                  : sortKey === 'lot_no'
+                  ? 'LOT (FIFO)'
+                  : 'LOCATION'}
+              </span>{' '}
+              ({sortAsc ? 'น้อย → มาก' : 'มาก → น้อย'})
+            </div>
 
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="px-3.5 py-2 rounded-xl border border-emerald-200/90 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-800/60 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Download size={14} /> Export Excel
-            </button>
+            <div className="flex items-center gap-3 ml-auto">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400">
+                <span>SHOWING:</span>
+                <span
+                  className={`px-2.5 py-1 rounded-full font-extrabold ${
+                    darkMode
+                      ? 'bg-sky-500/20 text-sky-300'
+                      : 'bg-sky-50 text-sky-700 border border-sky-200/70'
+                  }`}
+                >
+                  {filteredRows.length}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className={`px-4 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  darkMode
+                    ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100'
+                }`}
+              >
+                <Download size={14} /> Export Excel
+              </button>
+            </div>
           </div>
 
+          {/* ตารางสต๊อกคงเหลือ */}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr
-                  className={`border-b text-[11px] font-bold tracking-wider uppercase ${
+                  className={`text-[11px] font-bold uppercase tracking-wider border-b ${
                     darkMode
                       ? 'border-slate-700/80 text-slate-400 bg-slate-900/40'
                       : 'border-slate-200/70 text-slate-500 bg-slate-50/90'
                   }`}
                 >
-                  <th className="py-3 px-4 rounded-tl-xl">
+                  <th className="py-3.5 px-4 rounded-tl-xl">
                     <button
                       type="button"
                       onClick={() => handleSort('part_name')}
-                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
                     >
-                      CARTON PART NO. <ArrowUpDown size={12} />
+                      CARTON PART NO. <ArrowUpDown size={12} className="opacity-60" />
                     </button>
                   </th>
-                  <th className="py-3 px-4">
+                  <th className="py-3.5 px-4">
                     <button
                       type="button"
                       onClick={() => handleSort('type_carton')}
-                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
                     >
-                      TYPE_CARTONS <ArrowUpDown size={12} />
+                      TYPE_CARTONS <ArrowUpDown size={12} className="opacity-60" />
                     </button>
                   </th>
-                  <th className="py-3 px-4">
+                  <th className="py-3.5 px-4">
                     <button
                       type="button"
                       onClick={() => handleSort('lot_no')}
-                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
                     >
-                      LOT (FIFO) <ArrowUpDown size={12} />
+                      LOT (FIFO) <ArrowUpDown size={12} className="opacity-60" />
                     </button>
                   </th>
-                  <th className="py-3 px-4">
+                  <th className="py-3.5 px-4">
                     <button
                       type="button"
                       onClick={() => handleSort('location_name')}
-                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
                     >
-                      LOCATION <ArrowUpDown size={12} />
+                      LOCATION <ArrowUpDown size={12} className="opacity-60" />
                     </button>
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3.5 px-4 text-right">
                     <button
                       type="button"
                       onClick={() => handleSort('qty_balance')}
-                      className="inline-flex items-center gap-1 ml-auto hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      className="inline-flex items-center justify-end gap-1.5 ml-auto hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
                     >
-                      QTY <ArrowUpDown size={12} />
+                      QTY <ArrowUpDown size={12} className="opacity-60" />
                     </button>
                   </th>
-                  <th className="py-3 px-4 text-center rounded-tr-xl">STATUS</th>
+                  <th className="py-3.5 px-4 text-right rounded-tr-xl">STATUS</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
+              <tbody
+                className={`divide-y ${
+                  darkMode ? 'divide-slate-700/50' : 'divide-slate-100'
+                }`}
+              >
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-xs text-slate-400">
-                      {loading ? 'กำลังโหลดข้อมูล...' : 'ไม่พบรายการสต๊อกตามเงื่อนไขที่ค้นหา'}
+                      {loading
+                        ? 'กำลังโหลดข้อมูล...'
+                        : 'ไม่พบรายการสต๊อกตามเงื่อนไขที่ค้นหา'}
                     </td>
                   </tr>
                 ) : (
@@ -478,46 +518,83 @@ export default function StockPage() {
                     const qty = getQtyBalance(r)
                     const statusText = getStatusText(r)
                     const locText = getLocation(r)
-                    const isReady = qty > 0
+                    const hasLoc = locText && locText !== '-'
+                    const isAvailable = qty > 0
+
                     return (
                       <tr
                         key={getStockBoxId(r, idx)}
                         className={`transition-colors ${
-                          darkMode ? 'hover:bg-slate-700/35' : 'hover:bg-sky-50/40'
+                          !isAvailable ? 'opacity-65' : ''
+                        } ${
+                          darkMode
+                            ? 'hover:bg-slate-700/35'
+                            : 'hover:bg-sky-50/40'
                         }`}
                       >
-                        <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-100">
+                        <td className="py-3.5 px-4 font-mono font-bold text-xs sm:text-sm tracking-tight">
                           {getPartName(r)}
                         </td>
-                        <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-300">
-                          {getTypeCarton(r)}
+
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`inline-block px-2.5 py-1 rounded-lg text-xs font-medium ${
+                              darkMode
+                                ? 'bg-slate-900/70 text-slate-300 border border-slate-700/70'
+                                : 'bg-slate-100/90 text-slate-700'
+                            }`}
+                          >
+                            {getTypeCarton(r)}
+                          </span>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-600 dark:text-slate-300">
+
+                        <td className="py-3.5 px-4 font-mono text-xs text-slate-500 dark:text-slate-400">
                           {getLotNo(r)}
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-xs">
-                          {locText === '-' ? (
-                            <span className="text-slate-400">-</span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/70 font-bold text-slate-700 dark:text-slate-200">
+
+                        <td className="py-3.5 px-4">
+                          {hasLoc ? (
+                            <span
+                              className={`inline-block font-mono text-xs font-bold px-2.5 py-1 rounded-lg ${
+                                darkMode
+                                  ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
+                                  : 'bg-indigo-50 text-indigo-700 border border-indigo-200/70'
+                              }`}
+                            >
                               {locText}
                             </span>
+                          ) : (
+                            <span className="font-mono text-xs text-slate-400">-</span>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-extrabold tabular-nums text-slate-900 dark:text-white">
+
+                        <td
+                          className={`py-3.5 px-4 text-right font-mono font-extrabold text-sm tabular-nums ${
+                            isAvailable
+                              ? darkMode
+                                ? 'text-white'
+                                : 'text-slate-900'
+                              : 'text-slate-400'
+                          }`}
+                        >
                           {qty.toLocaleString()}
                         </td>
-                        <td className="py-3.5 px-4 text-center">
+
+                        <td className="py-3.5 px-4 text-right">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
-                              isReady
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60'
-                                : 'bg-slate-100 text-slate-500 border border-slate-200/80 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                              isAvailable
+                                ? darkMode
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : darkMode
+                                ? 'bg-slate-700/50 text-slate-400 border-slate-600/50'
+                                : 'bg-slate-100 text-slate-500 border-slate-200'
                             }`}
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
-                                isReady ? 'bg-emerald-500' : 'bg-slate-400'
+                                isAvailable ? 'bg-emerald-500' : 'bg-slate-400'
                               }`}
                             />
                             {statusText}

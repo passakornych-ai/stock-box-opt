@@ -9,6 +9,7 @@ import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/the
 import Navbar from '@/components/Navbar'
 import TransactionFileImporter from '@/components/TransactionFileImporter'
 import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
+import { insertIntoDetailTable } from '@/lib/detailSaver'
 
 const supabase = createClient()
 

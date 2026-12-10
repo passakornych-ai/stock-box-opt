@@ -271,37 +271,60 @@ export default function DashboardPage() {
           }`}
         >
           <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr
-                className={`border-b ${ darkMode ? 'border-slate-700 text-slate-400 bg-slate-900/40' : 'border-slate-200/70 text-slate-500 bg-slate-50/70' }`} > <th className="py-3.5 px-4"> <button type="button" onClick={() => handleSort('part_name')} className={thBtnCls}> CARTON PART NO. {renderSortIcon('part_name')} </button> </th> <th className="py-3.5 px-4"> <button type="button" onClick={() => handleSort('type_cartons')} className={thBtnCls} > TYPE_CARTONS {renderSortIcon('type_cartons')} </button> </th> <th className="py-3.5 px-4"> <button type="button" onClick={() => handleSort('lot_no')} className={thBtnCls}> LOT (FIFO) {renderSortIcon('lot_no')} </button> </th> <th className="py-3.5 px-4"> <button type="button" onClick={() => handleSort('location_name')} className={thBtnCls} > LOCATION {renderSortIcon('location_name')} </button> </th> <th className="py-3.5 px-4 text-right"> <button type="button" onClick={() => handleSort('qty_balance')} className={`${thBtnCls} justify-end w-full`}
+            <thead><tr
+                className={`border-b ${
+                  darkMode
+                    ? 'border-slate-700 text-slate-400 bg-slate-900/40'
+                    : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
+                }`}
+              ><th className="py-3.5 px-4">
+                  <button type="button" onClick={() => handleSort('part_name')} className={thBtnCls}>
+                    CARTON PART NO. {renderSortIcon('part_name')}
+                  </button>
+                </th><th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('type_cartons')}
+                    className={thBtnCls}
+                  >
+                    TYPE_CARTONS {renderSortIcon('type_cartons')}
+                  </button>
+                </th><th className="py-3.5 px-4">
+                  <button type="button" onClick={() => handleSort('lot_no')} className={thBtnCls}>
+                    LOT (FIFO) {renderSortIcon('lot_no')}
+                  </button>
+                </th><th className="py-3.5 px-4">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('location_name')}
+                    className={thBtnCls}
+                  >
+                    LOCATION {renderSortIcon('location_name')}
+                  </button>
+                </th><th className="py-3.5 px-4 text-right">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('qty_balance')}
+                    className={`${thBtnCls} justify-end w-full`}
                   >
                     QTY {renderSortIcon('qty_balance')}
                   </button>
-                </th>
-                <th className="py-3.5 px-4 text-center">STATUS</th>
-              </tr>
-            </thead>
+                </th><th className="py-3.5 px-4 text-center">STATUS</th></tr></thead>
             <tbody
               className={`divide-y ${
                 darkMode ? 'divide-slate-700/70' : 'divide-slate-100'
               }`}
-            >
-              {displayedRows.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-slate-400">
+            >{displayedRows.length === 0 ? (<tr><td colSpan={6} className="py-10 text-center text-sm text-slate-400">
                     ไม่พบรายการสต๊อกตามเงื่อนไขที่ค้นหา
-                  </td>
-                </tr>
+                  </td></tr>
               ) : (
                 displayedRows.map((row, idx) => {
                   const qty = Number(row.qty_balance) || 0
                   const rowKey = `${row.part_name}-${row.lot_no}-${row.location_name}-${idx}`
-                  return (
-                    <tr
+                  return (<tr
                       key={rowKey}
                       className={darkMode ? 'hover:bg-slate-700/35' : 'hover:bg-slate-50/80'}
-                    >
-                      <td className="py-3.5 px-4 font-bold">
+                    ><td className="py-3.5 px-4 font-bold">
                         <div className="flex items-center gap-2">
                           <span>{row.part_name}</span>
                           <button
@@ -321,18 +344,13 @@ export default function DashboardPage() {
                             Copy
                           </button>
                         </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-xs">{row.type_cartons || '-'}</td>
-                      <td className="py-3.5 px-4 font-mono text-xs">{row.lot_no || '-'}</td>
-                      <td className="py-3.5 px-4">
+                      </td><td className="py-3.5 px-4 text-xs">{row.type_cartons || '-'}</td><td className="py-3.5 px-4 font-mono text-xs">{row.lot_no || '-'}</td><td className="py-3.5 px-4">
                         <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700">
                           {row.location_name || '-'}
                         </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-extrabold">
+                      </td><td className="py-3.5 px-4 text-right font-extrabold">
                         {qty.toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
+                      </td><td className="py-3.5 px-4 text-center">
                         <span
                           className={`px-3 py-1 rounded-full text-xs font-bold ${
                             qty <= 0
@@ -344,12 +362,10 @@ export default function DashboardPage() {
                         >
                           {qty <= 0 ? 'หมดสต๊อก' : qty <= 3 ? 'ใกล้หมด' : 'พร้อมใช้'}
                         </span>
-                      </td>
-                    </tr>
+                      </td></tr>
                   )
                 })
-              )}
-            </tbody>
+              )}</tbody>
           </table>
         </div>
       </div>

@@ -44,12 +44,14 @@ export default function LocationsMapPage() {
   const [zoneFilter, setZoneFilter] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [searchQuery, setSearchQuery] = useState<string>('')
-  const [selectedLoc, setSelectedLoc] = useState<{
+    const [selectedLoc, setSelectedLoc] = useState<{
     name: string
     zone: string
     items: any[]
     totalQty: number
+    isOccupied: boolean
   } | null>(null)
+
 
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
     msg: '',

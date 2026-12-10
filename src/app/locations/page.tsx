@@ -19,6 +19,9 @@ interface LocationCardData {
 const getRowTypeCarton = (r: StockBoxRow) =>
   String((r as any).type_carton || (r as any).type_cartons || '-')
 
+const getLocationName = (l: any) =>
+  String(l?.location_name || l?.location || l?.name || '').trim()
+
 export default function LocationsPage() {
   const router = useRouter()
 
@@ -38,7 +41,7 @@ export default function LocationsPage() {
     setLoading(true)
     const [{ data: st }, { data: lm }, { count }] = await Promise.all([
       supabase.from('stock_box_fifo').select('*').gt('qty_balance', 0),
-      supabase.from('locations_master').select('*').order('location_name'),
+      supabase.from('locations').select('*'),
       supabase
         .from('pending_transactions')
         .select('*', { count: 'exact', head: true })
@@ -69,7 +72,7 @@ export default function LocationsPage() {
     const map = new Map<string, LocationCardData>()
 
     locationsMaster.forEach((l) => {
-      const name = String(l.location_name || '').trim().toUpperCase()
+      const name = getLocationName(l).toUpperCase()
       if (!name) return
       const zone = name.slice(0, 2) || 'OTHER'
       map.set(name, {

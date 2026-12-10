@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Send } from 'lucide-react'
+import { Plus, Pencil, Trash2, Send, ChevronDown } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
@@ -31,6 +31,128 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
   return ''
 }
 
+const getProductPartName = (p: any) =>
+  String(p?.part_name || p?.product_name || p?.carton_part || p?.name || '').trim()
+
+const getProductTypeCarton = (p: any) =>
+  String(p?.type_cartons || p?.type_carton || p?.type_name || p?.type || '-').trim()
+
+const getLocationName = (l: any) =>
+  String(l?.location_name || l?.location || l?.name || '').trim()
+
+interface ComboboxInputProps {
+  value: string
+  options: string[]
+  placeholder: string
+  darkMode: boolean
+  focusRingClass: string
+  onChange: (val: string) => void
+}
+
+function ComboboxInput({
+  value,
+  options,
+  placeholder,
+  darkMode,
+  focusRingClass,
+  onChange,
+}: ComboboxInputProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  const filteredOptions = useMemo(() => {
+    const q = value.trim().toLowerCase()
+    if (!q) return options
+    return options.filter((opt) => opt.toLowerCase().includes(q))
+  }, [options, value])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          value={value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value)
+            setOpen(true)
+          }}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={`w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
+            darkMode
+              ? `bg-slate-900/70 border-slate-700 text-slate-100 ${focusRingClass}`
+              : `bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white ${focusRingClass}`
+          }`}
+        />
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="เปิดรายการตัวเลือก"
+          className={`absolute right-2 p-1 rounded-lg transition cursor-pointer ${
+            darkMode
+              ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
+          }`}
+        >
+          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {open && (
+        <div
+          className={`absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl border shadow-xl py-1 text-sm ${
+            darkMode
+              ? 'bg-slate-800 border-slate-700 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-800'
+          }`}
+        >
+          {filteredOptions.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">
+              {options.length === 0
+                ? 'ยังไม่มีข้อมูลในตาราง — พิมพ์ค่าใหม่ได้เลย'
+                : `ไม่พบในรายการ — ใช้ค่าที่พิมพ์ "${value}" ได้เลย`}
+            </div>
+          ) : (
+            filteredOptions.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  onChange(opt)
+                  setOpen(false)
+                }}
+                className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
+                  value === opt
+                    ? darkMode
+                      ? 'bg-sky-900/50 text-sky-300 font-bold'
+                      : 'bg-sky-50 text-sky-700 font-bold'
+                    : darkMode
+                    ? 'hover:bg-slate-700/70'
+                    : 'hover:bg-slate-100'
+                }`}
+              >
+                {opt}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function ReceivePage() {
   const router = useRouter()
 
@@ -41,8 +163,9 @@ export default function ReceivePage() {
   const [defaultLot, setDefaultLot] = useState('')
   const [pendingCount, setPendingCount] = useState(0)
 
-  const [partsMaster, setPartsMaster] = useState<any[]>([])
+  const [productsMaster, setProductsMaster] = useState<any[]>([])
   const [locationsMaster, setLocationsMaster] = useState<any[]>([])
+  const [typesCartonsMaster, setTypesCartonsMaster] = useState<any[]>([])
 
   const [partName, setPartName] = useState('')
   const [typeCarton, setTypeCarton] = useState('-')
@@ -62,16 +185,18 @@ export default function ReceivePage() {
   })
 
   const loadMasterData = async () => {
-    const [{ data: pm }, { data: lm }, { count }] = await Promise.all([
-      supabase.from('products').select('*').order('part_name'),
-      supabase.from('locations').select('*').order('location_name'),
+    const [{ data: pm }, { data: lm }, { data: tc }, { count }] = await Promise.all([
+      supabase.from('products').select('*'),
+      supabase.from('locations').select('*'),
+      supabase.from('types_cartons').select('*'),
       supabase
         .from('pending_transactions')
         .select('*', { count: 'exact', head: true })
         .eq('status', 'PENDING'),
     ])
-    if (pm) setPartsMaster(pm)
+    if (pm) setProductsMaster(pm)
     if (lm) setLocationsMaster(lm)
+    if (tc) setTypesCartonsMaster(tc)
     setPendingCount(count || 0)
   }
 
@@ -99,20 +224,56 @@ export default function ReceivePage() {
 
   const partOptions = useMemo(() => {
     const set = new Set<string>()
-    partsMaster.forEach((p) => p.part_name && set.add(String(p.part_name)))
+    productsMaster.forEach((p) => {
+      const name = getProductPartName(p)
+      if (name) set.add(name)
+    })
     return Array.from(set).sort()
-  }, [partsMaster])
+  }, [productsMaster])
 
   const locationOptions = useMemo(() => {
     const set = new Set<string>()
-    locationsMaster.forEach((l) => l.location_name && set.add(String(l.location_name)))
+    locationsMaster.forEach((l) => {
+      const name = getLocationName(l).toUpperCase()
+      if (name) set.add(name)
+    })
     return Array.from(set).sort()
   }, [locationsMaster])
 
+  const typeCartonOptions = useMemo(() => {
+    const set = new Set<string>()
+    typesCartonsMaster.forEach((t) => {
+      const name = String(t?.type_cartons || t?.type_carton || t?.type_name || t?.name || '').trim()
+      if (name) set.add(name)
+    })
+    productsMaster.forEach((p) => {
+      const name = getProductTypeCarton(p)
+      if (name && name !== '-') set.add(name)
+    })
+    return Array.from(set).sort()
+  }, [typesCartonsMaster, productsMaster])
+
   const handlePartChange = (val: string) => {
     setPartName(val)
-    const found = partsMaster.find((p) => p.part_name === val)
-    setTypeCarton(found?.type_cartons || found?.type_carton || '-')
+    const found = productsMaster.find(
+      (p) => getProductPartName(p).toLowerCase() === val.trim().toLowerCase()
+    )
+    if (found) {
+      let resolvedType = getProductTypeCarton(found)
+      if ((resolvedType === '-' || !resolvedType) && found.type_id && typesCartonsMaster.length > 0) {
+        const matchedTc = typesCartonsMaster.find(
+          (t) => String(t.type_id || t.id) === String(found.type_id)
+        )
+        if (matchedTc) {
+          resolvedType = String(
+            matchedTc.type_cartons || matchedTc.type_carton || matchedTc.type_name || matchedTc.name || '-'
+          )
+        }
+      }
+      setTypeCarton(resolvedType || '-')
+    } else {
+      setTypeCarton('-')
+    }
   }
 
   const resetFormFields = () => {
@@ -135,7 +296,7 @@ export default function ReceivePage() {
     const fallbackLot = defaultLot || new Date().toISOString().slice(0, 10)
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
-      setToast({ msg: 'กรุณาเลือก Carton Part, Location และระบุ QTY ให้ครบถ้วน', type: 'error' })
+      setToast({ msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน', type: 'error' })
       return
     }
 
@@ -205,14 +366,12 @@ export default function ReceivePage() {
         const pName = pickVal(r, ['part_name', 'part', 'carton_part', 'carton part'])
         const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity', 'amount'])) || 1)
         const cleanLot = pickVal(r, ['lot_no', 'lot', 'lotno']) || fallbackLot
-        const foundPart = partsMaster.find(
-          (p) => String(p.part_name).toLowerCase() === pName.toLowerCase()
+        const foundPart = productsMaster.find(
+          (p) => getProductPartName(p).toLowerCase() === pName.toLowerCase()
         )
         const cleanTypeCarton =
           pickVal(r, ['type_carton', 'type_cartons', 'typecarton']) ||
-          foundPart?.type_cartons ||
-          foundPart?.type_carton ||
-          '-'
+          (foundPart ? getProductTypeCarton(foundPart) : '-')
         const cleanLoc = pickVal(r, [
           'new_location_name',
           'location',
@@ -351,18 +510,14 @@ export default function ReceivePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
-                <select
+                <ComboboxInput
                   value={partName}
-                  onChange={(e) => handlePartChange(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="">-- เลือก Part --</option>
-                  {partOptions.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                  options={partOptions}
+                  placeholder="พิมพ์หรือกดเลือก Part..."
+                  darkMode={darkMode}
+                  focusRingClass="focus:border-sky-500"
+                  onChange={handlePartChange}
+                />
               </div>
 
               <div>
@@ -378,29 +533,27 @@ export default function ReceivePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">3. Location</label>
-                <select
+                <ComboboxInput
                   value={newLocationName}
-                  onChange={(e) => setNewLocationName(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="">-- เลือก Location --</option>
-                  {locationOptions.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+                  options={locationOptions}
+                  placeholder="พิมพ์หรือกดเลือก เช่น TA201/1"
+                  darkMode={darkMode}
+                  focusRingClass="focus:border-sky-500"
+                  onChange={(val) => setNewLocationName(val.toUpperCase())}
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">Type Carton</label>
-                <input
-                  type="text"
+                <ComboboxInput
                   value={typeCarton}
-                  onChange={(e) => setTypeCarton(e.target.value)}
-                  className={fieldCls}
+                  options={typeCartonOptions}
+                  placeholder="ประเภทกล่อง"
+                  darkMode={darkMode}
+                  focusRingClass="focus:border-sky-500"
+                  onChange={setTypeCarton}
                 />
               </div>
 

@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Send } from 'lucide-react'
+import { Plus, Pencil, Trash2, Send, ChevronDown } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser, StockBoxRow } from '@/lib/types'
 import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
@@ -34,6 +34,120 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
 const getStockTypeCarton = (r?: StockBoxRow) =>
   r ? String((r as any).type_carton || (r as any).type_cartons || '-') : '-'
 
+const getLocationName = (l: any) =>
+  String(l?.location_name || l?.location || l?.name || '').trim()
+
+interface ComboboxInputProps {
+  value: string
+  options: string[]
+  placeholder: string
+  darkMode: boolean
+  onChange: (val: string) => void
+}
+
+function ComboboxInput({
+  value,
+  options,
+  placeholder,
+  darkMode,
+  onChange,
+}: ComboboxInputProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  const filteredOptions = useMemo(() => {
+    const q = value.trim().toLowerCase()
+    if (!q) return options
+    return options.filter((opt) => opt.toLowerCase().includes(q))
+  }, [options, value])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          value={value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value)
+            setOpen(true)
+          }}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={`w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
+            darkMode
+              ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-indigo-500'
+              : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-indigo-500'
+          }`}
+        />
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="เปิดรายการตัวเลือก"
+          className={`absolute right-2 p-1 rounded-lg transition cursor-pointer ${
+            darkMode
+              ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
+          }`}
+        >
+          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {open && (
+        <div
+          className={`absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl border shadow-xl py-1 text-sm ${
+            darkMode
+              ? 'bg-slate-800 border-slate-700 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-800'
+          }`}
+        >
+          {filteredOptions.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">
+              {options.length === 0
+                ? 'ยังไม่มีข้อมูลในตาราง — พิมพ์ค่าใหม่ได้เลย'
+                : `ไม่พบในรายการ — ใช้ค่าที่พิมพ์ "${value}" ได้เลย`}
+            </div>
+          ) : (
+            filteredOptions.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  onChange(opt)
+                  setOpen(false)
+                }}
+                className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
+                  value === opt
+                    ? darkMode
+                      ? 'bg-indigo-900/50 text-indigo-300 font-bold'
+                      : 'bg-indigo-50 text-indigo-700 font-bold'
+                    : darkMode
+                    ? 'hover:bg-slate-700/70'
+                    : 'hover:bg-slate-100'
+                }`}
+              >
+                {opt}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function MovePage() {
   const router = useRouter()
 
@@ -65,7 +179,7 @@ export default function MovePage() {
   const loadMasterData = async () => {
     const [{ data: st }, { data: lm }, { count }] = await Promise.all([
       supabase.from('stock_box_fifo').select('*').gt('qty_balance', 0),
-      supabase.from('locations_master').select('*').order('location_name'),
+      supabase.from('locations').select('*'),
       supabase
         .from('pending_transactions')
         .select('*', { count: 'exact', head: true })
@@ -119,7 +233,10 @@ export default function MovePage() {
 
   const toLocationOptions = useMemo(() => {
     const set = new Set<string>()
-    locationsMaster.forEach((l) => l.location_name && set.add(String(l.location_name)))
+    locationsMaster.forEach((l) => {
+      const name = getLocationName(l).toUpperCase()
+      if (name) set.add(name)
+    })
     return Array.from(set).sort()
   }, [locationsMaster])
 
@@ -420,18 +537,13 @@ export default function MovePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">4. NewLocation (ปลายทาง)</label>
-                <select
+                <ComboboxInput
                   value={newLocationName}
-                  onChange={(e) => setNewLocationName(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="">-- เลือก Location ปลายทาง --</option>
-                  {toLocationOptions.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+                  options={toLocationOptions}
+                  placeholder="พิมพ์หรือกดเลือก เช่น TA202/1"
+                  darkMode={darkMode}
+                  onChange={(val) => setNewLocationName(val.toUpperCase())}
+                />
               </div>
 
               <div>

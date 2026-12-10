@@ -37,6 +37,8 @@ export default function ReceivePage() {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [docNo, setDocNo] = useState('')
+  const [timestampText, setTimestampText] = useState('')
+  const [defaultLot, setDefaultLot] = useState('')
   const [pendingCount, setPendingCount] = useState(0)
 
   const [partsMaster, setPartsMaster] = useState<any[]>([])
@@ -44,7 +46,7 @@ export default function ReceivePage() {
 
   const [partName, setPartName] = useState('')
   const [typeCarton, setTypeCarton] = useState('-')
-  const [lotNo, setLotNo] = useState(() => new Date().toISOString().slice(0, 10))
+  const [lotNo, setLotNo] = useState('')
   const [newLocationName, setNewLocationName] = useState('')
   const [qty, setQty] = useState<number | ''>(1)
   const [subType, setSubType] = useState('กล่องรับเข้าคลัง')
@@ -74,6 +76,12 @@ export default function ReceivePage() {
   }
 
   useEffect(() => {
+    const now = new Date()
+    const todayIso = now.toISOString().slice(0, 10)
+    setDefaultLot(todayIso)
+    setLotNo((prev) => prev || todayIso)
+    setTimestampText(formatThaiTimestamp(now))
+
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
@@ -108,9 +116,10 @@ export default function ReceivePage() {
   }
 
   const resetFormFields = () => {
+    const fallbackLot = defaultLot || new Date().toISOString().slice(0, 10)
     setPartName('')
     setTypeCarton('-')
-    setLotNo(new Date().toISOString().slice(0, 10))
+    setLotNo(fallbackLot)
     setNewLocationName('')
     setQty(1)
     setSubType('กล่องรับเข้าคลัง')
@@ -123,6 +132,7 @@ export default function ReceivePage() {
     const cleanPart = partName.trim()
     const cleanLoc = newLocationName.trim().toUpperCase()
     const cleanQty = Number(qty) || 0
+    const fallbackLot = defaultLot || new Date().toISOString().slice(0, 10)
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
       setToast({ msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน', type: 'error' })
@@ -137,7 +147,7 @@ export default function ReceivePage() {
                 ...it,
                 part_name: cleanPart,
                 type_carton: typeCarton || '-',
-                lot_no: lotNo.trim() || new Date().toISOString().slice(0, 10),
+                lot_no: lotNo.trim() || fallbackLot,
                 new_location_name: cleanLoc,
                 qty: cleanQty,
                 sub_type: subType,
@@ -155,7 +165,7 @@ export default function ReceivePage() {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       part_name: cleanPart,
       type_carton: typeCarton || '-',
-      lot_no: lotNo.trim() || new Date().toISOString().slice(0, 10),
+      lot_no: lotNo.trim() || fallbackLot,
       new_location_name: cleanLoc,
       qty: cleanQty,
       sub_type: subType,
@@ -189,12 +199,12 @@ export default function ReceivePage() {
   }
 
   const handleImportRows = (rows: Record<string, string>[], fileName: string) => {
+    const fallbackLot = defaultLot || new Date().toISOString().slice(0, 10)
     const imported = rows
       .map((r, idx) => {
         const pName = pickVal(r, ['part_name', 'part', 'carton_part', 'carton part'])
         const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity', 'amount'])) || 1)
-        const cleanLot =
-          pickVal(r, ['lot_no', 'lot', 'lotno']) || new Date().toISOString().slice(0, 10)
+        const cleanLot = pickVal(r, ['lot_no', 'lot', 'lotno']) || fallbackLot
         const foundPart = partsMaster.find(
           (p) => String(p.part_name).toLowerCase() === pName.toLowerCase()
         )
@@ -279,6 +289,7 @@ export default function ReceivePage() {
     setItems([])
     resetFormFields()
     setDocNo(await generateDocNumber('รับเข้าคลัง'))
+    setTimestampText(formatThaiTimestamp(new Date()))
     loadMasterData()
 
     setToast({
@@ -321,8 +332,8 @@ export default function ReceivePage() {
             <div>
               <h1 className="text-lg font-extrabold">รับกล่องเข้าคลัง (Receive)</h1>
               <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                เลขที่เอกสาร: <strong className="font-mono text-sky-600">{docNo || '...'}</strong> •{' '}
-                {formatThaiTimestamp()}
+                เลขที่เอกสาร: <strong className="font-mono text-sky-600">{docNo || '...'}</strong>
+                {timestampText ? ` • ${timestampText}` : ''}
               </p>
             </div>
             <span className="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-700">

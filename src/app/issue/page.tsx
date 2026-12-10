@@ -46,6 +46,7 @@ export default function IssuePage() {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [docNo, setDocNo] = useState('')
+  const [timestampText, setTimestampText] = useState('')
   const [pendingCount, setPendingCount] = useState(0)
 
   const [stockRows, setStockRows] = useState<StockBoxRow[]>([])
@@ -94,6 +95,7 @@ export default function IssuePage() {
   }
 
   useEffect(() => {
+    setTimestampText(formatThaiTimestamp(new Date()))
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
@@ -315,6 +317,7 @@ export default function IssuePage() {
     setItems([])
     resetFormFields()
     setDocNo(await generateDocNumber('เบิกใช้'))
+    setTimestampText(formatThaiTimestamp(new Date()))
     loadMasterData()
 
     setToast({
@@ -363,8 +366,8 @@ export default function IssuePage() {
             <div>
               <h1 className="text-lg font-extrabold">เบิกใช้กล่อง (Issue FIFO)</h1>
               <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                เลขที่เอกสาร: <strong className="font-mono text-amber-600">{docNo || '...'}</strong>{' '}
-                • {formatThaiTimestamp()}
+                เลขที่เอกสาร: <strong className="font-mono text-amber-600">{docNo || '...'}</strong>
+                {timestampText ? ` • ${timestampText}` : ''}
               </p>
             </div>
             <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">

@@ -40,6 +40,7 @@ export default function MovePage() {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [docNo, setDocNo] = useState('')
+  const [timestampText, setTimestampText] = useState('')
   const [pendingCount, setPendingCount] = useState(0)
 
   const [stockRows, setStockRows] = useState<StockBoxRow[]>([])
@@ -76,6 +77,7 @@ export default function MovePage() {
   }
 
   useEffect(() => {
+    setTimestampText(formatThaiTimestamp(new Date()))
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
@@ -282,6 +284,7 @@ export default function MovePage() {
     setItems([])
     resetFormFields()
     setDocNo(await generateDocNumber('ย้ายตำแหน่ง'))
+    setTimestampText(formatThaiTimestamp(new Date()))
     loadMasterData()
 
     setToast({
@@ -331,8 +334,8 @@ export default function MovePage() {
               <h1 className="text-lg font-extrabold">ย้ายตำแหน่งจัดเก็บ (Move)</h1>
               <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                 เลขที่เอกสาร:{' '}
-                <strong className="font-mono text-indigo-600">{docNo || '...'}</strong> •{' '}
-                {formatThaiTimestamp()}
+                <strong className="font-mono text-indigo-600">{docNo || '...'}</strong>
+                {timestampText ? ` • ${timestampText}` : ''}
               </p>
             </div>
             <span className="px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">

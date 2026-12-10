@@ -28,6 +28,7 @@ type TxType = 'RECEIVE' | 'ISSUE' | 'MOVE'
 interface GroupedDoc {
   key: string
   doc_no: string
+  docColumn: string | null
   tx_type: TxType
   typeLabel: string
   created_at: string
@@ -35,6 +36,36 @@ interface GroupedDoc {
   status: string
   rows: any[]
   totalQty: number
+}
+
+const DOC_NO_KEYS = [
+  'doc_no',
+  'document_no',
+  'doc_number',
+  'document_number',
+  'doc_id',
+  'receive_no',
+  'issue_no',
+  'move_no',
+]
+
+const detectDocNoColumn = (rows: any[]): string | null => {
+  for (const r of rows) {
+    if (!r || typeof r !== 'object') continue
+    for (const k of DOC_NO_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(r, k) && r[k]) {
+        return k
+      }
+    }
+  }
+  return null
+}
+
+const extractDocNo = (r: any, fallbackIndex: number): string => {
+  for (const k of DOC_NO_KEYS) {
+    if (r && r[k]) return String(r[k]).trim()
+  }
+  return `DOC-${fallbackIndex + 1}`
 }
 
 const getRowQty = (r: any) => Number(r?.qty ?? r?.qty_balance ?? 0) || 0
@@ -128,8 +159,10 @@ export default function ReportsPage() {
       typeLabel: string,
       defaultStatus: string
     ) => {
+      const docCol = detectDocNoColumn(rows)
+
       rows.forEach((r, idx) => {
-        const docNo = String(r?.doc_no || r?.document_no || `DOC-${idx + 1}`).trim()
+        const docNo = extractDocNo(r, idx)
         const key = `${txType}::${docNo}`
         const rowDate = getRowDate(r)
         const rowUser = getRowUser(r)
@@ -145,6 +178,7 @@ export default function ReportsPage() {
           groups.set(key, {
             key,
             doc_no: docNo,
+            docColumn: docCol,
             tx_type: txType,
             typeLabel,
             created_at: rowDate,
@@ -161,14 +195,14 @@ export default function ReportsPage() {
     addGroup(issueRows, 'ISSUE', 'เบิกใช้', 'APPROVED')
     addGroup(moveRows, 'MOVE', 'ย้ายตำแหน่ง', 'APPROVED')
 
-    // รวมรายการที่ยังอยู่ใน pending_transactions เผื่อกรองสถานะ PENDING
+    const pendingDocCol = detectDocNoColumn(pendingRows)
     pendingRows.forEach((p: any, idx: number) => {
       const rawTx = String(p?.tx_type || '').toUpperCase()
       const txType: TxType =
         rawTx === 'ISSUE' ? 'ISSUE' : rawTx === 'MOVE' ? 'MOVE' : 'RECEIVE'
       const typeLabel =
         txType === 'RECEIVE' ? 'รับเข้าคลัง' : txType === 'ISSUE' ? 'เบิกใช้' : 'ย้ายตำแหน่ง'
-      const docNo = String(p?.doc_no || `PENDING-${idx + 1}`).trim()
+      const docNo = extractDocNo(p, idx)
       const st = String(p?.status || 'PENDING').toUpperCase()
       const key = `${st}::${txType}::${docNo}`
 
@@ -180,6 +214,7 @@ export default function ReportsPage() {
         groups.set(key, {
           key,
           doc_no: docNo,
+          docColumn: pendingDocCol,
           tx_type: txType,
           typeLabel,
           created_at: getRowDate(p),
@@ -381,23 +416,38 @@ export default function ReportsPage() {
           ? 'stock_issue_detail'
           : 'stock_move_detail'
 
-      const { error } = await supabase
-        .from(tableName)
-        .delete()
-        .eq('doc_no', targetDeleteDoc.doc_no)
-
-      if (error) {
-        setToast({ msg: `ลบเอกสารไม่สำเร็จ: ${error.message}`, type: 'error' })
+      if (targetDeleteDoc.docColumn) {
+        const { error } = await supabase
+          .from(tableName)
+          .delete()
+          .eq(targetDeleteDoc.docColumn, targetDeleteDoc.doc_no)
+        if (error) throw error
       } else {
-        setToast({
-          msg: `ลบเอกสาร "${targetDeleteDoc.doc_no}" เรียบร้อยแล้ว`,
-          type: 'success',
-        })
-        if (viewingDoc?.key === targetDeleteDoc.key) {
-          setViewingDoc(null)
+        const ids = targetDeleteDoc.rows
+          .map((r: any) => r?.id)
+          .filter((id: any) => id !== undefined && id !== null)
+
+        if (ids.length === 0) {
+          throw new Error('ไม่พบคอลัมน์เลขที่เอกสารหรือ id สำหรับลบข้อมูลในตารางนี้')
         }
-        await loadReportsData()
+
+        const { error } = await supabase.from(tableName).delete().in('id', ids)
+        if (error) throw error
       }
+
+      setToast({
+        msg: `ลบเอกสาร "${targetDeleteDoc.doc_no}" เรียบร้อยแล้ว`,
+        type: 'success',
+      })
+      if (viewingDoc?.key === targetDeleteDoc.key) {
+        setViewingDoc(null)
+      }
+      await loadReportsData()
+    } catch (err: any) {
+      setToast({
+        msg: `ลบเอกสารไม่สำเร็จ: ${err?.message || 'เกิดข้อผิดพลาด'}`,
+        type: 'error',
+      })
     } finally {
       setDeleting(false)
       setTargetDeleteDoc(null)
@@ -412,12 +462,12 @@ export default function ReportsPage() {
 
   const badgeCls = (tx: TxType) => {
     if (tx === 'RECEIVE') {
-      return 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300'
+      return 'bg-sky-500/15 text-sky-700 border border-sky-500/30 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-400/30'
     }
     if (tx === 'ISSUE') {
-      return 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'
+      return 'bg-amber-500/15 text-amber-800 border border-amber-500/35 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400/30'
     }
-    return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300'
+    return 'bg-indigo-500/15 text-indigo-700 border border-indigo-500/30 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30'
   }
 
   return (
@@ -574,7 +624,7 @@ export default function ReportsPage() {
                   }`}
                 >
                   <th className="py-3 px-3">เลขที่เอกสาร</th>
-                  <th className="py-3 px-3">ประเภท</th>
+                  <th className="py-3 px-3 text-center">ประเภท</th>
                   <th className="py-3 px-3">วันที่ทำรายการ ↑↓</th>
                   <th className="py-3 px-3">ผู้สร้าง</th>
                   <th className="py-3 px-3">จำนวนรายการ</th>
@@ -623,9 +673,9 @@ export default function ReportsPage() {
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-3">
+                      <td className="py-3.5 px-3 text-center">
                         <span
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold ${badgeCls(
+                          className={`inline-flex items-center justify-center min-w-[84px] px-3 py-1 rounded-full text-xs font-bold tracking-tight ${badgeCls(
                             doc.tx_type
                           )}`}
                         >

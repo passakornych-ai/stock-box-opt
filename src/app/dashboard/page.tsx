@@ -47,7 +47,8 @@ export default function StockPage() {
   const [stockRows, setStockRows] = useState<any[]>([])
   const [searchColumn, setSearchColumn] = useState<string>('ALL')
   const [typeFilter, setTypeFilter] = useState<string>('ALL')
-  const [statusFilter, setStatusFilter] = useState<string>('ALL')
+    const [statusFilter, setStatusFilter] = useState<string>('AVAILABLE')
+
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [sortKey, setSortKey] = useState<SortKey>('part_name')
   const [sortAsc, setSortAsc] = useState<boolean>(true)
@@ -323,13 +324,19 @@ export default function StockPage() {
           </div>
         </div>
 
-        {/* Filter & Table */}
-        <div className={cardCls}>
-          <div className="flex flex-wrap items-center gap-3 mb-4">
+                {/* Filter & Table */}
+        <div
+          className={`rounded-2xl border p-5 sm:p-6 ${
+            darkMode
+              ? 'bg-slate-800/90 border-slate-700/80'
+              : 'bg-white border-slate-200/80 shadow-xs'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2.5 mb-4">
             <select
               value={searchColumn}
               onChange={(e) => setSearchColumn(e.target.value)}
-              className={`${fieldCls} font-bold`}
+              className={`${fieldCls} font-semibold text-xs sm:text-sm`}
             >
               <option value="ALL">ALL COLUMNS</option>
               <option value="part_name">CARTON PART NO.</option>
@@ -342,7 +349,7 @@ export default function StockPage() {
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className={fieldCls}
+              className={`${fieldCls} text-xs sm:text-sm`}
             >
               <option value="ALL">Type: ทั้งหมด</option>
               {typeOptions.map((t) => (
@@ -361,37 +368,41 @@ export default function StockPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="พิมพ์คำค้นหาตามคอลัมน์ที่เลือก..."
-                className={`${fieldCls} w-full pl-9`}
+                placeholder="พิมพ์คำค้นหา Part, Type, Lot หรือ Location..."
+                className={`${fieldCls} w-full pl-9 text-xs sm:text-sm`}
               />
             </div>
 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className={fieldCls}
+              className={`${fieldCls} font-semibold text-xs sm:text-sm`}
             >
+              <option value="AVAILABLE">สถานะ: พร้อมใช้</option>
               <option value="ALL">สถานะ: ทั้งหมด</option>
-              {statusOptions.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
+              {statusOptions
+                .filter((st) => st !== 'พร้อมใช้')
+                .map((st) => (
+                  <option key={st} value={st}>
+                    สถานะ: {st}
+                  </option>
+                ))}
             </select>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pb-4 mb-4 border-b border-slate-200/70 dark:border-slate-700">
-            <span className="text-xs font-bold text-slate-400">
-              SHOWING:{' '}
-              <span className="px-2 py-1 rounded-lg bg-sky-100 text-sky-700">
+          <div className="flex items-center justify-between gap-3 pb-4 mb-2 border-b border-slate-100 dark:border-slate-700/70">
+            <span className="text-xs font-medium text-slate-400">
+              แสดงผล{' '}
+              <strong className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300 font-bold">
                 {filteredRows.length}
-              </span>
+              </strong>{' '}
+              รายการ
             </span>
 
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-emerald-200/90 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-800/60 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <Download size={14} /> Export Excel
             </button>
@@ -401,64 +412,64 @@ export default function StockPage() {
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr
-                  className={`border-b text-xs font-bold uppercase ${
+                  className={`border-b text-[11px] font-bold tracking-wider uppercase ${
                     darkMode
-                      ? 'border-slate-700 text-slate-400 bg-slate-900/40'
-                      : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
+                      ? 'border-slate-700/80 text-slate-400 bg-slate-900/40'
+                      : 'border-slate-200/70 text-slate-500 bg-slate-50/90'
                   }`}
                 >
-                  <th className="py-3 px-3">
+                  <th className="py-3 px-4 rounded-tl-xl">
                     <button
                       type="button"
                       onClick={() => handleSort('part_name')}
-                      className="inline-flex items-center gap-1 cursor-pointer"
+                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
                       CARTON PART NO. <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th className="py-3 px-3">
+                  <th className="py-3 px-4">
                     <button
                       type="button"
                       onClick={() => handleSort('type_carton')}
-                      className="inline-flex items-center gap-1 cursor-pointer"
+                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
                       TYPE_CARTONS <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th className="py-3 px-3">
+                  <th className="py-3 px-4">
                     <button
                       type="button"
                       onClick={() => handleSort('lot_no')}
-                      className="inline-flex items-center gap-1 cursor-pointer"
+                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
                       LOT (FIFO) <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th className="py-3 px-3">
+                  <th className="py-3 px-4">
                     <button
                       type="button"
                       onClick={() => handleSort('location_name')}
-                      className="inline-flex items-center gap-1 cursor-pointer"
+                      className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
                       LOCATION <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th className="py-3 px-3 text-right">
+                  <th className="py-3 px-4 text-right">
                     <button
                       type="button"
                       onClick={() => handleSort('qty_balance')}
-                      className="inline-flex items-center gap-1 ml-auto cursor-pointer"
+                      className="inline-flex items-center gap-1 ml-auto hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     >
                       QTY <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th className="py-3 px-3 text-right">STATUS</th>
+                  <th className="py-3 px-4 text-center rounded-tr-xl">STATUS</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-xs text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-xs text-slate-400">
                       {loading ? 'กำลังโหลดข้อมูล...' : 'ไม่พบรายการสต๊อกตามเงื่อนไขที่ค้นหา'}
                     </td>
                   </tr>
@@ -466,30 +477,49 @@ export default function StockPage() {
                   filteredRows.map((r, idx) => {
                     const qty = getQtyBalance(r)
                     const statusText = getStatusText(r)
+                    const locText = getLocation(r)
+                    const isReady = qty > 0
                     return (
                       <tr
                         key={getStockBoxId(r, idx)}
-                        className={
-                          darkMode ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50/80'
-                        }
+                        className={`transition-colors ${
+                          darkMode ? 'hover:bg-slate-700/35' : 'hover:bg-sky-50/40'
+                        }`}
                       >
-                        <td className="py-3 px-3 font-bold">{getPartName(r)}</td>
-                        <td className="py-3 px-3 text-xs">{getTypeCarton(r)}</td>
-                        <td className="py-3 px-3 font-mono text-xs">{getLotNo(r)}</td>
-                        <td className="py-3 px-3 font-mono text-xs font-bold">
-                          {getLocation(r)}
+                        <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-100">
+                          {getPartName(r)}
                         </td>
-                        <td className="py-3 px-3 text-right font-extrabold">
+                        <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-300">
+                          {getTypeCarton(r)}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs text-slate-600 dark:text-slate-300">
+                          {getLotNo(r)}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs">
+                          {locText === '-' ? (
+                            <span className="text-slate-400">-</span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/70 font-bold text-slate-700 dark:text-slate-200">
+                              {locText}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-extrabold tabular-nums text-slate-900 dark:text-white">
                           {qty.toLocaleString()}
                         </td>
-                        <td className="py-3 px-3 text-right">
+                        <td className="py-3.5 px-4 text-center">
                           <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                              qty > 0
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : 'bg-slate-100 text-slate-500'
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
+                              isReady
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60'
+                                : 'bg-slate-100 text-slate-500 border border-slate-200/80 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                             }`}
                           >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isReady ? 'bg-emerald-500' : 'bg-slate-400'
+                              }`}
+                            />
                             {statusText}
                           </span>
                         </td>
@@ -501,6 +531,7 @@ export default function StockPage() {
             </table>
           </div>
         </div>
+
       </div>
 
       <ToastBanner

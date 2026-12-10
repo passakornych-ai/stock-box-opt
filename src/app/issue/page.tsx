@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Send } from 'lucide-react'
+import { Plus, Pencil, Trash2, Send, ChevronDown } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser, StockBoxRow } from '@/lib/types'
 import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
@@ -40,6 +40,130 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
 const getStockTypeCarton = (r?: StockBoxRow) =>
   r ? String((r as any).type_carton || (r as any).type_cartons || '-') : '-'
 
+const getStockQty = (r?: StockBoxRow) =>
+  r ? Number((r as any).qty_balance ?? (r as any).qty ?? 0) : 0
+
+interface ComboboxSelectProps {
+  value: string
+  options: string[]
+  placeholder: string
+  darkMode: boolean
+  disabled?: boolean
+  onChange: (val: string) => void
+}
+
+function ComboboxSelect({
+  value,
+  options,
+  placeholder,
+  darkMode,
+  disabled = false,
+  onChange,
+}: ComboboxSelectProps) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState(value)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setQuery(value)
+  }, [value])
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+        setQuery(value)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [value])
+
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q || q === value.toLowerCase()) return options
+    return options.filter((opt) => opt.toLowerCase().includes(q))
+  }, [options, query, value])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          disabled={disabled}
+          value={query}
+          onFocus={() => !disabled && setOpen(true)}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
+            if (e.target.value === '') onChange('')
+          }}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={`w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm outline-none transition disabled:opacity-50 ${
+            darkMode
+              ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-amber-500'
+              : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-amber-500'
+          }`}
+        />
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="เปิดรายการตัวเลือก"
+          className={`absolute right-2 p-1 rounded-lg transition cursor-pointer disabled:opacity-50 ${
+            darkMode
+              ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
+          }`}
+        >
+          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {open && !disabled && (
+        <div
+          className={`absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl border shadow-xl py-1 text-sm ${
+            darkMode
+              ? 'bg-slate-800 border-slate-700 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-800'
+          }`}
+        >
+          {filteredOptions.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">
+              ไม่พบรายการในสต๊อกคงเหลือ
+            </div>
+          ) : (
+            filteredOptions.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  onChange(opt)
+                  setQuery(opt)
+                  setOpen(false)
+                }}
+                className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
+                  value === opt
+                    ? darkMode
+                      ? 'bg-amber-900/50 text-amber-300 font-bold'
+                      : 'bg-amber-50 text-amber-700 font-bold'
+                    : darkMode
+                    ? 'hover:bg-slate-700/70'
+                    : 'hover:bg-slate-100'
+                }`}
+              >
+                {opt}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function IssuePage() {
   const router = useRouter()
 
@@ -77,7 +201,7 @@ export default function IssuePage() {
 
   const loadMasterData = async () => {
     const [{ data: st }, { data: ops }, { data: tp }, { count }] = await Promise.all([
-      supabase.from('stock_box_fifo').select('*').gt('qty_balance', 0),
+      supabase.from('stock_box').select('*'),
       supabase.from('operators').select('*').order('operator'),
       supabase.from('types').select('*').order('type_name'),
       supabase
@@ -85,7 +209,10 @@ export default function IssuePage() {
         .select('*', { count: 'exact', head: true })
         .eq('status', 'PENDING'),
     ])
-    if (st) setStockRows(st as StockBoxRow[])
+    if (st) {
+      const available = (st as StockBoxRow[]).filter((r) => getStockQty(r) > 0)
+      setStockRows(available)
+    }
     if (ops) setOperators(ops)
     if (tp && tp.length > 0) {
       setTypesList(tp)
@@ -168,6 +295,15 @@ export default function IssuePage() {
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
       setToast({ msg: 'กรุณาเลือก Part, Location และระบุ QTY ให้ถูกต้อง', type: 'error' })
+      return
+    }
+
+    const maxAvailable = getStockQty(selectedStock)
+    if (selectedStock && cleanQty > maxAvailable) {
+      setToast({
+        msg: `จำนวนเบิก (${cleanQty}) มากกว่ายอดคงเหลือในช่องนี้ (${maxAvailable})`,
+        type: 'error',
+      })
       return
     }
 
@@ -408,57 +544,44 @@ export default function IssuePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
-                <select
+                <ComboboxSelect
                   value={partName}
-                  onChange={(e) => {
-                    setPartName(e.target.value)
+                  options={partOptions}
+                  placeholder="พิมพ์หรือกดเลือก Part..."
+                  darkMode={darkMode}
+                  onChange={(val) => {
+                    setPartName(val)
                     setLotNo('')
                     setLocationName('')
                   }}
-                  className={fieldCls}
-                >
-                  <option value="">-- เลือก Part --</option>
-                  {partOptions.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">2. Lot (FIFO)</label>
-                <select
+                <ComboboxSelect
                   value={lotNo}
-                  onChange={(e) => {
-                    setLotNo(e.target.value)
+                  options={lotOptions}
+                  placeholder="พิมพ์หรือกดเลือก Lot..."
+                  darkMode={darkMode}
+                  disabled={!partName}
+                  onChange={(val) => {
+                    setLotNo(val)
                     setLocationName('')
                   }}
-                  className={fieldCls}
-                >
-                  <option value="">-- เลือก Lot --</option>
-                  {lotOptions.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">3. Location</label>
-                <select
+                <ComboboxSelect
                   value={locationName}
-                  onChange={(e) => setLocationName(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="">-- เลือก Location --</option>
-                  {locationOptions.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+                  options={locationOptions}
+                  placeholder="พิมพ์หรือกดเลือก Location..."
+                  darkMode={darkMode}
+                  disabled={!partName}
+                  onChange={(val) => setLocationName(val)}
+                />
               </div>
             </div>
 
@@ -495,7 +618,7 @@ export default function IssuePage() {
                 <input
                   type="text"
                   readOnly
-                  value={selectedStock ? selectedStock.qty_balance : '-'}
+                  value={selectedStock ? getStockQty(selectedStock) : '-'}
                   className={readonlyCls}
                 />
               </div>

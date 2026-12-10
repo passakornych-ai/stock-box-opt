@@ -418,7 +418,7 @@ export default function ReceivePage() {
     const activeDocNo = docNo || (await generateDocNumber('รับเข้าคลัง'))
     const nowIso = new Date().toISOString()
 
-    const { error } = await insertIntoDetailTable(
+        const { error } = await insertIntoDetailTable(
       supabase,
       items.map((it) => ({
         docNo: activeDocNo,
@@ -426,7 +426,7 @@ export default function ReceivePage() {
         partName: it.part_name,
         typeCarton: it.type_carton,
         lotNo: it.lot_no,
-        locationName: null,
+        locationName: it.new_location_name,
         newLocationName: it.new_location_name,
         qty: it.qty,
         subType: it.sub_type,
@@ -435,6 +435,7 @@ export default function ReceivePage() {
         createdAt: nowIso,
       }))
     )
+
 
     setSaving(false)
     setConfirmOpen(false)

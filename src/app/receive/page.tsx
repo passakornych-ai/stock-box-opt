@@ -410,38 +410,36 @@ export default function ReceivePage() {
     })
   }
 
-  const handleConfirmSend = async () => {
+    const handleConfirmSend = async () => {
     if (!user || items.length === 0) return
     setSaving(true)
 
     const activeDocNo = docNo || (await generateDocNumber('รับเข้าคลัง'))
     const nowIso = new Date().toISOString()
 
-    const payload = items.map((it) => ({
-      doc_no: activeDocNo,
-      tx_type: 'RECEIVE',
-      part_name: it.part_name,
-      type_carton: it.type_carton,
-      lot_no: it.lot_no,
-      location_name: null,
-      new_location_name: it.new_location_name,
-      qty: it.qty,
-      order_number: null,
-      service_tag: null,
-      sub_type: it.sub_type,
-      remark: it.remark || null,
-      status: 'PENDING',
-      created_by: user.username,
-      created_at: nowIso,
-    }))
-
-    const { error } = await supabase.from('pending_transactions').insert(payload)
+    const { error } = await insertIntoDetailTable(
+      supabase,
+      items.map((it) => ({
+        docNo: activeDocNo,
+        txType: 'RECEIVE',
+        partName: it.part_name,
+        typeCarton: it.type_carton,
+        lotNo: it.lot_no,
+        locationName: null,
+        newLocationName: it.new_location_name,
+        qty: it.qty,
+        subType: it.sub_type,
+        remark: it.remark || null,
+        createdBy: user.username,
+        createdAt: nowIso,
+      }))
+    )
 
     setSaving(false)
     setConfirmOpen(false)
 
     if (error) {
-      setToast({ msg: `ส่งรายการไม่สำเร็จ: ${error.message}`, type: 'error' })
+      setToast({ msg: `บันทึกรับเข้าไม่สำเร็จ: ${error.message}`, type: 'error' })
       return
     }
 
@@ -452,10 +450,11 @@ export default function ReceivePage() {
     loadMasterData()
 
     setToast({
-      msg: `ส่งเลขที่ ${activeDocNo} (${payload.length} รายการ) สถานะ รอ อนุมัติเรียบร้อยแล้ว`,
+      msg: `บันทึกเลขที่ ${activeDocNo} (${items.length} รายการ) ลงตาราง stock_receive_detail เรียบร้อยแล้ว`,
       type: 'success',
     })
   }
+
 
   const totalQty = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
 

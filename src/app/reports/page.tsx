@@ -33,26 +33,21 @@ interface GroupedDoc {
   typeLabel: string
   created_at: string
   created_by: string
-  status: string
   rows: any[]
   totalQty: number
 }
 
-const DOC_NO_KEYS = [
-  'doc_no',
-  'document_no',
-  'doc_number',
-  'document_number',
-  'doc_id',
-  'receive_no',
-  'issue_no',
-  'move_no',
-]
+const DOC_NO_KEYS_BY_TYPE: Record<TxType, string[]> = {
+  RECEIVE: ['receive_no', 'receive_id', 'doc_no', 'document_no', 'doc_id'],
+  ISSUE: ['issue_no', 'issue_id', 'doc_no', 'document_no', 'doc_id'],
+  MOVE: ['move_no', 'move_id', 'doc_no', 'document_no', 'doc_id'],
+}
 
-const detectDocNoColumn = (rows: any[]): string | null => {
+const detectDocNoColumn = (rows: any[], txType: TxType): string | null => {
+  const keys = DOC_NO_KEYS_BY_TYPE[txType]
   for (const r of rows) {
     if (!r || typeof r !== 'object') continue
-    for (const k of DOC_NO_KEYS) {
+    for (const k of keys) {
       if (Object.prototype.hasOwnProperty.call(r, k) && r[k]) {
         return k
       }
@@ -61,8 +56,9 @@ const detectDocNoColumn = (rows: any[]): string | null => {
   return null
 }
 
-const extractDocNo = (r: any, fallbackIndex: number): string => {
-  for (const k of DOC_NO_KEYS) {
+const extractDocNo = (r: any, txType: TxType, fallbackIndex: number): string => {
+  const keys = DOC_NO_KEYS_BY_TYPE[txType]
+  for (const k of keys) {
     if (r && r[k]) return String(r[k]).trim()
   }
   return `DOC-${fallbackIndex + 1}`
@@ -95,10 +91,8 @@ export default function ReportsPage() {
   const [receiveRows, setReceiveRows] = useState<any[]>([])
   const [issueRows, setIssueRows] = useState<any[]>([])
   const [moveRows, setMoveRows] = useState<any[]>([])
-  const [pendingRows, setPendingRows] = useState<any[]>([])
 
   const [typeFilter, setTypeFilter] = useState<'ALL' | TxType>('ALL')
-  const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [searchText, setSearchText] = useState('')
   const [dateFilter, setDateFilter] = useState('')
 
@@ -116,22 +110,20 @@ export default function ReportsPage() {
 
   const loadReportsData = async () => {
     setLoading(true)
-    const [{ data: rec }, { data: iss }, { data: mov }, { data: pend }] = await Promise.all([
+    const [{ data: rec }, { data: iss }, { data: mov }, { count }] = await Promise.all([
       supabase.from('stock_receive_detail').select('*'),
       supabase.from('stock_issue_detail').select('*'),
       supabase.from('stock_move_detail').select('*'),
-      supabase.from('pending_transactions').select('*'),
+      supabase
+        .from('pending_transactions')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'PENDING'),
     ])
 
     if (rec) setReceiveRows(rec)
     if (iss) setIssueRows(iss)
     if (mov) setMoveRows(mov)
-    if (pend) {
-      setPendingRows(pend)
-      setPendingCount(pend.filter((p: any) => p.status === 'PENDING').length)
-    } else {
-      setPendingCount(0)
-    }
+    setPendingCount(count || 0)
     setLoading(false)
   }
 
@@ -153,20 +145,14 @@ export default function ReportsPage() {
   const allGroupedDocs = useMemo<GroupedDoc[]>(() => {
     const groups = new Map<string, GroupedDoc>()
 
-    const addGroup = (
-      rows: any[],
-      txType: TxType,
-      typeLabel: string,
-      defaultStatus: string
-    ) => {
-      const docCol = detectDocNoColumn(rows)
+    const addGroup = (rows: any[], txType: TxType, typeLabel: string) => {
+      const docCol = detectDocNoColumn(rows, txType)
 
       rows.forEach((r, idx) => {
-        const docNo = extractDocNo(r, idx)
+        const docNo = extractDocNo(r, txType, idx)
         const key = `${txType}::${docNo}`
         const rowDate = getRowDate(r)
         const rowUser = getRowUser(r)
-        const rowStatus = String(r?.status || defaultStatus).toUpperCase()
 
         const existing = groups.get(key)
         if (existing) {
@@ -183,7 +169,6 @@ export default function ReportsPage() {
             typeLabel,
             created_at: rowDate,
             created_by: rowUser,
-            status: rowStatus,
             rows: [r],
             totalQty: getRowQty(r),
           })
@@ -191,75 +176,33 @@ export default function ReportsPage() {
       })
     }
 
-    addGroup(receiveRows, 'RECEIVE', 'รับเข้าคลัง', 'APPROVED')
-    addGroup(issueRows, 'ISSUE', 'เบิกใช้', 'APPROVED')
-    addGroup(moveRows, 'MOVE', 'ย้ายตำแหน่ง', 'APPROVED')
-
-    const pendingDocCol = detectDocNoColumn(pendingRows)
-    pendingRows.forEach((p: any, idx: number) => {
-      const rawTx = String(p?.tx_type || '').toUpperCase()
-      const txType: TxType =
-        rawTx === 'ISSUE' ? 'ISSUE' : rawTx === 'MOVE' ? 'MOVE' : 'RECEIVE'
-      const typeLabel =
-        txType === 'RECEIVE' ? 'รับเข้าคลัง' : txType === 'ISSUE' ? 'เบิกใช้' : 'ย้ายตำแหน่ง'
-      const docNo = extractDocNo(p, idx)
-      const st = String(p?.status || 'PENDING').toUpperCase()
-      const key = `${st}::${txType}::${docNo}`
-
-      const existing = groups.get(key)
-      if (existing) {
-        existing.rows.push(p)
-        existing.totalQty += getRowQty(p)
-      } else {
-        groups.set(key, {
-          key,
-          doc_no: docNo,
-          docColumn: pendingDocCol,
-          tx_type: txType,
-          typeLabel,
-          created_at: getRowDate(p),
-          created_by: getRowUser(p),
-          status: st,
-          rows: [p],
-          totalQty: getRowQty(p),
-        })
-      }
-    })
+    addGroup(receiveRows, 'RECEIVE', 'รับเข้าคลัง')
+    addGroup(issueRows, 'ISSUE', 'เบิกใช้')
+    addGroup(moveRows, 'MOVE', 'ย้ายตำแหน่ง')
 
     return Array.from(groups.values()).sort((a, b) => {
       const ta = a.created_at ? new Date(a.created_at).getTime() : 0
       const tb = b.created_at ? new Date(b.created_at).getTime() : 0
       return tb - ta
     })
-  }, [receiveRows, issueRows, moveRows, pendingRows])
-
-  const approvedDocs = useMemo(
-    () => allGroupedDocs.filter((d) => d.status !== 'PENDING' && d.status !== 'REJECTED'),
-    [allGroupedDocs]
-  )
+  }, [receiveRows, issueRows, moveRows])
 
   const countReceive = useMemo(
-    () => approvedDocs.filter((d) => d.tx_type === 'RECEIVE').length,
-    [approvedDocs]
+    () => allGroupedDocs.filter((d) => d.tx_type === 'RECEIVE').length,
+    [allGroupedDocs]
   )
   const countIssue = useMemo(
-    () => approvedDocs.filter((d) => d.tx_type === 'ISSUE').length,
-    [approvedDocs]
+    () => allGroupedDocs.filter((d) => d.tx_type === 'ISSUE').length,
+    [allGroupedDocs]
   )
   const countMove = useMemo(
-    () => approvedDocs.filter((d) => d.tx_type === 'MOVE').length,
-    [approvedDocs]
+    () => allGroupedDocs.filter((d) => d.tx_type === 'MOVE').length,
+    [allGroupedDocs]
   )
 
   const filteredDocs = useMemo(() => {
     return allGroupedDocs.filter((doc) => {
       if (typeFilter !== 'ALL' && doc.tx_type !== typeFilter) return false
-
-      if (statusFilter === 'ALL') {
-        if (doc.status === 'PENDING') return false
-      } else if (doc.status !== statusFilter) {
-        return false
-      }
 
       if (dateFilter) {
         const dStr = doc.created_at ? new Date(doc.created_at).toISOString().slice(0, 10) : ''
@@ -286,7 +229,7 @@ export default function ReportsPage() {
 
       return true
     })
-  }, [allGroupedDocs, typeFilter, statusFilter, dateFilter, searchText])
+  }, [allGroupedDocs, typeFilter, dateFilter, searchText])
 
   const handleCopyDocNo = async (key: string, docNo: string) => {
     try {
@@ -305,7 +248,6 @@ export default function ReportsPage() {
         exportRows.push({
           เลขที่เอกสาร: doc.doc_no,
           ประเภท: doc.typeLabel,
-          สถานะ: doc.status,
           วันที่ทำรายการ: doc.created_at ? formatThaiTimestamp(doc.created_at) : '-',
           ผู้สร้าง: doc.created_by,
           Part: r?.part_name || '-',
@@ -333,84 +275,13 @@ export default function ReportsPage() {
     setToast({ msg: `Export ไฟล์ Excel สำเร็จ (${exportRows.length} รายการ)`, type: 'success' })
   }
 
-  const adjustStockForDoc = async (doc: GroupedDoc) => {
-    if (doc.status === 'PENDING') return
-
-    for (const r of doc.rows) {
-      const part = String(r?.part_name || '').trim()
-      const lot = r?.lot_no ? String(r.lot_no).trim() : null
-      const qty = getRowQty(r)
-      if (!part || qty <= 0) continue
-
-      if (doc.tx_type === 'RECEIVE') {
-        const loc = String(r?.new_location_name || r?.location_name || '')
-          .trim()
-          .toUpperCase()
-        const { data: existing } = await supabase
-          .from('stock_box')
-          .select('*')
-          .eq('part_name', part)
-          .eq('location_name', loc)
-        const target = (existing || []).find((row: any) => (row.lot_no || null) === lot)
-        if (target) {
-          const nextQty = Math.max(0, getRowQty(target) - qty)
-          await supabase.from('stock_box').update({ qty_balance: nextQty }).eq('id', target.id)
-        }
-      } else if (doc.tx_type === 'ISSUE') {
-        const loc = String(r?.location_name || '').trim().toUpperCase()
-        const { data: existing } = await supabase
-          .from('stock_box')
-          .select('*')
-          .eq('part_name', part)
-          .eq('location_name', loc)
-        const target = (existing || []).find((row: any) => (row.lot_no || null) === lot)
-        if (target) {
-          const nextQty = getRowQty(target) + qty
-          await supabase.from('stock_box').update({ qty_balance: nextQty }).eq('id', target.id)
-        }
-      } else if (doc.tx_type === 'MOVE') {
-        const fromLoc = String(r?.location_name || '').trim().toUpperCase()
-        const toLoc = String(r?.new_location_name || '').trim().toUpperCase()
-
-        const { data: toRows } = await supabase
-          .from('stock_box')
-          .select('*')
-          .eq('part_name', part)
-          .eq('location_name', toLoc)
-        const toTarget = (toRows || []).find((row: any) => (row.lot_no || null) === lot)
-        if (toTarget) {
-          const nextToQty = Math.max(0, getRowQty(toTarget) - qty)
-          await supabase.from('stock_box').update({ qty_balance: nextToQty }).eq('id', toTarget.id)
-        }
-
-        const { data: fromRows } = await supabase
-          .from('stock_box')
-          .select('*')
-          .eq('part_name', part)
-          .eq('location_name', fromLoc)
-        const fromTarget = (fromRows || []).find((row: any) => (row.lot_no || null) === lot)
-        if (fromTarget) {
-          const nextFromQty = getRowQty(fromTarget) + qty
-          await supabase
-            .from('stock_box')
-            .update({ qty_balance: nextFromQty })
-            .eq('id', fromTarget.id)
-        }
-      }
-    }
-  }
-
   const handleConfirmDelete = async () => {
     if (!targetDeleteDoc || !isAdmin) return
     setDeleting(true)
 
     try {
-      await adjustStockForDoc(targetDeleteDoc)
-
       const tableName =
-        targetDeleteDoc.status === 'PENDING'
-          ? 'pending_transactions'
-          : targetDeleteDoc.tx_type === 'RECEIVE'
+        targetDeleteDoc.tx_type === 'RECEIVE'
           ? 'stock_receive_detail'
           : targetDeleteDoc.tx_type === 'ISSUE'
           ? 'stock_issue_detail'
@@ -436,7 +307,7 @@ export default function ReportsPage() {
       }
 
       setToast({
-        msg: `ลบเอกสาร "${targetDeleteDoc.doc_no}" เรียบร้อยแล้ว`,
+        msg: `ลบเอกสาร "${targetDeleteDoc.doc_no}" ออกจาก ${tableName} เรียบร้อยแล้ว`,
         type: 'success',
       })
       if (viewingDoc?.key === targetDeleteDoc.key) {
@@ -493,19 +364,8 @@ export default function ReportsPage() {
               : 'bg-white border-slate-200/80 shadow-2xs'
           }`}
         >
-          {/* แถวตัวกรองสถานะ / ค้นหา / วันที่ */}
+          {/* แถวค้นหา / วันที่ */}
           <div className="flex flex-wrap items-center gap-3 mb-4">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={`${fieldCls} font-semibold`}
-            >
-              <option value="ALL">สถานะ: ทั้งหมด</option>
-              <option value="APPROVED">อนุมัติแล้ว</option>
-              <option value="PENDING">รออนุมัติ</option>
-              <option value="REJECTED">ไม่อนุมัติ</option>
-            </select>
-
             <div className="relative flex-1 min-w-[220px]">
               <Search
                 size={15}
@@ -538,7 +398,7 @@ export default function ReportsPage() {
             )}
           </div>
 
-          {/* แถวปุ่มกรองประเภทเอกสาร + Export .xlsx */}
+          {/* แถวปุ่มกรอง 3 ตาราง Detail + Export .xlsx */}
           <div className="flex flex-wrap items-center gap-2.5 pb-5 mb-5 border-b border-slate-200/70 dark:border-slate-700">
             <button
               type="button"
@@ -612,7 +472,6 @@ export default function ReportsPage() {
             </div>
           </div>
 
-          {/* ตารางเอกสาร */}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
@@ -642,9 +501,7 @@ export default function ReportsPage() {
                   filteredDocs.map((doc) => (
                     <tr
                       key={doc.key}
-                      className={
-                        darkMode ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50/80'
-                      }
+                      className={darkMode ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50/80'}
                     >
                       <td className="py-3.5 px-3">
                         <div className="inline-flex items-center gap-2">
@@ -729,7 +586,6 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {/* Modal ดูรายละเอียดในเอกสาร */}
       {viewingDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div
@@ -818,7 +674,7 @@ export default function ReportsPage() {
         title="ยืนยันลบเอกสาร"
         description={
           targetDeleteDoc
-            ? `ต้องการลบเลขที่เอกสาร "${targetDeleteDoc.doc_no}" (${targetDeleteDoc.typeLabel} • ${targetDeleteDoc.rows.length} รายการ) และปรับยอดสต๊อกให้สอดคล้องกันใช่หรือไม่?`
+            ? `ต้องการลบเลขที่เอกสาร "${targetDeleteDoc.doc_no}" (${targetDeleteDoc.typeLabel} • ${targetDeleteDoc.rows.length} รายการ) ใช่หรือไม่?`
             : ''
         }
         confirmText="ยืนยันลบ"

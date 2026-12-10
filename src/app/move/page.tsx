@@ -31,6 +31,9 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
   return ''
 }
 
+const getStockTypeCarton = (r?: StockBoxRow) =>
+  r ? String((r as any).type_carton || (r as any).type_cartons || '-') : '-'
+
 export default function MovePage() {
   const router = useRouter()
 
@@ -160,7 +163,7 @@ export default function MovePage() {
     const payloadItem: DraftMoveItem = {
       id: editingId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       part_name: cleanPart,
-      type_carton: selectedStock?.type_cartons || '-',
+      type_carton: getStockTypeCarton(selectedStock),
       lot_no: lotNo.trim() || selectedStock?.lot_no || '-',
       location_name: cleanFrom,
       new_location_name: cleanTo,
@@ -543,7 +546,8 @@ export default function MovePage() {
                         <div className="text-xs text-slate-400">Lot: {it.lot_no}</div>
                       </td>
                       <td className="py-3 px-3 text-xs font-bold">
-                        {it.location_name} → <span className="text-indigo-600">{it.new_location_name}</span>
+                        {it.location_name} →{' '}
+                        <span className="text-indigo-600">{it.new_location_name}</span>
                       </td>
                       <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
                       <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>

@@ -37,6 +37,9 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
   return ''
 }
 
+const getStockTypeCarton = (r?: StockBoxRow) =>
+  r ? String((r as any).type_carton || (r as any).type_cartons || '-') : '-'
+
 export default function IssuePage() {
   const router = useRouter()
 
@@ -169,7 +172,7 @@ export default function IssuePage() {
     const payloadItem: DraftIssueItem = {
       id: editingId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       part_name: cleanPart,
-      type_carton: selectedStock?.type_cartons || '-',
+      type_carton: getStockTypeCarton(selectedStock),
       lot_no: lotNo.trim() || selectedStock?.lot_no || '-',
       location_name: cleanLoc,
       qty: cleanQty,
@@ -462,7 +465,7 @@ export default function IssuePage() {
                 <input
                   type="text"
                   readOnly
-                  value={selectedStock?.type_cartons || '-'}
+                  value={getStockTypeCarton(selectedStock)}
                   className={readonlyCls}
                 />
               </div>

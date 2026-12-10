@@ -16,6 +16,9 @@ interface LocationCardData {
   totalQty: number
 }
 
+const getRowTypeCarton = (r: StockBoxRow) =>
+  String((r as any).type_carton || (r as any).type_cartons || '-')
+
 export default function LocationsPage() {
   const router = useRouter()
 
@@ -152,7 +155,6 @@ export default function LocationsPage() {
           refreshing={loading}
         />
 
-        {/* Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           <div
             className={`p-5 rounded-2xl border ${
@@ -191,7 +193,6 @@ export default function LocationsPage() {
           </div>
         </div>
 
-        {/* Filter Bar */}
         <div
           className={`p-4 sm:p-5 rounded-2xl border mb-6 flex flex-wrap items-center gap-3 ${
             darkMode
@@ -244,7 +245,6 @@ export default function LocationsPage() {
           </span>
         </div>
 
-        {/* Location Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
           {filteredLocations.map((loc) => {
             const hasStock = loc.totalQty > 0
@@ -289,7 +289,6 @@ export default function LocationsPage() {
         </div>
       </div>
 
-      {/* Modal รายละเอียด Location */}
       {selectedLoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div
@@ -346,7 +345,7 @@ export default function LocationsPage() {
                     {selectedLoc.items.map((it, i) => (
                       <tr key={`${it.part_name}-${it.lot_no}-${i}`}>
                         <td className="py-2.5 px-3 font-bold">{it.part_name}</td>
-                        <td className="py-2.5 px-3 text-xs">{it.type_cartons || '-'}</td>
+                        <td className="py-2.5 px-3 text-xs">{getRowTypeCarton(it)}</td>
                         <td className="py-2.5 px-3 font-mono text-xs">{it.lot_no || '-'}</td>
                         <td className="py-2.5 px-3 text-right font-extrabold text-emerald-600">
                           {Number(it.qty_balance).toLocaleString()}

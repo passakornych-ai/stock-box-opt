@@ -465,7 +465,6 @@ export default function ApprovalsPage() {
         </div>
       </div>
 
-      {/* Modal ดูรายละเอียด */}
       {detailRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div
@@ -529,7 +528,6 @@ export default function ApprovalsPage() {
                 <strong className="font-semibold">{detailRow.new_location_name || '-'}</strong>
               </div>
 
-              {/* เฉพาะ ISSUE จึงแสดง Order Number และ Service Tag */}
               {detailRow.tx_type === 'ISSUE' && (
                 <>
                   <div>
@@ -605,7 +603,6 @@ export default function ApprovalsPage() {
         </div>
       )}
 
-      {/* Modal แก้ไขก่อนอนุมัติ ให้ตรงกับฟอร์มแต่ละประเภท */}
       {editRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div
@@ -870,7 +867,6 @@ export default function ApprovalsPage() {
         </div>
       )}
 
-      {/* Modal ยืนยันก่อนอนุมัติ / ปฏิเสธ */}
       <ConfirmModal
         open={Boolean(confirmAction)}
         darkMode={darkMode}
@@ -882,7 +878,7 @@ export default function ApprovalsPage() {
         description={
           confirmAction?.type === 'APPROVE'
             ? `ยืนยันอนุมัติและบันทึกรายการ "${confirmAction.tx.doc_no}" (Part: ${confirmAction.tx.part_name}, QTY: ${confirmAction.tx.qty}) ลงฐานข้อมูลจริงใช่หรือไม่?`
-            : `ยืนยันปฏิเสธรายการ "${confirmAction?.tx.doc_no}"ใช่หรือไม่?`
+            : `ยืนยันปฏิเสธรายการ "${confirmAction?.tx.doc_no}" ใช่หรือไม่?`
         }
         confirmText={confirmAction?.type === 'APPROVE' ? 'ยืนยันอนุมัติ' : 'ยืนยันปฏิเสธ'}
         loading={processingAction}

@@ -1,54 +1,85 @@
 'use client'
 import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { MapPin, Package, Search, X } from 'lucide-react'
+import { Search, MapPin, Package } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { SessionUser, StockBoxRow } from '@/lib/types'
+import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 import Navbar from '@/components/Navbar'
+import { ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
 
-interface LocationCardData {
-  location_name: string
-  zone: string
-  items: StockBoxRow[]
-  totalQty: number
+const normalizeLoc = (val: any) =>
+  String(val ?? '')
+    .trim()
+    .toUpperCase()
+
+const getLocName = (l: any, idx: number) =>
+  String(l?.location_name || l?.location || l?.name || `LOC-${idx + 1}`).trim()
+
+const getLocZone = (l: any, locName: string) => {
+  const explicit = String(l?.zone || l?.area || l?.rack || '').trim()
+  if (explicit) return explicit
+  const match = locName.match(/^[A-Za-z]+/)
+  return match ? match[0].toUpperCase() : 'ทั่วไป'
 }
 
-const getRowTypeCarton = (r: StockBoxRow) =>
-  String((r as any).type_carton || (r as any).type_cartons || '-')
+const getStockQty = (r: any) => {
+  const n = Number(r?.qty_balance ?? r?.qty ?? 0)
+  return Number.isFinite(n) ? n : 0
+}
 
-const getLocationName = (l: any) =>
-  String(l?.location_name || l?.location || l?.name || '').trim()
-
-export default function LocationsPage() {
+export default function LocationsMapPage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
-  const [stockRows, setStockRows] = useState<StockBoxRow[]>([])
-  const [locationsMaster, setLocationsMaster] = useState<any[]>([])
   const [pendingCount, setPendingCount] = useState(0)
   const [loading, setLoading] = useState(false)
 
-  const [zoneFilter, setZoneFilter] = useState('ALL')
-  const [occupancyFilter, setOccupancyFilter] = useState<'ALL' | 'OCCUPIED' | 'EMPTY'>('ALL')
-  const [searchText, setSearchText] = useState('')
-  const [selectedLoc, setSelectedLoc] = useState<LocationCardData | null>(null)
+  const [locationsRows, setLocationsRows] = useState<any[]>([])
+  const [stockRows, setStockRows] = useState<any[]>([])
+
+  const [zoneFilter, setZoneFilter] = useState<string>('ALL')
+  const [statusFilter, setStatusFilter] = useState<string>('ALL')
+  const [searchQuery, setSearchQuery] = useState<string>('')
+  const [selectedLoc, setSelectedLoc] = useState<{
+    name: string
+    zone: string
+    items: any[]
+    totalQty: number
+  } | null>(null)
+
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
+    msg: '',
+    type: 'success',
+  })
 
   const loadLocationsData = async () => {
     setLoading(true)
-    const [{ data: st }, { data: lm }, { count }] = await Promise.all([
-      supabase.from('stock_box_fifo').select('*').gt('qty_balance', 0),
-      supabase.from('locations').select('*'),
-      supabase
-        .from('pending_transactions')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'PENDING'),
-    ])
-    if (st) setStockRows(st as StockBoxRow[])
-    if (lm) setLocationsMaster(lm)
+    const [{ data: locs, error: locErr }, { data: st, error: stErr }, { count }] =
+      await Promise.all([
+        supabase.from('locations').select('*'),
+        supabase.from('stock_box').select('*'),
+        supabase
+          .from('pending_transactions')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'PENDING'),
+      ])
+
+    if (locErr) {
+      setToast({ msg: `โหลดตาราง locations ไม่สำเร็จ: ${locErr.message}`, type: 'error' })
+    } else if (locs) {
+      setLocationsRows(locs)
+    }
+
+    if (stErr) {
+      setToast({ msg: `โหลดตาราง stock_box ไม่สำเร็จ: ${stErr.message}`, type: 'error' })
+    } else if (st) {
+      setStockRows(st)
+    }
+
     setPendingCount(count || 0)
     setLoading(false)
   }
@@ -68,78 +99,118 @@ export default function LocationsPage() {
     return unsubscribe
   }, [router])
 
-  const locationCards = useMemo<LocationCardData[]>(() => {
-    const map = new Map<string, LocationCardData>()
-
-    locationsMaster.forEach((l) => {
-      const name = getLocationName(l).toUpperCase()
-      if (!name) return
-      const zone = name.slice(0, 2) || 'OTHER'
-      map.set(name, {
-        location_name: name,
-        zone,
-        items: [],
-        totalQty: 0,
-      })
-    })
+  const stockByLocation = useMemo(() => {
+    const map = new Map<string, { items: any[]; totalQty: number }>()
 
     stockRows.forEach((r) => {
-      const name = String(r.location_name || '').trim().toUpperCase()
-      if (!name) return
-      const qty = Number(r.qty_balance) || 0
+      const qty = getStockQty(r)
       if (qty <= 0) return
 
-      const existing = map.get(name)
-      if (existing) {
-        existing.items.push(r)
-        existing.totalQty += qty
-      } else {
-        map.set(name, {
-          location_name: name,
-          zone: name.slice(0, 2) || 'OTHER',
-          items: [r],
-          totalQty: qty,
+      const key = normalizeLoc(r?.location_name ?? r?.location)
+      if (!key || key === '-') return
+
+      const current = map.get(key) || { items: [], totalQty: 0 }
+      current.items.push(r)
+      current.totalQty += qty
+      map.set(key, current)
+    })
+
+    return map
+  }, [stockRows])
+
+  const enrichedLocations = useMemo(() => {
+    const base = locationsRows.map((l, idx) => {
+      const name = getLocName(l, idx)
+      const key = normalizeLoc(name)
+      const zone = getLocZone(l, name)
+      const matched = stockByLocation.get(key) || { items: [], totalQty: 0 }
+      const isOccupied = matched.totalQty > 0
+
+      return {
+        id: String(l?.location_id ?? l?.id ?? `${key}-${idx}`),
+        name,
+        key,
+        zone,
+        items: matched.items,
+        totalQty: matched.totalQty,
+        isOccupied,
+      }
+    })
+
+    // หากมี location_name ใน stock_box ที่ไม่อยู่ในตาราง locations ให้รวมแสดงด้วย
+    const existingKeys = new Set(base.map((b) => b.key))
+    stockByLocation.forEach((val, key) => {
+      if (!existingKeys.has(key)) {
+        const displayName = String(val.items[0]?.location_name || key).trim()
+        base.push({
+          id: `extra-${key}`,
+          name: displayName,
+          key,
+          zone: getLocZone(null, displayName),
+          items: val.items,
+          totalQty: val.totalQty,
+          isOccupied: val.totalQty > 0,
         })
       }
     })
 
-    return Array.from(map.values()).sort((a, b) =>
-      a.location_name.localeCompare(b.location_name)
-    )
-  }, [locationsMaster, stockRows])
+    return base
+  }, [locationsRows, stockByLocation])
 
   const zoneOptions = useMemo(() => {
     const set = new Set<string>()
-    locationCards.forEach((c) => set.add(c.zone))
+    enrichedLocations.forEach((l) => {
+      if (l.zone) set.add(l.zone)
+    })
     return Array.from(set).sort()
-  }, [locationCards])
+  }, [enrichedLocations])
+
+  const summaryStats = useMemo(() => {
+    const total = enrichedLocations.length
+    const occupied = enrichedLocations.filter((l) => l.isOccupied).length
+    const available = Math.max(0, total - occupied)
+    return { total, occupied, available }
+  }, [enrichedLocations])
 
   const filteredLocations = useMemo(() => {
-    return locationCards.filter((loc) => {
+    const q = searchQuery.trim().toLowerCase()
+
+    return enrichedLocations.filter((loc) => {
       if (zoneFilter !== 'ALL' && loc.zone !== zoneFilter) return false
-      if (occupancyFilter === 'OCCUPIED' && loc.totalQty <= 0) return false
-      if (occupancyFilter === 'EMPTY' && loc.totalQty > 0) return false
+      if (statusFilter === 'OCCUPIED' && !loc.isOccupied) return false
+      if (statusFilter === 'EMPTY' && loc.isOccupied) return false
 
-      if (!searchText.trim()) return true
-      const q = searchText.toLowerCase()
-      return (
-        loc.location_name.toLowerCase().includes(q) ||
-        loc.items.some(
+      if (q) {
+        const matchLoc = loc.name.toLowerCase().includes(q) || loc.zone.toLowerCase().includes(q)
+        const matchPart = loc.items.some(
           (it) =>
-            (it.part_name || '').toLowerCase().includes(q) ||
-            (it.lot_no || '').toLowerCase().includes(q)
+            String(it?.part_name || '')
+              .toLowerCase()
+              .includes(q) ||
+            String(it?.type_carton || '')
+              .toLowerCase()
+              .includes(q) ||
+            String(it?.lot_no || '')
+              .toLowerCase()
+              .includes(q)
         )
-      )
-    })
-  }, [locationCards, zoneFilter, occupancyFilter, searchText])
+        if (!matchLoc && !matchPart) return false
+      }
 
-  const occupiedCount = locationCards.filter((c) => c.totalQty > 0).length
-  const emptyCount = locationCards.length - occupiedCount
+      return true
+    })
+  }, [enrichedLocations, zoneFilter, statusFilter, searchQuery])
 
   const fieldCls = `px-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
     darkMode
-      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-sky-500'
-      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
+      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-emerald-500'
+      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-emerald-500'
+  }`
+
+  const cardCls = `rounded-2xl border p-5 ${
+    darkMode
+      ? 'bg-slate-800/90 border-slate-700/80'
+      : 'bg-white border-slate-200/80 shadow-2xs'
   }`
 
   return (
@@ -158,224 +229,219 @@ export default function LocationsPage() {
           refreshing={loading}
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          <div
-            className={`p-5 rounded-2xl border ${
-              darkMode
-                ? 'bg-slate-800/90 border-slate-700/80'
-                : 'bg-white border-slate-200/80 shadow-2xs'
-            }`}
-          >
-            <div className="text-xs font-bold text-slate-400 mb-1">TOTAL LOCATIONS</div>
-            <div className="text-3xl font-extrabold text-sky-600">{locationCards.length}</div>
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+          <div className={cardCls}>
+            <div className="text-xs font-bold text-slate-400 uppercase mb-2">
+              TOTAL LOCATIONS
+            </div>
+            <div className="text-3xl font-extrabold text-sky-600">
+              {summaryStats.total.toLocaleString()}
+            </div>
             <div className="text-xs text-slate-400 mt-1">ช่องจัดเก็บทั้งหมดในผังคลัง</div>
           </div>
 
-          <div
-            className={`p-5 rounded-2xl border ${
-              darkMode
-                ? 'bg-slate-800/90 border-slate-700/80'
-                : 'bg-white border-slate-200/80 shadow-2xs'
-            }`}
-          >
-            <div className="text-xs font-bold text-slate-400 mb-1">OCCUPIED</div>
-            <div className="text-3xl font-extrabold text-emerald-600">{occupiedCount}</div>
+          <div className={cardCls}>
+            <div className="text-xs font-bold text-slate-400 uppercase mb-2">OCCUPIED</div>
+            <div className="text-3xl font-extrabold text-emerald-600">
+              {summaryStats.occupied.toLocaleString()}
+            </div>
             <div className="text-xs text-slate-400 mt-1">ช่องที่มีสต๊อกกล่องจัดเก็บอยู่</div>
           </div>
 
-          <div
-            className={`p-5 rounded-2xl border ${
-              darkMode
-                ? 'bg-slate-800/90 border-slate-700/80'
-                : 'bg-white border-slate-200/80 shadow-2xs'
-            }`}
-          >
-            <div className="text-xs font-bold text-slate-400 mb-1">AVAILABLE / EMPTY</div>
-            <div className="text-3xl font-extrabold text-indigo-600">{emptyCount}</div>
+          <div className={cardCls}>
+            <div className="text-xs font-bold text-slate-400 uppercase mb-2">
+              AVAILABLE / EMPTY
+            </div>
+            <div className="text-3xl font-extrabold text-indigo-600">
+              {summaryStats.available.toLocaleString()}
+            </div>
             <div className="text-xs text-slate-400 mt-1">ช่องว่างพร้อมรับกล่องเข้าเก็บ</div>
           </div>
         </div>
 
-        <div
-          className={`p-4 sm:p-5 rounded-2xl border mb-6 flex flex-wrap items-center gap-3 ${
-            darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-2xs'
-          }`}
-        >
-          <select
-            value={zoneFilter}
-            onChange={(e) => setZoneFilter(e.target.value)}
-            className={`${fieldCls} font-semibold`}
-          >
-            <option value="ALL">Zone: ทั้งหมด</option>
-            {zoneOptions.map((z) => (
-              <option key={z} value={z}>
-                Zone {z}
-              </option>
-            ))}
-          </select>
+        {/* Filter Bar */}
+        <div className={`${cardCls} mb-5`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              value={zoneFilter}
+              onChange={(e) => setZoneFilter(e.target.value)}
+              className={`${fieldCls} font-semibold`}
+            >
+              <option value="ALL">Zone: ทั้งหมด</option>
+              {zoneOptions.map((z) => (
+                <option key={z} value={z}>
+                  Zone: {z}
+                </option>
+              ))}
+            </select>
 
-          <select
-            value={occupancyFilter}
-            onChange={(e) => setOccupancyFilter(e.target.value as any)}
-            className={`${fieldCls} font-semibold`}
-          >
-            <option value="ALL">สถานะช่อง: ทั้งหมด</option>
-            <option value="OCCUPIED">มีสต๊อกอยู่</option>
-            <option value="EMPTY">ช่องว่าง</option>
-          </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className={`${fieldCls} font-semibold`}
+            >
+              <option value="ALL">สถานะช่อง: ทั้งหมด</option>
+              <option value="OCCUPIED">มีสต๊อก (Occupied)</option>
+              <option value="EMPTY">ว่าง (Empty)</option>
+            </select>
 
-          <div className="relative flex-1 min-w-[220px]">
-            <Search
-              size={15}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="ค้นหาชื่อ Location หรือรหัส Part..."
-              className={`${fieldCls} w-full pl-9`}
-            />
+            <div className="relative flex-1 min-w-[220px]">
+              <Search
+                size={15}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ค้นหาชื่อ Location หรือรหัส Part..."
+                className={`${fieldCls} w-full pl-9`}
+              />
+            </div>
+
+            <div className="ml-auto text-xs font-bold text-slate-400">
+              SHOWING:{' '}
+              <span className="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-700">
+                {filteredLocations.length}
+              </span>
+            </div>
           </div>
-
-          <span className="text-xs font-bold text-slate-400 ml-auto">
-            SHOWING:{' '}
-            <span className="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-700">
-              {filteredLocations.length}
-            </span>
-          </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-          {filteredLocations.map((loc) => {
-            const hasStock = loc.totalQty > 0
-            return (
-              <div
-                key={loc.location_name}
+        {/* Location Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {filteredLocations.length === 0 ? (
+            <div className={`${cardCls} col-span-full text-center text-xs text-slate-400 py-10`}>
+              {loading ? 'กำลังโหลดผัง Location...' : 'ไม่พบช่อง Location ตามเงื่อนไข'}
+            </div>
+          ) : (
+            filteredLocations.map((loc) => (
+              <button
+                key={loc.id}
+                type="button"
                 onClick={() => setSelectedLoc(loc)}
-                className={`p-4 rounded-2xl border transition cursor-pointer ${
-                  hasStock
+                className={`text-left rounded-2xl border p-4 transition cursor-pointer ${
+                  loc.isOccupied
                     ? darkMode
-                      ? 'bg-emerald-950/25 border-emerald-700/60 hover:border-emerald-400'
-                      : 'bg-white border-emerald-200 hover:border-emerald-500 shadow-2xs'
+                      ? 'bg-emerald-950/30 border-emerald-700/70 hover:border-emerald-500'
+                      : 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400'
                     : darkMode
-                    ? 'bg-slate-800/60 border-slate-700/70 hover:border-slate-500 opacity-75'
-                    : 'bg-slate-50/80 border-slate-200/80 hover:border-slate-400'
+                    ? 'bg-slate-800/80 border-slate-700/80 hover:border-slate-500'
+                    : 'bg-white border-slate-200/80 hover:border-slate-300 shadow-2xs'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1 mb-2">
-                  <span className="font-mono text-sm font-extrabold">{loc.location_name}</span>
+                <div className="flex items-start justify-between gap-2 mb-1.5">
+                  <span className="font-mono font-extrabold text-sm">{loc.name}</span>
                   <MapPin
-                    size={14}
-                    className={hasStock ? 'text-emerald-600' : 'text-slate-400'}
+                    size={15}
+                    className={loc.isOccupied ? 'text-emerald-600' : 'text-slate-400'}
                   />
                 </div>
 
-                {hasStock ? (
-                  <>
-                    <div className="text-xl font-extrabold text-emerald-600">
-                      {loc.totalQty.toLocaleString()}{' '}
-                      <span className="text-xs font-normal text-slate-400">กล่อง</span>
+                {loc.isOccupied ? (
+                  <div className="space-y-1 mt-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      <span>มีสต๊อก ({loc.items.length} รายการ)</span>
+                      <span className="font-extrabold">{loc.totalQty} กล่อง</span>
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-1 truncate">
-                      {loc.items.length} รายการ ({loc.items[0]?.part_name})
+                    <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                      {loc.items
+                        .map((it) => `${it?.part_name || '-'} (${getStockQty(it)})`)
+                        .join(', ')}
                     </div>
-                  </>
+                  </div>
                 ) : (
-                  <div className="text-xs font-semibold text-slate-400 mt-3">ว่าง</div>
+                  <div className="text-xs text-slate-400 mt-1">ว่าง</div>
                 )}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {selectedLoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
-          <div
-            className={`w-full max-w-xl rounded-2xl border p-6 shadow-2xl max-h-[85vh] flex flex-col ${
-              darkMode
-                ? 'bg-slate-800 border-slate-700 text-slate-100'
-                : 'bg-white border-slate-200 text-slate-800'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-200/70 dark:border-slate-700">
-              <div className="flex items-center gap-2">
-                <Package size={18} className="text-emerald-600" />
-                <div>
-                  <h2 className="text-base font-extrabold font-mono">
-                    Location: {selectedLoc.location_name}
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    รวมทั้งหมด {selectedLoc.totalQty.toLocaleString()} กล่อง ({selectedLoc.items.length}{' '}
-                    รายการ)
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedLoc(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-              >
-                <X size={18} />
               </button>
-            </div>
+            ))
+          )}
+        </div>
 
-            <div className="overflow-auto flex-1">
+        {/* Detail Modal when clicking a Location card */}
+        {selectedLoc && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
+            <div
+              className={`w-full max-w-xl rounded-2xl border p-6 shadow-2xl ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-200 text-slate-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-200/70 dark:border-slate-700">
+                <div className="flex items-center gap-2">
+                  <Package size={18} className="text-emerald-600" />
+                  <div>
+                    <h2 className="text-base font-extrabold font-mono">{selectedLoc.name}</h2>
+                    <p className="text-xs text-slate-400">
+                      Zone: {selectedLoc.zone} • ยอดรวม: {selectedLoc.totalQty} กล่อง
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                    selectedLoc.isOccupied
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {selectedLoc.isOccupied ? 'มีสต๊อก' : 'ว่าง'}
+                </span>
+              </div>
+
               {selectedLoc.items.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-400">
-                  ช่องจัดเก็บนี้ยังไม่มีสต๊อกกล่อง
+                <div className="py-8 text-center text-xs text-slate-400">
+                  ช่องนี้ยังไม่มีสต๊อกคงเหลือ
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr
-                      className={`border-b text-xs font-bold uppercase ${
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {selectedLoc.items.map((it: any, idx: number) => (
+                    <div
+                      key={it?.stock_box_id || idx}
+                      className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
                         darkMode
-                          ? 'border-slate-700 text-slate-400 bg-slate-900/40'
-                          : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
+                          ? 'bg-slate-900/60 border-slate-700'
+                          : 'bg-slate-50 border-slate-200/80'
                       }`}
                     >
-                      <th className="py-2.5 px-3">CARTON PART</th>
-                      <th className="py-2.5 px-3">TYPE</th>
-                      <th className="py-2.5 px-3">LOT (FIFO)</th>
-                      <th className="py-2.5 px-3 text-right">QTY</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
-                    {selectedLoc.items.map((it, i) => (
-                      <tr key={`${it.part_name}-${it.lot_no}-${i}`}>
-                        <td className="py-2.5 px-3 font-bold">{it.part_name}</td>
-                        <td className="py-2.5 px-3 text-xs">{getRowTypeCarton(it)}</td>
-                        <td className="py-2.5 px-3 font-mono text-xs">{it.lot_no || '-'}</td>
-                        <td className="py-2.5 px-3 text-right font-extrabold text-emerald-600">
-                          {Number(it.qty_balance).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                      <div>
+                        <div className="font-bold text-sm">{it?.part_name || '-'}</div>
+                        <div className="text-slate-400">
+                          Type Carton: {it?.type_carton || '-'} • Lot: {it?.lot_no || '-'}
+                        </div>
+                      </div>
+                      <div className="text-right font-extrabold text-sm text-emerald-600">
+                        {getStockQty(it)} กล่อง
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
-            </div>
 
-            <div className="pt-4 mt-4 border-t border-slate-200/70 dark:border-slate-700 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedLoc(null)}
-                className={`px-4 py-2 rounded-xl border text-sm font-semibold cursor-pointer ${
-                  darkMode
-                    ? 'bg-slate-700 border-slate-600 text-slate-200'
-                    : 'bg-slate-100 border-slate-200 text-slate-700'
-                }`}
-              >
-                ปิด
-              </button>
+              <div className="pt-4 mt-4 border-t border-slate-200/70 dark:border-slate-700 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLoc(null)}
+                  className={`px-4 py-2 rounded-xl border text-sm font-semibold cursor-pointer ${
+                    darkMode
+                      ? 'bg-slate-700 border-slate-600 text-slate-200'
+                      : 'bg-slate-100 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  ปิด
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      <ToastBanner
+        message={toast.msg}
+        type={toast.type}
+        onClose={() => setToast((prev) => ({ ...prev, msg: '' }))}
+      />
     </div>
   )
 }

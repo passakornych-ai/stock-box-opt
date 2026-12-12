@@ -60,8 +60,8 @@ export default function LoginPage() {
 
     try {
       const { data, error } = await supabase
-        .from('users')
-        .select('*')
+        .from('app_users')
+        .select('user_id, username, password, display_name, role, is_active')
         .ilike('username', cleanUser)
         .limit(1)
         .maybeSingle()
@@ -78,29 +78,22 @@ export default function LoginPage() {
         return
       }
 
-      const activeFlag =
-        typeof data.is_active === 'boolean'
-          ? data.is_active
-          : typeof data.active === 'boolean'
-          ? data.active
-          : true
-
-      if (!activeFlag) {
+      if (data.is_active === false) {
         setErrorMsg('บัญชีผู้ใช้งานนี้ถูกปิดใช้งานชั่วคราว')
         setSubmitting(false)
         return
       }
 
-      const validSecret = String(data.pin_code ?? data.password ?? data.pin ?? '')
+      const validSecret = String(data.password ?? '')
       if (!validSecret || validSecret !== cleanPass) {
         setErrorMsg('รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง')
         setSubmitting(false)
         return
       }
 
-      const resolvedName = data.full_name || data.display_name || data.username
+      const resolvedName = data.display_name || data.username
       const sessionPayload = {
-        user_id: data.user_id ?? data.id ?? '',
+        user_id: data.user_id,
         username: data.username,
         full_name: resolvedName,
         display_name: resolvedName,
@@ -309,7 +302,7 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => fillDemoAccount('Rod', '1234')}
+                onClick={() => fillDemoAccount('Rod', '1111')}
                 className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   darkMode
                     ? 'bg-sky-950/40 border-sky-800/70 text-sky-300 hover:bg-sky-900/50'

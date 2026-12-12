@@ -46,7 +46,7 @@ export default function LoginPage() {
     localStorage.setItem('fifo_session_user', JSON.stringify(data))
     router.push('/center')
   }
-
+ 
   const fillDemo = (u: string, p: string) => {
     setUsername(u)
     setPassword(p)

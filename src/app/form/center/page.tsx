@@ -94,8 +94,6 @@ export default function FormAppHomePage() {
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
-              <Box size={14} /> สต๊อกคงเหลือ
-            </button>
 
             <button
               type="button"

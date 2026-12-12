@@ -104,6 +104,19 @@ export default function Navbar({
               {user.role.toUpperCase()}
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => router.push('/')}
+            className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              darkMode
+                ? 'bg-slate-900/60 border-slate-700 text-slate-200 hover:bg-slate-700'
+                : 'bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Home size={15} />
+            <span>หน้าหลัก</span>
+          </button>
           
           <button
             type="button"

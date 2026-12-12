@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   RefreshCw,
   LogOut,
+  Home,
 } from 'lucide-react'
 import { SessionUser } from '@/lib/types'
 

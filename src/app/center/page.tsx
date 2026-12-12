@@ -16,7 +16,7 @@ import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 
 const supabase = createClient()
-const FORM_CENTER_SESSION_KEY = 'form_center_session_user'
+const CENTER_SESSION_KEY = 'form_center_session_user'
 const MAIN_SESSION_KEY = 'fifo_session_user'
 
 export default function CenterHubPage() {
@@ -37,22 +37,16 @@ export default function CenterHubPage() {
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
     const raw =
-      localStorage.getItem(FORM_CENTER_SESSION_KEY) ||
-      localStorage.getItem(MAIN_SESSION_KEY)
-
+      localStorage.getItem(CENTER_SESSION_KEY) || localStorage.getItem(MAIN_SESSION_KEY)
     if (!raw) {
       router.replace('/form/center/login')
       return unsubscribe
     }
 
     try {
-      const parsedUser = JSON.parse(raw) as SessionUser
-      setUser(parsedUser)
-      if (!localStorage.getItem(FORM_CENTER_SESSION_KEY)) {
-        localStorage.setItem(FORM_CENTER_SESSION_KEY, JSON.stringify(parsedUser))
-      }
+      setUser(JSON.parse(raw))
     } catch {
-      localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+      localStorage.removeItem(CENTER_SESSION_KEY)
       router.replace('/form/center/login')
       return unsubscribe
     }
@@ -62,7 +56,8 @@ export default function CenterHubPage() {
   }, [router])
 
   const handleLogout = () => {
-    localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+    localStorage.removeItem(CENTER_SESSION_KEY)
+    localStorage.removeItem(MAIN_SESSION_KEY)
     router.replace('/login')
   }
 
@@ -151,7 +146,7 @@ export default function CenterHubPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <button
               type="button"
-              onClick={() => router.push('/form/center')}
+              onClick={() => router.push('/')}
               className={`text-left rounded-2xl p-5 border transition cursor-pointer flex flex-col justify-between gap-4 ${
                 darkMode
                   ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-emerald-500'
@@ -170,7 +165,7 @@ export default function CenterHubPage() {
                         darkMode ? 'text-slate-400' : 'text-slate-500'
                       }`}
                     >
-                      เข้าสู่ Form Center สำหรับทำรายการรับเข้าคลัง เบิกใช้กล่อง และย้ายตำแหน่ง
+                      เข้าสู่หน้าสต็อกสินค้า (Dashboard / FIFO) สำหรับดูยอดคงเหลือและจัดการคลังกล่อง
                     </p>
                   </div>
                 </div>

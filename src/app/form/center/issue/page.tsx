@@ -755,23 +755,40 @@ export default function FormCenterIssuePage() {
                 ) : (
                   items.map((it, idx) => (
                     <tr key={it.id}>
-                      <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
-                      <td className="py-3 px-3">
-                        <div className="font-bold">{it.part_name}</div>
-                        <div className="text-xs text-slate-400">
-                          Lot: {it.lot_no} | Type Carton: <strong>{it.type_carton}</strong>
+                      <td className="py-3 px-3 text-xs text-slate-400 align-top">
+                        {idx + 1}
+                      </td>
+                      <td className="py-3 px-3 space-y-1">
+                        <div className="font-bold">
+                          Carton Part: {it.part_name}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          Order: {it.order_number || '-'} | Tag: {it.service_tag || '-'}
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          Order_Number: <strong>{it.order_number || '-'}</strong> |
+                          Service_Tag: <strong>{it.service_tag || '-'}</strong>
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          Type: {it.sub_type}
-                          {it.remark ? ` | Remark: ${it.remark}` : ''}
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          Lot: <strong>{it.lot_no}</strong> | Location:{' '}
+                          <strong>{it.location_name}</strong> | QTY:{' '}
+                          <strong>{it.qty}</strong>
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          Remark: <strong>{it.remark || '-'}</strong> | Type:{' '}
+                          <strong>{it.sub_type}</strong>
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          เป่าสติ๊กเกอร์: <strong>{it.blow}</strong> | ติดสติ๊กเกอร์:{' '}
+                          <strong>{it.stick}</strong> | เปลี่ยนกล่อง:{' '}
+                          <strong>{it.change}</strong> | หยิบกล่อง:{' '}
+                          <strong>{it.pull}</strong>
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-xs font-bold">{it.location_name}</td>
-                      <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-3 px-3 text-xs font-bold align-top">
+                        {it.location_name}
+                      </td>
+                      <td className="py-3 px-3 text-right font-extrabold align-top">
+                        {it.qty}
+                      </td>
+                      <td className="py-3 px-3 text-center align-top">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

@@ -37,9 +37,9 @@ const getTodayDate = () => new Date().toISOString().slice(0, 10)
 const getProductPartName = (p: any) =>
   String(p?.part_name || p?.part_no || p?.part || p?.name || '').trim()
 
-const getTypeCartonName = (row: any) =>
+const getProductTypeCarton = (p: any) =>
   String(
-    row?.type_name || row?.type_carton || row?.type_cartons || row?.type || ''
+    p?.type_name || p?.type_carton || p?.type_cartons || p?.type || ''
   ).trim()
 
 const getLocationName = (l: any) =>
@@ -243,11 +243,11 @@ export default function FormCenterReceivePage() {
   const typeCartonOptions = useMemo(() => {
     const set = new Set<string>()
     typesCartonsMaster.forEach((t) => {
-      const val = getTypeCartonName(t)
+      const val = getProductTypeCarton(t)
       if (val && val !== '-') set.add(val)
     })
     productsMaster.forEach((p) => {
-      const val = getTypeCartonName(p)
+      const val = getProductTypeCarton(p)
       if (val && val !== '-') set.add(val)
     })
     return Array.from(set).sort()
@@ -260,7 +260,7 @@ export default function FormCenterReceivePage() {
       (p) => getProductPartName(p).toLowerCase() === clean
     )
     if (matched) {
-      const autoType = getTypeCartonName(matched)
+      const autoType = getProductTypeCarton(matched)
       if (autoType) setTypeCarton(autoType)
     }
   }
@@ -589,14 +589,13 @@ export default function FormCenterReceivePage() {
                   <th className="py-3 px-3">PART</th>
                   <th className="py-3 px-3">LOCATION</th>
                   <th className="py-3 px-3 text-right">QTY</th>
-                  <th className="py-3 px-3">REMARK</th>
                   <th className="py-3 px-3 text-center">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                    <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
                       ยังไม่มีรายการในเอกสารนี้
                     </td>
                   </tr>
@@ -606,14 +605,16 @@ export default function FormCenterReceivePage() {
                       <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
                       <td className="py-3 px-3">
                         <div className="font-bold">{it.part_name}</div>
-                        <div className="text-xs text-slate-400">Lot: {it.lot_no}</div>
+                        <div className="text-xs text-slate-400">
+                          Lot: {it.lot_no} | Type Carton: <strong>{it.type_carton}</strong>
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Type: {it.sub_type}
+                          {it.remark ? ` | Remark: ${it.remark}` : ''}
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-xs font-bold">{it.new_location_name}</td>
                       <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
-                      <td className="py-3 px-3 text-xs">
-                        <div>Type Carton: {it.type_carton}</div>
-                        {it.remark && <div className="text-slate-400">{it.remark}</div>}
-                      </td>
                       <td className="py-3 px-3 text-center">
                         <div className="inline-flex items-center gap-1.5">
                           <button

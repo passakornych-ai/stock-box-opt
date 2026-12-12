@@ -739,9 +739,7 @@ export default function FormCenterIssuePage() {
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">
-                    Carton Part
-                  </th>
+                  <th className="py-3 px-3">CARTON PART</th>
                   <th className="py-3 px-3">LOCATION</th>
                   <th className="py-3 px-3 text-right">QTY</th>
                   <th className="py-3 px-3 text-center">จัดการ</th>

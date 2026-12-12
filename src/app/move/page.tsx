@@ -1,10 +1,3 @@
-```[cite: 18]
-
----
-
-### 2. โค้ดฉบับเต็ม `src/app/move/page.tsx`
-
-```tsx
 'use client'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'

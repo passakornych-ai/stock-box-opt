@@ -39,6 +39,10 @@ export default function CenterHubPage() {
     accent: 'emerald',
   })
 
+  const resetLoadingPopup = () => {
+    setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
+  }
+
   const checkData = async () => {
     setRefreshing(true)
     await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
@@ -49,11 +53,27 @@ export default function CenterHubPage() {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
+    const handlePageShow = () => {
+      resetLoadingPopup()
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        resetLoadingPopup()
+      }
+    }
+
+    window.addEventListener('pageshow', handlePageShow)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     const raw =
       localStorage.getItem(CENTER_SESSION_KEY) || localStorage.getItem(MAIN_SESSION_KEY)
     if (!raw) {
       router.replace('/form/center/login')
-      return unsubscribe
+      return () => {
+        window.removeEventListener('pageshow', handlePageShow)
+        document.removeEventListener('visibilitychange', handleVisibilityChange)
+        unsubscribe()
+      }
     }
 
     try {
@@ -61,14 +81,23 @@ export default function CenterHubPage() {
     } catch {
       localStorage.removeItem(CENTER_SESSION_KEY)
       router.replace('/form/center/login')
-      return unsubscribe
+      return () => {
+        window.removeEventListener('pageshow', handlePageShow)
+        document.removeEventListener('visibilitychange', handleVisibilityChange)
+        unsubscribe()
+      }
     }
 
     checkData()
-    return unsubscribe
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      unsubscribe()
+    }
   }, [router])
 
   const handleLogout = () => {
+    resetLoadingPopup()
     localStorage.removeItem(CENTER_SESSION_KEY)
     localStorage.removeItem(MAIN_SESSION_KEY)
     router.replace('/login')
@@ -94,6 +123,9 @@ export default function CenterHubPage() {
     }
 
     router.push(targetHref)
+    setTimeout(() => {
+      resetLoadingPopup()
+    }, 1500)
   }
 
   const surfaceCls = darkMode

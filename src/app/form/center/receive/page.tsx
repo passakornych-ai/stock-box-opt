@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   Moon,
   Sun,
+  Check,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { insertIntoDetailTable } from '@/lib/detailSaver'
@@ -108,7 +109,10 @@ function ComboboxInput({
               : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
           }`}
         >
-          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            size={16}
+            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          />
         </button>
       </div>
 
@@ -149,6 +153,107 @@ function ComboboxInput({
                 {opt}
               </button>
             ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface SelectPopupProps {
+  value: string
+  options: string[]
+  placeholder?: string
+  darkMode: boolean
+  onChange: (val: string) => void
+}
+
+function SelectPopup({
+  value,
+  options,
+  placeholder = 'เลือก...',
+  darkMode,
+  onChange,
+}: SelectPopupProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-left outline-none transition flex items-center justify-between gap-2 cursor-pointer ${
+          darkMode
+            ? 'bg-slate-900/70 border-slate-700 text-slate-100 hover:border-sky-500/70'
+            : 'bg-slate-50/80 border-slate-200 text-slate-800 hover:bg-white hover:border-sky-500/70'
+        }`}
+      >
+        <span className={`truncate ${!value ? 'text-slate-400' : 'font-medium'}`}>
+          {value || placeholder}
+        </span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 transition-transform ${
+            darkMode ? 'text-slate-400' : 'text-slate-500'
+          } ${open ? 'rotate-180 text-sky-500' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute z-40 mt-1.5 w-full max-h-60 overflow-y-auto rounded-2xl border shadow-2xl py-1.5 text-sm backdrop-blur-md ${
+            darkMode
+              ? 'bg-slate-800/95 border-slate-700 text-slate-100 shadow-black/50'
+              : 'bg-white/95 border-slate-200 text-slate-800 shadow-slate-900/15'
+          }`}
+        >
+          {options.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">ไม่มีตัวเลือก</div>
+          ) : (
+            options.map((opt) => {
+              const active = value === opt
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    onChange(opt)
+                    setOpen(false)
+                  }}
+                  className={`w-full text-left px-3.5 py-2.5 text-sm transition flex items-center justify-between gap-2 cursor-pointer ${
+                    active
+                      ? darkMode
+                        ? 'bg-sky-500/20 text-sky-300 font-bold'
+                        : 'bg-sky-50 text-sky-700 font-bold'
+                      : darkMode
+                      ? 'hover:bg-slate-700/70 text-slate-200'
+                      : 'hover:bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <span className="leading-snug">{opt}</span>
+                  {active && (
+                    <Check
+                      size={15}
+                      className={`shrink-0 ${
+                        darkMode ? 'text-sky-400' : 'text-sky-600'
+                      }`}
+                    />
+                  )}
+                </button>
+              )
+            })
           )}
         </div>
       )}
@@ -283,7 +388,10 @@ export default function FormCenterReceivePage() {
     const cleanQty = Number(qty) || 0
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
-      setToast({ msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน', type: 'error' })
+      setToast({
+        msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน',
+        type: 'error',
+      })
       return
     }
 
@@ -425,8 +533,13 @@ export default function FormCenterReceivePage() {
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700">
             <div>
               <h1 className="text-lg font-extrabold">รับกล่องเข้าคลัง (Receive)</h1>
-              <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                เลขที่เอกสาร: <strong className="font-mono text-sky-600">{docNo || '...'}</strong>
+              <p
+                className={`text-xs mt-0.5 ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                เลขที่เอกสาร:{' '}
+                <strong className="font-mono text-sky-600">{docNo || '...'}</strong>
                 {timestampText ? ` • ${timestampText}` : ''}
               </p>
             </div>
@@ -488,21 +601,21 @@ export default function FormCenterReceivePage() {
                   type="number"
                   min={1}
                   value={qty}
-                  onChange={(e) => setQty(e.target.value === '' ? '' : Number(e.target.value))}
+                  onChange={(e) =>
+                    setQty(e.target.value === '' ? '' : Number(e.target.value))
+                  }
                   className={fieldCls}
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">Type</label>
-                <select
+                <SelectPopup
                   value={subType}
-                  onChange={(e) => setSubType(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="กล่องรับเข้าคลัง">กล่องรับเข้าคลัง</option>
-                  <option value="กล่องนอกรายการ">กล่องนอกรายการ</option>
-                </select>
+                  options={['กล่องรับเข้าคลัง', 'กล่องนอกรายการ']}
+                  darkMode={darkMode}
+                  onChange={setSubType}
+                />
               </div>
             </div>
 
@@ -608,7 +721,7 @@ export default function FormCenterReceivePage() {
                         <div className="text-xs text-slate-400">
                           Lot: {it.lot_no} | Type Carton: <strong>{it.type_carton}</strong>
                         </div>
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                           Type: {it.sub_type}
                           {it.remark ? ` | Remark: ${it.remark}` : ''}
                         </div>

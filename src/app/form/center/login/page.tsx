@@ -76,8 +76,10 @@ export default function FormCenterLoginPage() {
       return
     }
 
+    const resolvedUsername = String(data.username || cleanUser)
     const sessionPayload: SessionUser = {
-      username: String(data.username || cleanUser),
+      username: resolvedUsername,
+      display_name: String(data.display_name || data.name || resolvedUsername),
       role: normalizeRole(data.role),
     }
 

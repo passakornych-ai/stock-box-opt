@@ -1,0 +1,714 @@
+'use client'
+import { useEffect, useState, useMemo, useRef } from 'react'
+import { useRouter } from 'next/navigation'
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Send,
+  ChevronDown,
+  ArrowLeft,
+  Moon,
+  Sun,
+} from 'lucide-react'
+import { createClient } from '@/lib/supabase'
+import { insertIntoDetailTable } from '@/lib/detailSaver'
+import { SessionUser } from '@/lib/types'
+import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
+import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
+import TransactionFileImporter from '@/components/TransactionFileImporter'
+import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
+
+const supabase = createClient()
+
+interface DraftReceiveItem {
+  id: string
+  part_name: string
+  type_carton: string
+  lot_no: string
+  new_location_name: string
+  qty: number
+  sub_type: string
+  remark: string
+}
+
+const pickVal = (row: Record<string, string>, keys: string[]) => {
+  for (const k of keys) {
+    const found = Object.keys(row).find((rk) => rk.toLowerCase() === k.toLowerCase())
+    if (found && row[found] !== '') return row[found]
+  }
+  return ''
+}
+
+const getTodayIsoDate = () => new Date().toISOString().slice(0, 10)
+
+const getProductPartName = (p: any) =>
+  String(p?.part_name || p?.part_no || p?.part || p?.name || '').trim()
+
+const getProductTypeCarton = (p: any) =>
+  String(p?.type_carton || p?.type_cartons || p?.type || '').trim()
+
+const getLocationName = (l: any) =>
+  String(l?.location_name || l?.location || l?.name || '').trim()
+
+interface ComboboxInputProps {
+  value: string
+  options: string[]
+  placeholder: string
+  darkMode: boolean
+  onChange: (val: string) => void
+}
+
+function ComboboxInput({
+  value,
+  options,
+  placeholder,
+  darkMode,
+  onChange,
+}: ComboboxInputProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  const filteredOptions = useMemo(() => {
+    const q = value.trim().toLowerCase()
+    if (!q) return options
+    return options.filter((opt) => opt.toLowerCase().includes(q))
+  }, [options, value])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          value={value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value)
+            setOpen(true)
+          }}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={`w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
+            darkMode
+              ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-sky-500'
+              : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
+          }`}
+        />
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="เปิดรายการตัวเลือก"
+          className={`absolute right-2 p-1 rounded-lg transition cursor-pointer ${
+            darkMode
+              ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
+          }`}
+        >
+          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {open && (
+        <div
+          className={`absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl border shadow-xl py-1 text-sm ${
+            darkMode
+              ? 'bg-slate-800 border-slate-700 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-800'
+          }`}
+        >
+          {filteredOptions.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">
+              {options.length === 0
+                ? 'ยังไม่มีข้อมูลในตาราง — พิมพ์ค่าใหม่ได้เลย'
+                : `ไม่พบในรายการ — ใช้ค่าที่พิมพ์ "${value}" ได้เลย`}
+            </div>
+          ) : (
+            filteredOptions.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  onChange(opt)
+                  setOpen(false)
+                }}
+                className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
+                  value === opt
+                    ? darkMode
+                      ? 'bg-sky-900/60 text-sky-300 font-bold'
+                      : 'bg-sky-50 text-sky-700 font-bold'
+                    : darkMode
+                    ? 'hover:bg-slate-700/70'
+                    : 'hover:bg-slate-100'
+                }`}
+              >
+                {opt}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function FormAppReceivePage() {
+  const router = useRouter()
+
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [darkMode, setDarkMode] = useState(false)
+  const [docNo, setDocNo] = useState('')
+  const [timestampText, setTimestampText] = useState('')
+
+  const [productsMaster, setProductsMaster] = useState<any[]>([])
+  const [locationsMaster, setLocationsMaster] = useState<any[]>([])
+  const [typesCartonsMaster, setTypesCartonsMaster] = useState<any[]>([])
+
+  const [partName, setPartName] = useState('')
+  const [typeCarton, setTypeCarton] = useState('-')
+  const [lotNo, setLotNo] = useState(getTodayIsoDate())
+  const [newLocationName, setNewLocationName] = useState('')
+  const [qty, setQty] = useState<number | ''>(1)
+  const [subType, setSubType] = useState('กล่องรับเข้าคลัง')
+  const [remark, setRemark] = useState('')
+
+  const [items, setItems] = useState<DraftReceiveItem[]>([])
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
+    msg: '',
+    type: 'success',
+  })
+
+  const loadMasterData = async () => {
+    const [{ data: pm }, { data: lm }, { data: tc }] = await Promise.all([
+      supabase.from('products').select('*'),
+      supabase.from('locations').select('*'),
+      supabase.from('types_cartons').select('*'),
+    ])
+    if (pm) setProductsMaster(pm)
+    if (lm) setLocationsMaster(lm)
+    if (tc) setTypesCartonsMaster(tc)
+  }
+
+  useEffect(() => {
+    setTimestampText(formatThaiTimestamp(new Date()))
+    setDarkMode(getSavedDarkMode())
+    const unsubscribe = subscribeDarkMode(setDarkMode)
+
+    const raw = localStorage.getItem('fifo_session_user')
+    if (!raw) {
+      router.push('/login')
+      return unsubscribe
+    }
+    setUser(JSON.parse(raw))
+    loadMasterData()
+    generateDocNumber('รับเข้าคลัง').then(setDocNo)
+
+    return unsubscribe
+  }, [router])
+
+  const partOptions = useMemo(() => {
+    const set = new Set<string>()
+    productsMaster.forEach((p) => {
+      const name = getProductPartName(p)
+      if (name) set.add(name)
+    })
+    return Array.from(set).sort()
+  }, [productsMaster])
+
+  const locationOptions = useMemo(() => {
+    const set = new Set<string>()
+    locationsMaster.forEach((l) => {
+      const name = getLocationName(l).toUpperCase()
+      if (name) set.add(name)
+    })
+    return Array.from(set).sort()
+  }, [locationsMaster])
+
+  const typeCartonOptions = useMemo(() => {
+    const set = new Set<string>()
+    typesCartonsMaster.forEach((t) => {
+      const val = getProductTypeCarton(t)
+      if (val && val !== '-') set.add(val)
+    })
+    productsMaster.forEach((p) => {
+      const val = getProductTypeCarton(p)
+      if (val && val !== '-') set.add(val)
+    })
+    return Array.from(set).sort()
+  }, [typesCartonsMaster, productsMaster])
+
+  const handleSelectPart = (val: string) => {
+    setPartName(val)
+    const clean = val.trim().toLowerCase()
+    const matched = productsMaster.find(
+      (p) => getProductPartName(p).toLowerCase() === clean
+    )
+    if (matched) {
+      const autoType = getProductTypeCarton(matched)
+      if (autoType) setTypeCarton(autoType)
+    }
+  }
+
+  const resetFormFields = () => {
+    setPartName('')
+    setTypeCarton('-')
+    setLotNo(getTodayIsoDate())
+    setNewLocationName('')
+    setQty(1)
+    setSubType('กล่องรับเข้าคลัง')
+    setRemark('')
+    setEditingId(null)
+  }
+
+  const handleAddOrUpdateItem = (e: React.FormEvent) => {
+    e.preventDefault()
+    const cleanPart = partName.trim()
+    const cleanLoc = newLocationName.trim().toUpperCase()
+    const cleanQty = Number(qty) || 0
+
+    if (!cleanPart || !cleanLoc || cleanQty <= 0) {
+      setToast({ msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน', type: 'error' })
+      return
+    }
+
+    const payloadItem: DraftReceiveItem = {
+      id: editingId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      part_name: cleanPart,
+      type_carton: typeCarton.trim() || '-',
+      lot_no: lotNo || getTodayIsoDate(),
+      new_location_name: cleanLoc,
+      qty: cleanQty,
+      sub_type: subType,
+      remark: remark.trim(),
+    }
+
+    if (editingId) {
+      setItems((prev) => prev.map((it) => (it.id === editingId ? payloadItem : it)))
+      setToast({ msg: 'อัปเดตรายการเรียบร้อยแล้ว', type: 'success' })
+    } else {
+      setItems((prev) => [...prev, payloadItem])
+      setToast({ msg: 'เพิ่มรายการเข้ารอ บันทึกแล้ว', type: 'success' })
+    }
+    resetFormFields()
+  }
+
+  const handleEditItem = (it: DraftReceiveItem) => {
+    setEditingId(it.id)
+    setPartName(it.part_name)
+    setTypeCarton(it.type_carton)
+    setLotNo(it.lot_no)
+    setNewLocationName(it.new_location_name)
+    setQty(it.qty)
+    setSubType(it.sub_type)
+    setRemark(it.remark)
+  }
+
+  const handleRemoveItem = (id: string) => {
+    setItems((prev) => prev.filter((it) => it.id !== id))
+    if (editingId === id) resetFormFields()
+  }
+
+  const handleClearAll = () => {
+    setItems([])
+    resetFormFields()
+  }
+
+  const handleImportRows = (rows: Record<string, string>[], fileName: string) => {
+    const imported = rows
+      .map((r, idx) => {
+        const pName = pickVal(r, ['part_name', 'part', 'carton_part'])
+        const loc = pickVal(r, ['location', 'location_name', 'new_location_name']).toUpperCase()
+        const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity'])) || 1)
+        const matched = productsMaster.find(
+          (p) => getProductPartName(p).toLowerCase() === pName.toLowerCase()
+        )
+        const tCarton =
+          pickVal(r, ['type_carton', 'type_cartons']) ||
+          (matched ? getProductTypeCarton(matched) : '') ||
+          '-'
+        const lNo = pickVal(r, ['lot_no', 'lot']) || getTodayIsoDate()
+        const sType = pickVal(r, ['type', 'sub_type']) || 'กล่องรับเข้าคลัง'
+        const rem = pickVal(r, ['remark']) || `Import: ${fileName}`
+
+        if (!pName || !loc) return null
+        return {
+          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          part_name: pName,
+          type_carton: tCarton,
+          lot_no: lNo,
+          new_location_name: loc,
+          qty: cleanQty,
+          sub_type: sType === 'กล่องนอกรายการ' ? 'กล่องนอกรายการ' : 'กล่องรับเข้าคลัง',
+          remark: rem,
+        }
+      })
+      .filter(Boolean) as DraftReceiveItem[]
+
+    if (imported.length === 0) {
+      setToast({
+        msg: 'ไม่พบข้อมูลที่สมบูรณ์ (ต้องมีคอลัมน์ part_name และ location)',
+        type: 'error',
+      })
+      return
+    }
+
+    setItems((prev) => [...prev, ...imported])
+    setToast({
+      msg: `นำเข้า ${imported.length} รายการจากไฟล์ ${fileName} เรียบร้อยแล้ว`,
+      type: 'success',
+    })
+  }
+
+  const handleConfirmSend = async () => {
+    if (!user || items.length === 0) return
+    setSaving(true)
+
+    const activeDocNo = docNo || (await generateDocNumber('รับเข้าคลัง'))
+    const nowIso = new Date().toISOString()
+
+    const { error } = await insertIntoDetailTable(
+      supabase,
+      items.map((it) => ({
+        docNo: activeDocNo,
+        txType: 'RECEIVE',
+        partName: it.part_name,
+        typeCarton: it.type_carton,
+        lotNo: it.lot_no,
+        locationName: it.new_location_name,
+        newLocationName: it.new_location_name,
+        qty: it.qty,
+        subType: it.sub_type,
+        remark: it.remark || null,
+        createdBy: user.username,
+        createdAt: nowIso,
+      }))
+    )
+
+    setSaving(false)
+    setConfirmOpen(false)
+
+    if (error) {
+      setToast({ msg: `บันทึกรับเข้าไม่สำเร็จ: ${error.message}`, type: 'error' })
+      return
+    }
+
+    setItems([])
+    resetFormFields()
+    setDocNo(await generateDocNumber('รับเข้าคลัง'))
+    setTimestampText(formatThaiTimestamp(new Date()))
+    loadMasterData()
+
+    setToast({
+      msg: `บันทึกเลขที่ ${activeDocNo} (${items.length} รายการ) เรียบร้อยแล้ว`,
+      type: 'success',
+    })
+  }
+
+  const totalQty = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
+
+  const fieldCls = `w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
+    darkMode
+      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-sky-500'
+      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
+  }`
+
+  return (
+    <div
+      className={`min-h-screen transition-colors ${
+        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
+      }`}
+    >
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5">
+        {/* Top Bar โหมด App */}
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => router.push('/form')}
+            className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              darkMode
+                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <ArrowLeft size={14} /> กลับหน้าแบบฟอร์ม
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSavedDarkMode(!darkMode)}
+            className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              darkMode
+                ? 'bg-slate-800 border-slate-700 text-slate-200'
+                : 'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
+            {darkMode ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
+        </div>
+
+        <div
+          className={`rounded-2xl border p-5 sm:p-6 mb-5 ${
+            darkMode
+              ? 'bg-slate-800/90 border-slate-700/80'
+              : 'bg-white border-slate-200/80 shadow-2xs'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700">
+            <div>
+              <h1 className="text-lg font-extrabold">รับกล่องเข้าคลัง (Receive)</h1>
+              <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                เลขที่เอกสาร: <strong className="font-mono text-sky-600">{docNo || '...'}</strong>
+                {timestampText ? ` • ${timestampText}` : ''}
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-700">
+              RECEIVE
+            </span>
+          </div>
+
+          <TransactionFileImporter
+            darkMode={darkMode}
+            hintText="รองรับ .xlsx, .csv, .txt • คอลัมน์แนะนำ: part_name, lot_no, type_carton, location, qty, type, remark"
+            onRowsParsed={handleImportRows}
+          />
+
+          <form onSubmit={handleAddOrUpdateItem} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
+                <ComboboxInput
+                  value={partName}
+                  options={partOptions}
+                  placeholder="พิมพ์หรือกดเลือก Part..."
+                  darkMode={darkMode}
+                  onChange={handleSelectPart}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1.5">2. Lot</label>
+                <input
+                  type="date"
+                  value={lotNo}
+                  onChange={(e) => setLotNo(e.target.value)}
+                  className={fieldCls}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1.5">3. Location</label>
+                <ComboboxInput
+                  value={newLocationName}
+                  options={locationOptions}
+                  placeholder="พิมพ์หรือกดเลือก เช่น TA201/1"
+                  darkMode={darkMode}
+                  onChange={(val) => setNewLocationName(val.toUpperCase())}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1.5">Type Carton</label>
+                <ComboboxInput
+                  value={typeCarton === '-' ? '' : typeCarton}
+                  options={typeCartonOptions}
+                  placeholder="-"
+                  darkMode={darkMode}
+                  onChange={(val) => setTypeCarton(val || '-')}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1.5">QTY</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value === '' ? '' : Number(e.target.value))}
+                  className={fieldCls}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1.5">Type</label>
+                <select
+                  value={subType}
+                  onChange={(e) => setSubType(e.target.value)}
+                  className={fieldCls}
+                >
+                  <option value="กล่องรับเข้าคลัง">กล่องรับเข้าคลัง</option>
+                  <option value="กล่องนอกรายการ">กล่องนอกรายการ</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Remark</label>
+              <input
+                type="text"
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)"
+                className={fieldCls}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+              >
+                <Plus size={16} />
+                {editingId ? 'บันทึกรายการที่แก้ไข' : 'เพิ่มรายการนี้เข้ารอ บันทึก'}
+              </button>
+
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={resetFormFields}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                >
+                  ยกเลิกการแก้ไข
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={items.length === 0}
+                onClick={() => setConfirmOpen(true)}
+                className="ml-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+              >
+                <Send size={16} /> บันทึกรายการทั้งหมด ({items.length} รายการ)
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div
+          className={`rounded-2xl border p-5 sm:p-6 ${
+            darkMode
+              ? 'bg-slate-800/90 border-slate-700/80'
+              : 'bg-white border-slate-200/80 shadow-2xs'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-base font-extrabold">
+                รายการที่เพิ่มไว้ ({items.length} รายการ • รวม {totalQty} กล่อง)
+              </h2>
+              <p className="text-xs font-mono text-sky-600 mt-0.5">
+                เลขที่เอกสารรายงาน: {docNo || '-'}
+              </p>
+            </div>
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+              >
+                ล้างทั้งหมด
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr
+                  className={`border-b text-xs font-bold uppercase ${
+                    darkMode
+                      ? 'border-slate-700 text-slate-400 bg-slate-900/40'
+                      : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
+                  }`}
+                >
+                  <th className="py-3 px-3">#</th>
+                  <th className="py-3 px-3">PART / LOT / LOCATION</th>
+                  <th className="py-3 px-3">TYPE CARTON</th>
+                  <th className="py-3 px-3 text-right">QTY</th>
+                  <th className="py-3 px-3">TYPE / REMARK</th>
+                  <th className="py-3 px-3 text-center">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
+                {items.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                      ยังไม่มีรายการในเอกสารนี้
+                    </td>
+                  </tr>
+                ) : (
+                  items.map((it, idx) => (
+                    <tr key={it.id}>
+                      <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold">{it.part_name}</div>
+                        <div className="text-xs text-slate-400">
+                          Lot: {it.lot_no} | Loc: <strong>{it.new_location_name}</strong>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-xs">{it.type_carton}</td>
+                      <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
+                      <td className="py-3 px-3 text-xs">
+                        <div>{it.sub_type}</div>
+                        {it.remark && <div className="text-slate-400">{it.remark}</div>}
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleEditItem(it)}
+                            className="p-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 cursor-pointer"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(it.id)}
+                            className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        darkMode={darkMode}
+        title="ยืนยันบันทึกรับกล่องเข้าคลัง"
+        description={`ยืนยันบันทึกเลขที่เอกสาร "${docNo}" จำนวน ${items.length} รายการ (รวม ${totalQty} กล่อง) ใช่หรือไม่?`}
+        confirmText="ยืนยันบันทึก"
+        loading={saving}
+        onConfirm={handleConfirmSend}
+        onCancel={() => !saving && setConfirmOpen(false)}
+      />
+
+      <ToastBanner
+        message={toast.msg}
+        type={toast.type}
+        onClose={() => setToast((prev) => ({ ...prev, msg: '' }))}
+      />
+    </div>
+  )
+}

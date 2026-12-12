@@ -740,7 +740,7 @@ export default function FormCenterIssuePage() {
                 >
                   <th className="py-3 px-3">#</th>
                   <th className="py-3 px-3">
-                    Order_Number • Service_Tag • Carton Part • Lot • Remark • เป่าสติ๊กเกอร์ • ติดสติ๊กเกอร์ • เปลี่ยนกล่อง • หยิบกล่อง • Type
+                    Carton Part
                   </th>
                   <th className="py-3 px-3">LOCATION</th>
                   <th className="py-3 px-3 text-right">QTY</th>

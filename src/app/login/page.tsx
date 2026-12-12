@@ -61,13 +61,13 @@ export default function LoginPage() {
     try {
       const { data, error } = await supabase
         .from('users')
-        .select('user_id, username, full_name, role, pin_code, is_active')
+        .select('*')
         .ilike('username', cleanUser)
         .limit(1)
         .maybeSingle()
 
       if (error) {
-        setErrorMsg('ไม่สามารถเชื่อมต่อฐานข้อมูลเพื่อตรวจสอบสิทธิ์ได้')
+        setErrorMsg(`ไม่สามารถเชื่อมต่อฐานข้อมูลเพื่อตรวจสอบสิทธิ์ได้ (${error.message})`)
         setSubmitting(false)
         return
       }
@@ -78,22 +78,29 @@ export default function LoginPage() {
         return
       }
 
-      if (data.is_active === false) {
+      const activeFlag =
+        typeof data.is_active === 'boolean'
+          ? data.is_active
+          : typeof data.active === 'boolean'
+          ? data.active
+          : true
+
+      if (!activeFlag) {
         setErrorMsg('บัญชีผู้ใช้งานนี้ถูกปิดใช้งานชั่วคราว')
         setSubmitting(false)
         return
       }
 
-      const validSecret = String(data.pin_code ?? '')
+      const validSecret = String(data.pin_code ?? data.password ?? data.pin ?? '')
       if (!validSecret || validSecret !== cleanPass) {
         setErrorMsg('รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง')
         setSubmitting(false)
         return
       }
 
-      const resolvedName = data.full_name || data.username
+      const resolvedName = data.full_name || data.display_name || data.username
       const sessionPayload = {
-        user_id: data.user_id,
+        user_id: data.user_id ?? data.id ?? '',
         username: data.username,
         full_name: resolvedName,
         display_name: resolvedName,

@@ -20,21 +20,16 @@ import TransactionFileImporter from '@/components/TransactionFileImporter'
 import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
+const FORM_CENTER_SESSION_KEY = 'form_center_session_user'
 
-interface DraftIssueItem {
+interface DraftMoveItem {
   id: string
   part_name: string
   type_carton: string
   lot_no: string
   location_name: string
+  new_location_name: string
   qty: number
-  order_number: string
-  service_tag: string
-  sub_type: string
-  blow: string
-  stick: string
-  change: string
-  pull: string
   remark: string
 }
 
@@ -51,6 +46,9 @@ const getStockTypeCarton = (r?: StockBoxRow) =>
 
 const getStockQty = (r?: StockBoxRow) =>
   r ? Number((r as any).qty_balance ?? (r as any).qty ?? 0) : 0
+
+const getLocationName = (l: any) =>
+  String(l?.location_name || l?.location || l?.name || '').trim()
 
 interface ComboboxSelectProps {
   value: string
@@ -111,8 +109,8 @@ function ComboboxSelect({
           autoComplete="off"
           className={`w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm outline-none transition disabled:opacity-50 ${
             darkMode
-              ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-amber-500'
-              : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-amber-500'
+              ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-indigo-500'
+              : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-indigo-500'
           }`}
         />
         <button
@@ -156,8 +154,8 @@ function ComboboxSelect({
                 className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
                   value === opt
                     ? darkMode
-                      ? 'bg-amber-900/50 text-amber-300 font-bold'
-                      : 'bg-amber-50 text-amber-700 font-bold'
+                      ? 'bg-indigo-900/50 text-indigo-300 font-bold'
+                      : 'bg-indigo-50 text-indigo-700 font-bold'
                     : darkMode
                     ? 'hover:bg-slate-700/70'
                     : 'hover:bg-slate-100'
@@ -173,7 +171,118 @@ function ComboboxSelect({
   )
 }
 
-export default function FormAppIssuePage() {
+interface ComboboxFreeInputProps {
+  value: string
+  options: string[]
+  placeholder: string
+  darkMode: boolean
+  onChange: (val: string) => void
+}
+
+function ComboboxFreeInput({
+  value,
+  options,
+  placeholder,
+  darkMode,
+  onChange,
+}: ComboboxFreeInputProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  const filteredOptions = useMemo(() => {
+    const q = value.trim().toLowerCase()
+    if (!q) return options
+    return options.filter((opt) => opt.toLowerCase().includes(q))
+  }, [options, value])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          value={value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value)
+            setOpen(true)
+          }}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={`w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
+            darkMode
+              ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-indigo-500'
+              : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-indigo-500'
+          }`}
+        />
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="เปิดรายการตัวเลือก"
+          className={`absolute right-2 p-1 rounded-lg transition cursor-pointer ${
+            darkMode
+              ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
+          }`}
+        >
+          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {open && (
+        <div
+          className={`absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl border shadow-xl py-1 text-sm ${
+            darkMode
+              ? 'bg-slate-800 border-slate-700 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-800'
+          }`}
+        >
+          {filteredOptions.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">
+              {options.length === 0
+                ? 'ยังไม่มีข้อมูลในตาราง — พิมพ์ค่าใหม่ได้เลย'
+                : `ไม่พบในรายการ — ใช้ค่าที่พิมพ์ "${value}" ได้เลย`}
+            </div>
+          ) : (
+            filteredOptions.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  onChange(opt)
+                  setOpen(false)
+                }}
+                className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
+                  value === opt
+                    ? darkMode
+                      ? 'bg-indigo-900/50 text-indigo-300 font-bold'
+                      : 'bg-indigo-50 text-indigo-700 font-bold'
+                    : darkMode
+                    ? 'hover:bg-slate-700/70'
+                    : 'hover:bg-slate-100'
+                }`}
+              >
+                {opt}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function FormCenterMovePage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
@@ -182,23 +291,16 @@ export default function FormAppIssuePage() {
   const [timestampText, setTimestampText] = useState('')
 
   const [stockRows, setStockRows] = useState<StockBoxRow[]>([])
-  const [operators, setOperators] = useState<any[]>([])
-  const [typesList, setTypesList] = useState<any[]>([])
+  const [locationsMaster, setLocationsMaster] = useState<any[]>([])
 
-  const [orderNumber, setOrderNumber] = useState('')
-  const [serviceTag, setServiceTag] = useState('')
   const [partName, setPartName] = useState('')
   const [lotNo, setLotNo] = useState('')
   const [locationName, setLocationName] = useState('')
+  const [newLocationName, setNewLocationName] = useState('')
   const [qty, setQty] = useState<number | ''>(1)
   const [remark, setRemark] = useState('')
-  const [blow, setBlow] = useState('-')
-  const [stick, setStick] = useState('-')
-  const [change, setChange] = useState('-')
-  const [pull, setPull] = useState('-')
-  const [subType, setSubType] = useState('')
 
-  const [items, setItems] = useState<DraftIssueItem[]>([])
+  const [items, setItems] = useState<DraftMoveItem[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -208,19 +310,14 @@ export default function FormAppIssuePage() {
   })
 
   const loadMasterData = async () => {
-    const [{ data: st }, { data: ops }, { data: tp }] = await Promise.all([
+    const [{ data: st }, { data: lm }] = await Promise.all([
       supabase.from('stock_box').select('*'),
-      supabase.from('operators').select('*').order('operator'),
-      supabase.from('types').select('*').order('type_name'),
+      supabase.from('locations').select('*'),
     ])
     if (st) {
       setStockRows((st as StockBoxRow[]).filter((r) => getStockQty(r) > 0))
     }
-    if (ops) setOperators(ops)
-    if (tp && tp.length > 0) {
-      setTypesList(tp)
-      setSubType((prev) => prev || tp[0].type_name)
-    }
+    if (lm) setLocationsMaster(lm)
   }
 
   useEffect(() => {
@@ -228,14 +325,22 @@ export default function FormAppIssuePage() {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
-    const raw = localStorage.getItem('fifo_session_user')
+    const raw = localStorage.getItem(FORM_CENTER_SESSION_KEY)
     if (!raw) {
-      router.push('/login')
+      router.replace('/form/center/login')
       return unsubscribe
     }
-    setUser(JSON.parse(raw))
+
+    try {
+      setUser(JSON.parse(raw))
+    } catch {
+      localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+      router.replace('/form/center/login')
+      return unsubscribe
+    }
+
     loadMasterData()
-    generateDocNumber('เบิกใช้').then(setDocNo)
+    generateDocNumber('ย้ายตำแหน่ง').then(setDocNo)
 
     return unsubscribe
   }, [router])
@@ -254,7 +359,7 @@ export default function FormAppIssuePage() {
     return Array.from(set).sort()
   }, [stockRows, partName])
 
-  const locationOptions = useMemo(() => {
+  const fromLocationOptions = useMemo(() => {
     if (!partName) return []
     const matched = stockRows.filter(
       (r) => r.part_name === partName && (!lotNo || r.lot_no === lotNo)
@@ -263,6 +368,15 @@ export default function FormAppIssuePage() {
     matched.forEach((r) => r.location_name && set.add(r.location_name))
     return Array.from(set).sort()
   }, [stockRows, partName, lotNo])
+
+  const toLocationOptions = useMemo(() => {
+    const set = new Set<string>()
+    locationsMaster.forEach((l) => {
+      const name = getLocationName(l).toUpperCase()
+      if (name) set.add(name)
+    })
+    return Array.from(set).sort()
+  }, [locationsMaster])
 
   const selectedStock = useMemo(() => {
     return stockRows.find(
@@ -274,82 +388,73 @@ export default function FormAppIssuePage() {
   }, [stockRows, partName, lotNo, locationName])
 
   const resetFormFields = () => {
-    setOrderNumber('')
-    setServiceTag('')
     setPartName('')
     setLotNo('')
     setLocationName('')
+    setNewLocationName('')
     setQty(1)
     setRemark('')
-    setBlow('-')
-    setStick('-')
-    setChange('-')
-    setPull('-')
-    setSubType(typesList[0]?.type_name || '')
     setEditingId(null)
   }
 
   const handleAddOrUpdateItem = (e: React.FormEvent) => {
     e.preventDefault()
     const cleanPart = partName.trim()
-    const cleanLoc = locationName.trim().toUpperCase()
+    const cleanFrom = locationName.trim().toUpperCase()
+    const cleanTo = newLocationName.trim().toUpperCase()
     const cleanQty = Number(qty) || 0
 
-    if (!cleanPart || !cleanLoc || cleanQty <= 0) {
-      setToast({ msg: 'กรุณาเลือก Part, Location และระบุ QTY ให้ถูกต้อง', type: 'error' })
+    if (!cleanPart || !cleanFrom || !cleanTo || cleanQty <= 0) {
+      setToast({
+        msg: 'กรุณากรอก Part, Location ต้นทาง, Location ปลายทาง และ QTY ให้ครบถ้วน',
+        type: 'error',
+      })
+      return
+    }
+
+    if (cleanFrom === cleanTo) {
+      setToast({ msg: 'Location ต้นทางและปลายทางต้องไม่ซ้ำกัน', type: 'error' })
       return
     }
 
     const maxAvailable = getStockQty(selectedStock)
     if (selectedStock && cleanQty > maxAvailable) {
       setToast({
-        msg: `จำนวนเบิก (${cleanQty}) มากกว่ายอดคงเหลือในช่องนี้ (${maxAvailable})`,
+        msg: `จำนวนย้าย (${cleanQty}) มากกว่ายอดคงเหลือต้นทาง (${maxAvailable})`,
         type: 'error',
       })
       return
     }
 
-    const payloadItem: DraftIssueItem = {
+    const payloadItem: DraftMoveItem = {
       id: editingId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       part_name: cleanPart,
       type_carton: getStockTypeCarton(selectedStock),
       lot_no: lotNo.trim() || selectedStock?.lot_no || '-',
-      location_name: cleanLoc,
+      location_name: cleanFrom,
+      new_location_name: cleanTo,
       qty: cleanQty,
-      order_number: orderNumber.trim(),
-      service_tag: serviceTag.trim().toUpperCase(),
-      sub_type: subType || typesList[0]?.type_name || 'เบิกใช้',
-      blow,
-      stick,
-      change,
-      pull,
       remark: remark.trim(),
     }
 
     if (editingId) {
       setItems((prev) => prev.map((it) => (it.id === editingId ? payloadItem : it)))
-      setToast({ msg: 'อัปเดตรายการเบิกใช้เรียบร้อยแล้ว', type: 'success' })
+      setToast({ msg: 'อัปเดตรายการย้ายตำแหน่งเรียบร้อยแล้ว', type: 'success' })
     } else {
       setItems((prev) => [...prev, payloadItem])
-      setToast({ msg: 'เพิ่มรายการเบิกใช้เข้ารอ บันทึกแล้ว', type: 'success' })
+      setToast({ msg: 'เพิ่มรายการย้ายตำแหน่งเข้ารอ บันทึกแล้ว', type: 'success' })
     }
     resetFormFields()
   }
 
-  const handleEditItem = (it: DraftIssueItem) => {
+  const handleEditItem = (it: DraftMoveItem) => {
     setEditingId(it.id)
-    setOrderNumber(it.order_number)
-    setServiceTag(it.service_tag)
     setPartName(it.part_name)
     setLotNo(it.lot_no === '-' ? '' : it.lot_no)
     setLocationName(it.location_name)
+    setNewLocationName(it.new_location_name)
     setQty(it.qty)
     setRemark(it.remark)
-    setBlow(it.blow)
-    setStick(it.stick)
-    setChange(it.change)
-    setPull(it.pull)
-    setSubType(it.sub_type)
   }
 
   const handleRemoveItem = (id: string) => {
@@ -367,40 +472,32 @@ export default function FormAppIssuePage() {
       .map((r, idx) => {
         const pName = pickVal(r, ['part_name', 'part', 'carton_part'])
         const lNo = pickVal(r, ['lot_no', 'lot', 'lotno']) || '-'
-        const loc = pickVal(r, ['location_name', 'location', 'from_location']).toUpperCase()
+        const fromLoc = pickVal(r, ['location_name', 'location', 'from_location']).toUpperCase()
+        const toLoc = pickVal(r, [
+          'new_location_name',
+          'new_location',
+          'to_location',
+        ]).toUpperCase()
         const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity'])) || 1)
-        const ord = pickVal(r, ['order_number', 'order'])
-        const tag = pickVal(r, ['service_tag', 'tag']).toUpperCase()
-        const tSub = pickVal(r, ['sub_type', 'type']) || typesList[0]?.type_name || 'เบิกใช้'
-        const b = pickVal(r, ['blow']) || '-'
-        const s = pickVal(r, ['stick']) || '-'
-        const c = pickVal(r, ['change']) || '-'
-        const p = pickVal(r, ['pull']) || '-'
         const rem = pickVal(r, ['remark']) || `Import: ${fileName}`
 
-        if (!pName || !loc) return null
+        if (!pName || !fromLoc || !toLoc) return null
         return {
           id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
           part_name: pName,
           type_carton: '-',
           lot_no: lNo,
-          location_name: loc,
+          location_name: fromLoc,
+          new_location_name: toLoc,
           qty: cleanQty,
-          order_number: ord,
-          service_tag: tag,
-          sub_type: tSub,
-          blow: b,
-          stick: s,
-          change: c,
-          pull: p,
           remark: rem,
         }
       })
-      .filter(Boolean) as DraftIssueItem[]
+      .filter(Boolean) as DraftMoveItem[]
 
     if (imported.length === 0) {
       setToast({
-        msg: 'ไม่พบข้อมูลที่สมบูรณ์ (ต้องมีคอลัมน์ part_name และ location)',
+        msg: 'ไม่พบข้อมูลที่สมบูรณ์ (ต้องมีคอลัมน์ part_name, location และ new_location_name)',
         type: 'error',
       })
       return
@@ -417,27 +514,21 @@ export default function FormAppIssuePage() {
     if (!user || items.length === 0) return
     setSaving(true)
 
-    const activeDocNo = docNo || (await generateDocNumber('เบิกใช้'))
+    const activeDocNo = docNo || (await generateDocNumber('ย้ายตำแหน่ง'))
     const nowIso = new Date().toISOString()
 
     const { error } = await insertIntoDetailTable(
       supabase,
       items.map((it) => ({
         docNo: activeDocNo,
-        txType: 'ISSUE',
+        txType: 'MOVE',
         partName: it.part_name,
         typeCarton: it.type_carton,
         lotNo: it.lot_no === '-' ? null : it.lot_no,
         locationName: it.location_name,
-        newLocationName: null,
+        newLocationName: it.new_location_name,
         qty: it.qty,
-        orderNumber: it.order_number || null,
-        serviceTag: it.service_tag || null,
-        subType: it.sub_type,
-        blow: it.blow,
-        stick: it.stick,
-        change: it.change,
-        pull: it.pull,
+        subType: 'ย้ายตำแหน่ง',
         remark: it.remark || null,
         createdBy: user.username,
         createdAt: nowIso,
@@ -448,13 +539,13 @@ export default function FormAppIssuePage() {
     setConfirmOpen(false)
 
     if (error) {
-      setToast({ msg: `บันทึกเบิกใช้ไม่สำเร็จ: ${error.message}`, type: 'error' })
+      setToast({ msg: `บันทึกย้ายตำแหน่งไม่สำเร็จ: ${error.message}`, type: 'error' })
       return
     }
 
     setItems([])
     resetFormFields()
-    setDocNo(await generateDocNumber('เบิกใช้'))
+    setDocNo(await generateDocNumber('ย้ายตำแหน่ง'))
     setTimestampText(formatThaiTimestamp(new Date()))
     loadMasterData()
 
@@ -468,8 +559,8 @@ export default function FormAppIssuePage() {
 
   const fieldCls = `w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
     darkMode
-      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-amber-500'
-      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-amber-500'
+      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-indigo-500'
+      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-indigo-500'
   }`
 
   const readonlyCls = `w-full px-3.5 py-2 rounded-xl border text-sm font-semibold ${
@@ -485,18 +576,17 @@ export default function FormAppIssuePage() {
       }`}
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5">
-        {/* Top Bar โหมด App */}
         <div className="flex items-center justify-between gap-2 mb-4">
           <button
             type="button"
-            onClick={() => router.push('/form')}
+            onClick={() => router.push('/form/center')}
             className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               darkMode
                 ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <ArrowLeft size={14} /> กลับหน้าแบบฟอร์ม
+            <ArrowLeft size={14} /> กลับหน้า Form Center
           </button>
 
           <button
@@ -521,47 +611,25 @@ export default function FormAppIssuePage() {
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700">
             <div>
-              <h1 className="text-lg font-extrabold">เบิกใช้กล่อง (Issue FIFO)</h1>
+              <h1 className="text-lg font-extrabold">ย้ายตำแหน่งจัดเก็บ (Move)</h1>
               <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                เลขที่เอกสาร: <strong className="font-mono text-amber-600">{docNo || '...'}</strong>
+                เลขที่เอกสาร:{' '}
+                <strong className="font-mono text-indigo-600">{docNo || '...'}</strong>
                 {timestampText ? ` • ${timestampText}` : ''}
               </p>
             </div>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">
-              ISSUE
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">
+              MOVE
             </span>
           </div>
 
           <TransactionFileImporter
             darkMode={darkMode}
-            hintText="รองรับ .xlsx, .csv, .txt • คอลัมน์แนะนำ: part_name, lot_no, location, qty, order_number, service_tag, type, remark"
+            hintText="รองรับ .xlsx, .csv, .txt • คอลัมน์แนะนำ: part_name, lot_no, location, new_location_name, qty, remark"
             onRowsParsed={handleImportRows}
           />
 
           <form onSubmit={handleAddOrUpdateItem} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold mb-1.5">Order_Number</label>
-                <input
-                  type="text"
-                  value={orderNumber}
-                  onChange={(e) => setOrderNumber(e.target.value)}
-                  placeholder="ระบุ Order Number"
-                  className={fieldCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold mb-1.5">Service_Tag</label>
-                <input
-                  type="text"
-                  value={serviceTag}
-                  onChange={(e) => setServiceTag(e.target.value.toUpperCase())}
-                  placeholder="ระบุ Service Tag"
-                  className={fieldCls}
-                />
-              </div>
-            </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
@@ -579,7 +647,7 @@ export default function FormAppIssuePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5">2. Lot (FIFO)</label>
+                <label className="block text-xs font-bold mb-1.5">2. Lot</label>
                 <ComboboxSelect
                   value={lotNo}
                   options={lotOptions}
@@ -594,10 +662,10 @@ export default function FormAppIssuePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5">3. Location</label>
+                <label className="block text-xs font-bold mb-1.5">3. Location ต้นทาง</label>
                 <ComboboxSelect
                   value={locationName}
-                  options={locationOptions}
+                  options={fromLocationOptions}
                   placeholder="พิมพ์หรือกดเลือก Location..."
                   darkMode={darkMode}
                   disabled={!partName}
@@ -606,36 +674,9 @@ export default function FormAppIssuePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Type Carton</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={getStockTypeCarton(selectedStock)}
-                  className={readonlyCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Lot</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={lotNo || selectedStock?.lot_no || '-'}
-                  className={readonlyCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Location</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={locationName || '-'}
-                  className={readonlyCls}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">QtyBalance</label>
+                <label className="block text-xs text-slate-400 mb-1">QtyBalance ต้นทาง</label>
                 <input
                   type="text"
                   readOnly
@@ -643,9 +684,18 @@ export default function FormAppIssuePage() {
                   className={readonlyCls}
                 />
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1.5">4. NewLocation (ปลายทาง)</label>
+                <ComboboxFreeInput
+                  value={newLocationName}
+                  options={toLocationOptions}
+                  placeholder="พิมพ์หรือกดเลือก เช่น TA202/1"
+                  darkMode={darkMode}
+                  onChange={(val) => setNewLocationName(val.toUpperCase())}
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-bold mb-1.5">QTY</label>
                 <input
@@ -656,56 +706,17 @@ export default function FormAppIssuePage() {
                   className={fieldCls}
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold mb-1.5">Remark</label>
-                <input
-                  type="text"
-                  value={remark}
-                  onChange={(e) => setRemark(e.target.value)}
-                  placeholder="หมายเหตุ (ถ้ามี)"
-                  className={fieldCls}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: 'เป่าสติ๊กเกอร์', val: blow, setter: setBlow },
-                { label: 'ติดสติ๊กเกอร์', val: stick, setter: setStick },
-                { label: 'เปลี่ยนกล่อง', val: change, setter: setChange },
-                { label: 'หยิบกล่อง', val: pull, setter: setPull },
-              ].map((op) => (
-                <div key={op.label}>
-                  <label className="block text-xs font-bold mb-1.5">{op.label}</label>
-                  <select
-                    value={op.val}
-                    onChange={(e) => op.setter(e.target.value)}
-                    className={fieldCls}
-                  >
-                    <option value="-">-</option>
-                    {operators.map((o) => (
-                      <option key={o.opt_id} value={o.operator}>
-                        {o.operator}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
             </div>
 
             <div>
-              <label className="block text-xs font-bold mb-1.5">Type</label>
-              <select
-                value={subType}
-                onChange={(e) => setSubType(e.target.value)}
+              <label className="block text-xs font-bold mb-1.5">Remark</label>
+              <input
+                type="text"
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder="หมายเหตุการย้ายตำแหน่ง (ถ้ามี)"
                 className={fieldCls}
-              >
-                {typesList.map((t) => (
-                  <option key={t.type_id} value={t.type_name}>
-                    {t.type_name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -751,7 +762,7 @@ export default function FormAppIssuePage() {
               <h2 className="text-base font-extrabold">
                 รายการที่เพิ่มไว้ ({items.length} รายการ • รวม {totalQty} กล่อง)
               </h2>
-              <p className="text-xs font-mono text-amber-600 mt-0.5">
+              <p className="text-xs font-mono text-indigo-600 mt-0.5">
                 เลขที่เอกสารรายงาน: {docNo || '-'}
               </p>
             </div>
@@ -777,10 +788,10 @@ export default function FormAppIssuePage() {
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">PART / LOT / LOCATION</th>
-                  <th className="py-3 px-3">ORDER / TAG</th>
+                  <th className="py-3 px-3">PART / LOT</th>
+                  <th className="py-3 px-3">FROM → TO</th>
                   <th className="py-3 px-3 text-right">QTY</th>
-                  <th className="py-3 px-3">TYPE</th>
+                  <th className="py-3 px-3">REMARK</th>
                   <th className="py-3 px-3 text-center">จัดการ</th>
                 </tr>
               </thead>
@@ -797,16 +808,14 @@ export default function FormAppIssuePage() {
                       <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
                       <td className="py-3 px-3">
                         <div className="font-bold">{it.part_name}</div>
-                        <div className="text-xs text-slate-400">
-                          Lot: {it.lot_no} | Loc: <strong>{it.location_name}</strong>
-                        </div>
+                        <div className="text-xs text-slate-400">Lot: {it.lot_no}</div>
                       </td>
-                      <td className="py-3 px-3 text-xs">
-                        <div>Order: {it.order_number || '-'}</div>
-                        <div className="text-slate-400">Tag: {it.service_tag || '-'}</div>
+                      <td className="py-3 px-3 text-xs font-bold">
+                        {it.location_name} →{' '}
+                        <span className="text-indigo-600">{it.new_location_name}</span>
                       </td>
                       <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
-                      <td className="py-3 px-3 text-xs">{it.sub_type}</td>
+                      <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>
                       <td className="py-3 px-3 text-center">
                         <div className="inline-flex items-center gap-1.5">
                           <button
@@ -837,7 +846,7 @@ export default function FormAppIssuePage() {
       <ConfirmModal
         open={confirmOpen}
         darkMode={darkMode}
-        title="ยืนยันบันทึกรายการเบิกใช้กล่อง"
+        title="ยืนยันบันทึกรายการย้ายตำแหน่ง"
         description={`ยืนยันบันทึกเลขที่เอกสาร "${docNo}" จำนวน ${items.length} รายการ (รวม ${totalQty} กล่อง) ใช่หรือไม่?`}
         confirmText="ยืนยันบันทึก"
         loading={saving}

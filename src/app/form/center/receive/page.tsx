@@ -20,6 +20,7 @@ import TransactionFileImporter from '@/components/TransactionFileImporter'
 import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
+const FORM_CENTER_SESSION_KEY = 'form_center_session_user'
 
 interface DraftReceiveItem {
   id: string
@@ -162,7 +163,7 @@ function ComboboxInput({
   )
 }
 
-export default function FormAppReceivePage() {
+export default function FormCenterReceivePage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
@@ -208,12 +209,20 @@ export default function FormAppReceivePage() {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
-    const raw = localStorage.getItem('fifo_session_user')
+    const raw = localStorage.getItem(FORM_CENTER_SESSION_KEY)
     if (!raw) {
-      router.push('/login')
+      router.replace('/form/center/login')
       return unsubscribe
     }
-    setUser(JSON.parse(raw))
+
+    try {
+      setUser(JSON.parse(raw))
+    } catch {
+      localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+      router.replace('/form/center/login')
+      return unsubscribe
+    }
+
     loadMasterData()
     generateDocNumber('รับเข้าคลัง').then(setDocNo)
 
@@ -436,14 +445,14 @@ export default function FormAppReceivePage() {
         <div className="flex items-center justify-between gap-2 mb-4">
           <button
             type="button"
-            onClick={() => router.push('/form')}
+            onClick={() => router.push('/form/center')}
             className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               darkMode
                 ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <ArrowLeft size={14} /> กลับหน้าแบบฟอร์ม
+            <ArrowLeft size={14} /> กลับหน้า Form Center
           </button>
 
           <button

@@ -19,8 +19,9 @@ import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/the
 import { ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
+const FORM_CENTER_SESSION_KEY = 'form_center_session_user'
 
-export default function FormAppHomePage() {
+export default function FormCenterHomePage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
@@ -32,7 +33,7 @@ export default function FormAppHomePage() {
     type: 'success',
   })
 
-  const checkSession = async () => {
+  const checkData = async () => {
     setRefreshing(true)
     await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
     setRefreshing(false)
@@ -42,20 +43,27 @@ export default function FormAppHomePage() {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
-    const raw = localStorage.getItem('fifo_session_user')
+    const raw = localStorage.getItem(FORM_CENTER_SESSION_KEY)
     if (!raw) {
-      router.push('/login')
+      router.replace('/form/center/login')
       return unsubscribe
     }
-    setUser(JSON.parse(raw))
-    checkSession()
 
+    try {
+      setUser(JSON.parse(raw))
+    } catch {
+      localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+      router.replace('/form/center/login')
+      return unsubscribe
+    }
+
+    checkData()
     return unsubscribe
   }, [router])
 
   const handleLogout = () => {
-    localStorage.removeItem('fifo_session_user')
-    router.push('/login')
+    localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+    router.replace('/form/center/login')
   }
 
   const surfaceCls = darkMode
@@ -69,7 +77,7 @@ export default function FormAppHomePage() {
       }`}
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* แถบเครื่องมือย่อยด้านบนสำหรับโหมด App */}
+        {/* แถบเครื่องมือเฉพาะหน้า Form Center */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <button
@@ -87,7 +95,7 @@ export default function FormAppHomePage() {
 
             <button
               type="button"
-              onClick={checkSession}
+              onClick={checkData}
               className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <RotateCw size={14} className={refreshing ? 'animate-spin' : ''} /> รีเฟรช
@@ -108,9 +116,9 @@ export default function FormAppHomePage() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-1 transition cursor-pointer"
               >
-                <LogOut size={13} /> ออก
+                <LogOut size={13} /> ออกจากระบบ
               </button>
             </div>
           )}
@@ -119,8 +127,12 @@ export default function FormAppHomePage() {
         {/* Form Center */}
         <div className={`rounded-3xl border p-5 sm:p-6 ${surfaceCls}`}>
           <h1 className="text-lg sm:text-xl font-extrabold">แบบฟอร์มทำรายการ (Form Center)</h1>
-          <p className={`text-xs sm:text-sm mt-1 mb-5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-            เลือกหมวดหมู่รายการที่ต้องการบันทึกข้อมูลเข้าสู่ระบบ
+          <p
+            className={`text-xs sm:text-sm mt-1 mb-5 ${
+              darkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            เลือกหมวดหมู่รายการที่ต้องการบันทึกข้อมูลเข้าสู่ระบบ (โหมดเฉพาะ App)
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -175,7 +187,7 @@ export default function FormAppHomePage() {
               type="button"
               onClick={() => {
                 setActiveCategory('CLASS')
-                router.push('/class')
+                setToast({ msg: 'เปิดใช้งานโหมดกล่องหลักในหน้านี้ครับ', type: 'success' })
               }}
               className={`text-left rounded-2xl p-4 sm:p-5 border transition flex items-start justify-between gap-3 cursor-pointer ${
                 activeCategory === 'CLASS'
@@ -223,7 +235,7 @@ export default function FormAppHomePage() {
           </div>
         </div>
 
-        {/* 3 แบบฟอร์ม ลิงก์ไปยัง /form/receive, /form/issue, /form/move */}
+        {/* 3 แบบฟอร์ม */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
             <div>
@@ -236,13 +248,17 @@ export default function FormAppHomePage() {
                 </span>
               </div>
               <h2 className="font-extrabold text-base">1. รับกล่องเข้าคลัง (Receive)</h2>
-              <p className={`text-xs mt-1.5 leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              <p
+                className={`text-xs mt-1.5 leading-relaxed ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
                 บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ
               </p>
             </div>
             <button
               type="button"
-              onClick={() => router.push('/form/receive')}
+              onClick={() => router.push('/form/center/receive')}
               className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               เปิดแบบฟอร์ม <ChevronRight size={16} />
@@ -260,13 +276,17 @@ export default function FormAppHomePage() {
                 </span>
               </div>
               <h2 className="font-extrabold text-base">2. เบิกใช้กล่อง (Issue)</h2>
-              <p className={`text-xs mt-1.5 leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              <p
+                className={`text-xs mt-1.5 leading-relaxed ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
                 เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน
               </p>
             </div>
             <button
               type="button"
-              onClick={() => router.push('/form/issue')}
+              onClick={() => router.push('/form/center/issue')}
               className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               เปิดแบบฟอร์ม <ChevronRight size={16} />
@@ -284,13 +304,17 @@ export default function FormAppHomePage() {
                 </span>
               </div>
               <h2 className="font-extrabold text-base">3. ย้ายตำแหน่ง (Move)</h2>
-              <p className={`text-xs mt-1.5 leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              <p
+                className={`text-xs mt-1.5 leading-relaxed ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
                 ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง
               </p>
             </div>
             <button
               type="button"
-              onClick={() => router.push('/form/move')}
+              onClick={() => router.push('/form/center/move')}
               className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               เปิดแบบฟอร์ม <ChevronRight size={16} />

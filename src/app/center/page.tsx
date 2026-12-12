@@ -9,7 +9,7 @@ import {
   Sun,
   RotateCw,
   LogOut,
-  Home,
+  Loader2,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
@@ -19,12 +19,25 @@ const supabase = createClient()
 const CENTER_SESSION_KEY = 'form_center_session_user'
 const MAIN_SESSION_KEY = 'fifo_session_user'
 
+interface LoadingPopupState {
+  open: boolean
+  title: string
+  subtitle: string
+  accent: 'emerald' | 'rose'
+}
+
 export default function CenterHubPage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [loadingPopup, setLoadingPopup] = useState<LoadingPopupState>({
+    open: false,
+    title: '',
+    subtitle: '',
+    accent: 'emerald',
+  })
 
   const checkData = async () => {
     setRefreshing(true)
@@ -59,6 +72,28 @@ export default function CenterHubPage() {
     localStorage.removeItem(CENTER_SESSION_KEY)
     localStorage.removeItem(MAIN_SESSION_KEY)
     router.replace('/login')
+  }
+
+  const handleNavigateWithPopup = async (
+    targetHref: string,
+    title: string,
+    subtitle: string,
+    accent: 'emerald' | 'rose',
+    prefetchTable: 'stock_box' | 'class_damage'
+  ) => {
+    if (loadingPopup.open) return
+    setLoadingPopup({ open: true, title, subtitle, accent })
+
+    try {
+      await Promise.all([
+        supabase.from(prefetchTable).select('*', { count: 'exact', head: true }),
+        new Promise((resolve) => setTimeout(resolve, 250)),
+      ])
+    } catch {
+      // หากเช็กข้อมูลไม่สำเร็จ ยังสามารถนำทางไปยังหน้าปลายทางได้ตามปกติ
+    }
+
+    router.push(targetHref)
   }
 
   const surfaceCls = darkMode
@@ -134,8 +169,17 @@ export default function CenterHubPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <button
               type="button"
-              onClick={() => router.push('/dashboard')}
-              className={`text-left rounded-2xl p-5 border transition cursor-pointer flex flex-col justify-between gap-4 ${
+              disabled={loadingPopup.open}
+              onClick={() =>
+                handleNavigateWithPopup(
+                  '/dashboard',
+                  'กำลังโหลดข้อมูล Stock Box',
+                  'กำลังเตรียมข้อมูลสต็อกสินค้า (Dashboard / FIFO)...',
+                  'emerald',
+                  'stock_box'
+                )
+              }
+              className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${
                 darkMode
                   ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-emerald-500'
                   : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/30'
@@ -169,8 +213,17 @@ export default function CenterHubPage() {
 
             <button
               type="button"
-              onClick={() => router.push('/class-damage')}
-              className={`text-left rounded-2xl p-5 border transition cursor-pointer flex flex-col justify-between gap-4 ${
+              disabled={loadingPopup.open}
+              onClick={() =>
+                handleNavigateWithPopup(
+                  '/class-damage',
+                  'กำลังโหลดข้อมูล Class Damage',
+                  'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
+                  'rose',
+                  'class_damage'
+                )
+              }
+              className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${
                 darkMode
                   ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-rose-500'
                   : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-rose-400 hover:bg-rose-50/30'
@@ -204,6 +257,41 @@ export default function CenterHubPage() {
           </div>
         </div>
       </div>
+
+      {/* Popup โหลดข้อมูลเมื่อกดปุ่ม Stock Box หรือ Class Damage */}
+      {loadingPopup.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs px-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-live="polite"
+            className={`w-full max-w-sm rounded-3xl border p-6 text-center transition-colors ${
+              darkMode
+                ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-2xl'
+                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
+            }`}
+          >
+            <div
+              className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${
+                loadingPopup.accent === 'rose'
+                  ? 'bg-rose-100 text-rose-600'
+                  : 'bg-emerald-100 text-emerald-600'
+              }`}
+            >
+              <Loader2 size={28} className="animate-spin" />
+            </div>
+
+            <h2 className="text-base font-extrabold">{loadingPopup.title}</h2>
+            <p
+              className={`text-xs mt-1.5 leading-relaxed ${
+                darkMode ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              {loadingPopup.subtitle}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

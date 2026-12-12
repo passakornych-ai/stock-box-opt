@@ -20,7 +20,7 @@ import { ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
 
-export default function FormAppHomePage() {
+export default function FormsHomePage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
@@ -34,7 +34,7 @@ export default function FormAppHomePage() {
 
   const checkSession = async () => {
     setRefreshing(true)
-    await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
+    await supabase.from('pending_transactions').select('id', { count: 'exact', head: true })
     setRefreshing(false)
   }
 
@@ -58,6 +58,11 @@ export default function FormAppHomePage() {
     router.push('/login')
   }
 
+  const handleSelectClass = () => {
+    setToast({ msg: 'หมวด CLASS กำลังเปิดใช้งานในหน้าทำรายการหลักครับ', type: 'success' })
+    router.push('/class')
+  }
+
   const surfaceCls = darkMode
     ? 'bg-slate-800/95 border-slate-700/80 text-slate-100'
     : 'bg-white border-slate-200/80 text-slate-800 shadow-[0_8px_30px_rgb(15,23,42,0.04)]'
@@ -69,7 +74,7 @@ export default function FormAppHomePage() {
       }`}
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* แถบเครื่องมือย่อยด้านบนสำหรับโหมด App */}
+        {/* แถบเครื่องมือย่อยด้านบนสุด (ไม่มีกรอบ Header ใหญ่ในกรอบสีแดง) */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <button
@@ -128,7 +133,7 @@ export default function FormAppHomePage() {
           )}
         </div>
 
-        {/* Form Center */}
+        {/* การ์ดเลือกหมวดหมู่ Form Center */}
         <div className={`rounded-3xl border p-5 sm:p-6 ${surfaceCls}`}>
           <h1 className="text-lg sm:text-xl font-extrabold">แบบฟอร์มทำรายการ (Form Center)</h1>
           <p className={`text-xs sm:text-sm mt-1 mb-5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -187,7 +192,7 @@ export default function FormAppHomePage() {
               type="button"
               onClick={() => {
                 setActiveCategory('CLASS')
-                router.push('/class')
+                handleSelectClass()
               }}
               className={`text-left rounded-2xl p-4 sm:p-5 border transition flex items-start justify-between gap-3 cursor-pointer ${
                 activeCategory === 'CLASS'
@@ -235,7 +240,7 @@ export default function FormAppHomePage() {
           </div>
         </div>
 
-        {/* 3 แบบฟอร์ม ลิงก์ไปยัง /form/receive, /form/issue, /form/move */}
+        {/* การ์ด 3 แบบฟอร์ม */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
             <div>
@@ -254,7 +259,7 @@ export default function FormAppHomePage() {
             </div>
             <button
               type="button"
-              onClick={() => router.push('/form/receive')}
+              onClick={() => router.push('/receive')}
               className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               เปิดแบบฟอร์ม <ChevronRight size={16} />
@@ -278,7 +283,7 @@ export default function FormAppHomePage() {
             </div>
             <button
               type="button"
-              onClick={() => router.push('/form/issue')}
+              onClick={() => router.push('/issue')}
               className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               เปิดแบบฟอร์ม <ChevronRight size={16} />
@@ -302,7 +307,7 @@ export default function FormAppHomePage() {
             </div>
             <button
               type="button"
-              onClick={() => router.push('/form/move')}
+              onClick={() => router.push('/move')}
               className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               เปิดแบบฟอร์ม <ChevronRight size={16} />

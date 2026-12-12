@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Send, ChevronDown } from 'lucide-react'
+import { Plus, Pencil, Trash2, Send, ChevronDown, Check } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
@@ -106,7 +106,10 @@ function ComboboxInput({
               : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
           }`}
         >
-          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            size={16}
+            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          />
         </button>
       </div>
 
@@ -153,6 +156,109 @@ function ComboboxInput({
     </div>
   )
 }
+
+interface SelectPopupProps {
+  value: string
+  options: string[]
+  placeholder?: string
+  darkMode: boolean
+  onChange: (val: string) => void
+}
+
+function SelectPopup({
+  value,
+  options,
+  placeholder = 'เลือก...',
+  darkMode,
+  onChange,
+}: SelectPopupProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-left outline-none transition flex items-center justify-between gap-2 cursor-pointer ${
+          darkMode
+            ? 'bg-slate-900/70 border-slate-700 text-slate-100 hover:border-sky-500/70'
+            : 'bg-slate-50/80 border-slate-200 text-slate-800 hover:bg-white hover:border-sky-500/70'
+        }`}
+      >
+        <span className={`truncate ${!value ? 'text-slate-400' : 'font-medium'}`}>
+          {value || placeholder}
+        </span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 transition-transform ${
+            darkMode ? 'text-slate-400' : 'text-slate-500'
+          } ${open ? 'rotate-180 text-sky-500' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute z-40 mt-1.5 w-full max-h-60 overflow-y-auto rounded-2xl border shadow-2xl py-1.5 text-sm backdrop-blur-md ${
+            darkMode
+              ? 'bg-slate-800/95 border-slate-700 text-slate-100 shadow-black/50'
+              : 'bg-white/95 border-slate-200 text-slate-800 shadow-slate-900/15'
+          }`}
+        >
+          {options.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">ไม่มีตัวเลือก</div>
+          ) : (
+            options.map((opt) => {
+              const active = value === opt
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    onChange(opt)
+                    setOpen(false)
+                  }}
+                  className={`w-full text-left px-3.5 py-2.5 text-sm transition flex items-center justify-between gap-2 cursor-pointer ${
+                    active
+                      ? darkMode
+                        ? 'bg-sky-500/20 text-sky-300 font-bold'
+                        : 'bg-sky-50 text-sky-700 font-bold'
+                      : darkMode
+                      ? 'hover:bg-slate-700/70 text-slate-200'
+                      : 'hover:bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <span className="leading-snug">{opt}</span>
+                  {active && (
+                    <Check
+                      size={15}
+                      className={`shrink-0 ${
+                        darkMode ? 'text-sky-400' : 'text-sky-600'
+                      }`}
+                    />
+                  )}
+                </button>
+              )
+            })
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const RECEIVE_SUB_TYPE_OPTIONS = ['กล่องรับเข้าคลัง', 'กล่องนอกรายการ']
 
 export default function ReceivePage() {
   const router = useRouter()
@@ -244,7 +350,9 @@ export default function ReceivePage() {
   const typeCartonOptions = useMemo(() => {
     const set = new Set<string>()
     typesCartonsMaster.forEach((t) => {
-      const name = String(t?.type_cartons || t?.type_carton || t?.type_name || t?.name || '').trim()
+      const name = String(
+        t?.type_cartons || t?.type_carton || t?.type_name || t?.name || ''
+      ).trim()
       if (name) set.add(name)
     })
     productsMaster.forEach((p) => {
@@ -261,13 +369,21 @@ export default function ReceivePage() {
     )
     if (found) {
       let resolvedType = getProductTypeCarton(found)
-      if ((resolvedType === '-' || !resolvedType) && found.type_id && typesCartonsMaster.length > 0) {
+      if (
+        (resolvedType === '-' || !resolvedType) &&
+        found.type_id &&
+        typesCartonsMaster.length > 0
+      ) {
         const matchedTc = typesCartonsMaster.find(
           (t) => String(t.type_id || t.id) === String(found.type_id)
         )
         if (matchedTc) {
           resolvedType = String(
-            matchedTc.type_cartons || matchedTc.type_carton || matchedTc.type_name || matchedTc.name || '-'
+            matchedTc.type_cartons ||
+              matchedTc.type_carton ||
+              matchedTc.type_name ||
+              matchedTc.name ||
+              '-'
           )
         }
       }
@@ -297,7 +413,10 @@ export default function ReceivePage() {
     const fallbackLot = defaultLot || new Date().toISOString().slice(0, 10)
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
-      setToast({ msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน', type: 'error' })
+      setToast({
+        msg: 'กรุณากรอก Carton Part, Location และ QTY ให้ครบถ้วน',
+        type: 'error',
+      })
       return
     }
 
@@ -308,7 +427,7 @@ export default function ReceivePage() {
             ? {
                 ...it,
                 part_name: cleanPart,
-                type_carton: typeCarton || '-',
+                type_carton: typeCarton.trim() || '-',
                 lot_no: lotNo.trim() || fallbackLot,
                 new_location_name: cleanLoc,
                 qty: cleanQty,
@@ -326,7 +445,7 @@ export default function ReceivePage() {
     const newItem: DraftReceiveItem = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       part_name: cleanPart,
-      type_carton: typeCarton || '-',
+      type_carton: typeCarton.trim() || '-',
       lot_no: lotNo.trim() || fallbackLot,
       new_location_name: cleanLoc,
       qty: cleanQty,
@@ -365,7 +484,10 @@ export default function ReceivePage() {
     const imported = rows
       .map((r, idx) => {
         const pName = pickVal(r, ['part_name', 'part', 'carton_part', 'carton part'])
-        const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity', 'amount'])) || 1)
+        const cleanQty = Math.max(
+          1,
+          Number(pickVal(r, ['qty', 'quantity', 'amount'])) || 1
+        )
         const cleanLot = pickVal(r, ['lot_no', 'lot', 'lotno']) || fallbackLot
         const foundPart = productsMaster.find(
           (p) => getProductPartName(p).toLowerCase() === pName.toLowerCase()
@@ -411,14 +533,14 @@ export default function ReceivePage() {
     })
   }
 
-    const handleConfirmSend = async () => {
+  const handleConfirmSend = async () => {
     if (!user || items.length === 0) return
     setSaving(true)
 
     const activeDocNo = docNo || (await generateDocNumber('รับเข้าคลัง'))
     const nowIso = new Date().toISOString()
 
-        const { error } = await insertIntoDetailTable(
+    const { error } = await insertIntoDetailTable(
       supabase,
       items.map((it) => ({
         docNo: activeDocNo,
@@ -436,7 +558,6 @@ export default function ReceivePage() {
       }))
     )
 
-
     setSaving(false)
     setConfirmOpen(false)
 
@@ -452,11 +573,10 @@ export default function ReceivePage() {
     loadMasterData()
 
     setToast({
-      msg: `บันทึกเลขที่ ${activeDocNo} (${items.length} รายการ) ลงตาราง stock_receive_detail เรียบร้อยแล้ว`,
+      msg: `ส่งเลขที่ ${activeDocNo} (${items.length} รายการ) เข้าสู่สถานะ รอ อนุมัติ เรียบร้อยแล้ว`,
       type: 'success',
     })
   }
-
 
   const totalQty = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
 
@@ -465,6 +585,14 @@ export default function ReceivePage() {
       ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-sky-500'
       : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
   }`
+
+  const stickyHeaderCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-900 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-slate-50 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+
+  const stickyCellCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-800 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-white shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
 
   return (
     <div
@@ -491,8 +619,13 @@ export default function ReceivePage() {
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700">
             <div>
               <h1 className="text-lg font-extrabold">รับกล่องเข้าคลัง (Receive)</h1>
-              <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                เลขที่เอกสาร: <strong className="font-mono text-sky-600">{docNo || '...'}</strong>
+              <p
+                className={`text-xs mt-0.5 ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                เลขที่เอกสาร:{' '}
+                <strong className="font-mono text-sky-600">{docNo || '...'}</strong>
                 {timestampText ? ` • ${timestampText}` : ''}
               </p>
             </div>
@@ -524,10 +657,9 @@ export default function ReceivePage() {
               <div>
                 <label className="block text-xs font-bold mb-1.5">2. Lot</label>
                 <input
-                  type="text"
+                  type="date"
                   value={lotNo}
                   onChange={(e) => setLotNo(e.target.value)}
-                  placeholder="YYYY-MM-DD"
                   className={fieldCls}
                 />
               </div>
@@ -549,12 +681,12 @@ export default function ReceivePage() {
               <div>
                 <label className="block text-xs font-bold mb-1.5">Type Carton</label>
                 <ComboboxInput
-                  value={typeCarton}
+                  value={typeCarton === '-' ? '' : typeCarton}
                   options={typeCartonOptions}
-                  placeholder="ประเภทกล่อง"
+                  placeholder="-"
                   darkMode={darkMode}
                   focusRingClass="focus:border-sky-500"
-                  onChange={setTypeCarton}
+                  onChange={(val) => setTypeCarton(val || '-')}
                 />
               </div>
 
@@ -564,21 +696,21 @@ export default function ReceivePage() {
                   type="number"
                   min={1}
                   value={qty}
-                  onChange={(e) => setQty(e.target.value === '' ? '' : Number(e.target.value))}
+                  onChange={(e) =>
+                    setQty(e.target.value === '' ? '' : Number(e.target.value))
+                  }
                   className={fieldCls}
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">Type</label>
-                <select
+                <SelectPopup
                   value={subType}
-                  onChange={(e) => setSubType(e.target.value)}
-                  className={fieldCls}
-                >
-                  <option value="กล่องรับเข้าคลัง">กล่องรับเข้าคลัง</option>
-                  <option value="กล่องนอกรายการ">กล่องนอกรายการ</option>
-                </select>
+                  options={RECEIVE_SUB_TYPE_OPTIONS}
+                  darkMode={darkMode}
+                  onChange={setSubType}
+                />
               </div>
             </div>
 
@@ -593,10 +725,10 @@ export default function ReceivePage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col items-center justify-center gap-3 pt-2">
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Plus size={16} />
                 {editingId ? 'บันทึกรายการที่แก้ไข' : 'เพิ่มรายการนี้เข้ารอ อนุมัติ'}
@@ -606,7 +738,7 @@ export default function ReceivePage() {
                 <button
                   type="button"
                   onClick={resetFormFields}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
                 >
                   ยกเลิกการแก้ไข
                 </button>
@@ -616,7 +748,7 @@ export default function ReceivePage() {
                 type="button"
                 disabled={items.length === 0}
                 onClick={() => setConfirmOpen(true)}
-                className="ml-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Send size={16} /> ส่งรายการทั้งหมด ({items.length} รายการ) • รอ อนุมัติ
               </button>
@@ -652,27 +784,30 @@ export default function ReceivePage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="w-full text-left border-collapse text-sm whitespace-nowrap">
               <thead>
                 <tr
-                  className={`border-b text-xs font-bold uppercase ${
+                  className={`border-b text-xs font-bold ${
                     darkMode
                       ? 'border-slate-700 text-slate-400 bg-slate-900/40'
                       : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">PART / LOT / LOCATION</th>
-                  <th className="py-3 px-3">TYPE CARTON</th>
+                  <th className="py-3 px-3">Carton Part</th>
+                  <th className="py-3 px-3">Type Carton</th>
+                  <th className="py-3 px-3">Lot</th>
+                  <th className="py-3 px-3">Location</th>
                   <th className="py-3 px-3 text-right">QTY</th>
-                  <th className="py-3 px-3">TYPE / REMARK</th>
-                  <th className="py-3 px-3 text-center">จัดการ</th>
+                  <th className="py-3 px-3">Type</th>
+                  <th className="py-3 px-3">Remark</th>
+                  <th className={`py-3 px-3 text-center ${stickyHeaderCls}`}>จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                    <td colSpan={9} className="py-8 text-center text-xs text-slate-400">
                       ยังไม่มีรายการในเอกสารนี้
                     </td>
                   </tr>
@@ -680,19 +815,18 @@ export default function ReceivePage() {
                   items.map((it, idx) => (
                     <tr key={it.id}>
                       <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
-                      <td className="py-3 px-3">
-                        <div className="font-bold">{it.part_name}</div>
-                        <div className="text-xs text-slate-400">
-                          Lot: {it.lot_no} | Loc: <strong>{it.new_location_name}</strong>
-                        </div>
-                      </td>
+                      <td className="py-3 px-3 text-xs font-bold">{it.part_name}</td>
                       <td className="py-3 px-3 text-xs">{it.type_carton}</td>
-                      <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
-                      <td className="py-3 px-3 text-xs">
-                        {it.sub_type}
-                        {it.remark ? ` • ${it.remark}` : ''}
+                      <td className="py-3 px-3 text-xs">{it.lot_no}</td>
+                      <td className="py-3 px-3 text-xs font-bold">
+                        {it.new_location_name}
                       </td>
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-3 px-3 text-right text-xs font-extrabold">
+                        {it.qty}
+                      </td>
+                      <td className="py-3 px-3 text-xs">{it.sub_type}</td>
+                      <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>
+                      <td className={`py-3 px-3 text-center ${stickyCellCls}`}>
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

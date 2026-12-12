@@ -16,7 +16,8 @@ import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 
 const supabase = createClient()
-const CENTER_SESSION_KEY = 'form_center_session_user'
+const FORM_CENTER_SESSION_KEY = 'form_center_session_user'
+const MAIN_SESSION_KEY = 'fifo_session_user'
 
 export default function CenterHubPage() {
   const router = useRouter()
@@ -36,16 +37,22 @@ export default function CenterHubPage() {
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
     const raw =
-      localStorage.getItem(CENTER_SESSION_KEY) || localStorage.getItem('fifo_session_user')
+      localStorage.getItem(FORM_CENTER_SESSION_KEY) ||
+      localStorage.getItem(MAIN_SESSION_KEY)
+
     if (!raw) {
       router.replace('/form/center/login')
       return unsubscribe
     }
 
     try {
-      setUser(JSON.parse(raw))
+      const parsedUser = JSON.parse(raw) as SessionUser
+      setUser(parsedUser)
+      if (!localStorage.getItem(FORM_CENTER_SESSION_KEY)) {
+        localStorage.setItem(FORM_CENTER_SESSION_KEY, JSON.stringify(parsedUser))
+      }
     } catch {
-      localStorage.removeItem(CENTER_SESSION_KEY)
+      localStorage.removeItem(FORM_CENTER_SESSION_KEY)
       router.replace('/form/center/login')
       return unsubscribe
     }
@@ -55,8 +62,8 @@ export default function CenterHubPage() {
   }, [router])
 
   const handleLogout = () => {
-    localStorage.removeItem(CENTER_SESSION_KEY)
-    router.replace('/form/center/login')
+    localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+    router.replace('/login')
   }
 
   const surfaceCls = darkMode

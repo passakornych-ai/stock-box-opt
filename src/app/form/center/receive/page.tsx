@@ -37,8 +37,8 @@ const getTodayDate = () => new Date().toISOString().slice(0, 10)
 const getProductPartName = (p: any) =>
   String(p?.part_name || p?.part_no || p?.part || p?.name || '').trim()
 
-const getProductTypeCarton = (p: any) =>
-  String(p?.type_carton || p?.type_cartons || p?.type || '').trim()
+const getTypeCartonName = (t: any) =>
+  String(t?.type_name || t?.type_carton || t?.type_cartons || t?.type || '').trim()
 
 const getLocationName = (l: any) =>
   String(l?.location_name || l?.location || l?.name || '').trim()
@@ -241,11 +241,11 @@ export default function FormCenterReceivePage() {
   const typeCartonOptions = useMemo(() => {
     const set = new Set<string>()
     typesCartonsMaster.forEach((t) => {
-      const val = getProductTypeCarton(t)
+      const val = getTypeCartonName(t)
       if (val && val !== '-') set.add(val)
     })
     productsMaster.forEach((p) => {
-      const val = getProductTypeCarton(p)
+      const val = getTypeCartonName(p)
       if (val && val !== '-') set.add(val)
     })
     return Array.from(set).sort()
@@ -258,7 +258,7 @@ export default function FormCenterReceivePage() {
       (p) => getProductPartName(p).toLowerCase() === clean
     )
     if (matched) {
-      const autoType = getProductTypeCarton(matched)
+      const autoType = getTypeCartonName(matched)
       if (autoType) setTypeCarton(autoType)
     }
   }
@@ -515,7 +515,6 @@ export default function FormCenterReceivePage() {
               />
             </div>
 
-            {/* ปุ่มทั้ง 2 จัดให้อยู่ตรงกลาง */}
             <div className="flex flex-col items-center justify-center gap-3 pt-2">
               <button
                 type="submit"
@@ -606,14 +605,13 @@ export default function FormCenterReceivePage() {
                       <td className="py-3 px-3">
                         <div className="font-bold">{it.part_name}</div>
                         <div className="text-xs text-slate-400">
-                          Lot: {it.lot_no} | Type Carton: <strong>{it.type_carton}</strong>
+                          Lot: {it.lot_no} | Type: <strong>{it.sub_type}</strong>
                         </div>
                       </td>
                       <td className="py-3 px-3 text-xs font-bold">{it.new_location_name}</td>
                       <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
                       <td className="py-3 px-3 text-xs">
-                        <div>{it.sub_type}</div>
-                        {it.remark && <div className="text-slate-400">{it.remark}</div>}
+                        <div>{it.remark || '-'}</div>
                       </td>
                       <td className="py-3 px-3 text-center">
                         <div className="inline-flex items-center gap-1.5">

@@ -446,7 +446,7 @@ export default function FormCenterIssuePage() {
         darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
       }`}
     >
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
         <div className="flex items-center justify-between gap-2 mb-4">
           <button
             type="button"
@@ -729,66 +729,60 @@ export default function FormCenterIssuePage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap">
               <thead>
                 <tr
-                  className={`border-b text-xs font-bold uppercase ${
+                  className={`border-b text-[11px] sm:text-xs font-bold ${
                     darkMode
-                      ? 'border-slate-700 text-slate-400 bg-slate-900/40'
-                      : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
+                      ? 'border-slate-700 text-slate-300 bg-slate-900/40'
+                      : 'border-slate-200/70 text-slate-600 bg-slate-50/70'
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">PART</th>
-                  <th className="py-3 px-3">LOCATION</th>
+                  <th className="py-3 px-3">Order_Number</th>
+                  <th className="py-3 px-3">Service_Tag</th>
+                  <th className="py-3 px-3">Carton Part</th>
+                  <th className="py-3 px-3">Lot</th>
+                  <th className="py-3 px-3">Location</th>
                   <th className="py-3 px-3 text-right">QTY</th>
+                  <th className="py-3 px-3">Remark</th>
+                  <th className="py-3 px-3">เป่าสติ๊กเกอร์</th>
+                  <th className="py-3 px-3">ติดสติ๊กเกอร์</th>
+                  <th className="py-3 px-3">เปลี่ยนกล่อง</th>
+                  <th className="py-3 px-3">หยิบกล่อง</th>
                   <th className="py-3 px-3 text-center">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                    <td colSpan={13} className="py-8 text-center text-xs text-slate-400">
                       ยังไม่มีรายการในเอกสารนี้
                     </td>
                   </tr>
                 ) : (
                   items.map((it, idx) => (
                     <tr key={it.id}>
-                      <td className="py-3 px-3 text-xs text-slate-400 align-top">
-                        {idx + 1}
+                      <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
+                      <td className="py-3 px-3 text-xs">{it.order_number || '-'}</td>
+                      <td className="py-3 px-3 text-xs font-semibold">
+                        {it.service_tag || '-'}
                       </td>
-                      <td className="py-3 px-3 space-y-1">
-                        <div className="font-bold">
-                          Carton Part: {it.part_name}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          Order_Number: <strong>{it.order_number || '-'}</strong> |
-                          Service_Tag: <strong>{it.service_tag || '-'}</strong>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          Lot: <strong>{it.lot_no}</strong> | Location:{' '}
-                          <strong>{it.location_name}</strong> | QTY:{' '}
-                          <strong>{it.qty}</strong>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          Remark: <strong>{it.remark || '-'}</strong> | Type:{' '}
-                          <strong>{it.sub_type}</strong>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          เป่าสติ๊กเกอร์: <strong>{it.blow}</strong> | ติดสติ๊กเกอร์:{' '}
-                          <strong>{it.stick}</strong> | เปลี่ยนกล่อง:{' '}
-                          <strong>{it.change}</strong> | หยิบกล่อง:{' '}
-                          <strong>{it.pull}</strong>
+                      <td className="py-3 px-3">
+                        <div className="font-bold">{it.part_name}</div>
+                        <div className="text-[11px] text-slate-400">
+                          Type Carton: {it.type_carton} | Type: {it.sub_type}
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-xs font-bold align-top">
-                        {it.location_name}
-                      </td>
-                      <td className="py-3 px-3 text-right font-extrabold align-top">
-                        {it.qty}
-                      </td>
-                      <td className="py-3 px-3 text-center align-top">
+                      <td className="py-3 px-3 text-xs">{it.lot_no}</td>
+                      <td className="py-3 px-3 text-xs font-bold">{it.location_name}</td>
+                      <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
+                      <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>
+                      <td className="py-3 px-3 text-xs">{it.blow}</td>
+                      <td className="py-3 px-3 text-xs">{it.stick}</td>
+                      <td className="py-3 px-3 text-xs">{it.change}</td>
+                      <td className="py-3 px-3 text-xs">{it.pull}</td>
+                      <td className="py-3 px-3 text-center">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
@@ -834,4 +828,3 @@ export default function FormCenterIssuePage() {
     </div>
   )
 }
-

@@ -251,23 +251,21 @@ export default function FormCenterIssuePage() {
   }, [stockRows])
 
   const lotOptions = useMemo(() => {
-    if (!partName.trim()) return []
     const qPart = partName.trim().toLowerCase()
-    const matched = stockRows.filter(
-      (r) => String(r.part_name || '').toLowerCase() === qPart
-    )
+    const matched = qPart
+      ? stockRows.filter((r) => String(r.part_name || '').toLowerCase() === qPart)
+      : stockRows
     const set = new Set<string>()
     matched.forEach((r) => r.lot_no && set.add(r.lot_no))
     return Array.from(set).sort()
   }, [stockRows, partName])
 
   const locationOptions = useMemo(() => {
-    if (!partName.trim()) return []
     const qPart = partName.trim().toLowerCase()
     const qLot = lotNo.trim().toLowerCase()
     const matched = stockRows.filter(
       (r) =>
-        String(r.part_name || '').toLowerCase() === qPart &&
+        (!qPart || String(r.part_name || '').toLowerCase() === qPart) &&
         (!qLot || String(r.lot_no || '').toLowerCase() === qLot)
     )
     const set = new Set<string>()

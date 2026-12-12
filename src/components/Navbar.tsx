@@ -1,33 +1,31 @@
 'use client'
-import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  Sun,
+  Boxes,
+  ClipboardCheck,
+  FileText,
+  BarChart3,
+  PlusCircle,
   Moon,
-  Package,
-  ClipboardEdit,
-  FileSpreadsheet,
-  MapPin,
-  ShieldCheck,
-  RefreshCw,
+  Sun,
+  RotateCw,
   LogOut,
+  Home,
 } from 'lucide-react'
 import { SessionUser } from '@/lib/types'
 
 interface NavbarProps {
   user: SessionUser | null
-  pendingCount?: number
+  pendingCount: number
   darkMode: boolean
   onToggleDark: () => void
-  onRefresh?: () => void
+  onRefresh: () => void
   refreshing?: boolean
-  hideTopBar?: boolean
 }
-
 
 export default function Navbar({
   user,
-  pendingCount = 0,
+  pendingCount,
   darkMode,
   onToggleDark,
   onRefresh,
@@ -42,127 +40,136 @@ export default function Navbar({
   }
 
   const navItems = [
-    { href: '/dashboard', label: 'สต๊อกคงเหลือ', icon: Package },
-    { href: '/form', label: 'ทำรายการ', icon: ClipboardEdit },
-    { href: '/reports', label: 'รายการ เบิก,ใช้,ย้าย', icon: FileSpreadsheet },
-    { href: '/locations', label: 'ผัง Location', icon: MapPin },
+    { label: 'สต็อกสินค้า (FIFO)', href: '/', icon: Boxes, badge: 0 },
+    { label: 'ทำรายการ', href: '/form', icon: PlusCircle, badge: 0 },
+    { label: 'อนุมัติรายการ', href: '/approvals', icon: ClipboardCheck, badge: pendingCount },
+    { label: 'รายงานเอกสาร', href: '/reports', icon: FileText, badge: 0 },
+    { label: 'สรุปและวิเคราะห์', href: '/analytics', icon: BarChart3, badge: 0 },
   ]
-
-  if (user?.role === 'admin') {
-    navItems.push({
-      href: '/approvals',
-      label: pendingCount > 0 ? `รออนุมัติ (${pendingCount})` : 'ตรวจสอบ/อนุมัติ',
-      icon: ShieldCheck,
-    })
-  }
-
-  const isNavActive = (href: string) => {
-    if (href === '/form') {
-      return ['/form', '/receive', '/issue', '/move'].includes(pathname || '')
-    }
-    return pathname === href
-  }
 
   return (
     <header
-      className={`sticky top-3 z-40 rounded-2xl border p-3.5 sm:p-4 mb-6 backdrop-blur-md transition ${
+      className={`rounded-2xl border px-5 py-3.5 mb-6 transition-colors ${
         darkMode
-          ? 'bg-slate-800/95 border-slate-700/80 text-slate-100 shadow-lg'
-          : 'bg-white/95 border-slate-200/80 text-slate-800 shadow-sm'
+          ? 'bg-slate-800/90 border-slate-700/80 text-slate-100'
+          : 'bg-white border-slate-200/80 text-slate-800 shadow-2xs'
       }`}
     >
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-slate-200/70 dark:border-slate-700/70">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
-            SB
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shadow-xs">
+            <Boxes size={20} />
           </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-extrabold text-base sm:text-lg tracking-tight">
-                STOCK BOX <span className="text-sky-500">OS</span>
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">
-                • LIVE FIFO
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-extrabold text-base tracking-tight">FIFO Box Stock</span>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                LOT SYSTEM
               </span>
             </div>
-            <p className={`text-xs truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              ระบบจัดการคลังสินค้า & สต๊อกกล่องเปล่าแบบเรียลไทม์
+            <p className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              ระบบบริหารคลังกล่องเปล่าแบบ Lot / FIFO
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between md:justify-end gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {user && (
-            <span
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+            <div
+              className={`text-xs px-3 py-1.5 rounded-xl border ${
                 darkMode
-                  ? 'bg-slate-900/70 border-slate-700 text-slate-200'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                  ? 'bg-slate-900/60 border-slate-700 text-slate-300'
+                  : 'bg-slate-50 border-slate-200/80 text-slate-600'
               }`}
             >
-              {user.role === 'admin' ? 'Admin' : 'Staff'} ({user.username}) •{' '}
-              {user.role.toUpperCase()}
-            </span>
+              <span className="font-bold">{user.full_name}</span>
+              <span className="mx-1.5 opacity-40">|</span>
+              <span className="uppercase font-semibold text-emerald-600">{user.role}</span>
+            </div>
           )}
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            title="รีเฟรชข้อมูล"
+            className={`p-2 rounded-xl border transition cursor-pointer ${
+              darkMode
+                ? 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-700'
+                : 'bg-slate-50 border-slate-200/80 text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <RotateCw size={16} className={refreshing ? 'animate-spin text-emerald-600' : ''} />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleDark}
+            title={darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+            className={`p-2 rounded-xl border transition cursor-pointer ${
+              darkMode
+                ? 'bg-slate-900/60 border-slate-700 text-amber-300 hover:bg-slate-700'
+                : 'bg-slate-50 border-slate-200/80 text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.push('/')}
+            className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              darkMode
+                ? 'bg-slate-900/60 border-slate-700 text-slate-200 hover:bg-slate-700'
+                : 'bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Home size={15} />
+            <span>หน้าหลัก</span>
+          </button>
+
           <button
             type="button"
             onClick={handleLogout}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1.5 transition cursor-pointer"
+            className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200/80 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
-            <LogOut size={14} /> ออกจากระบบ
+            <LogOut size={15} />
+            <span>ออกจากระบบ</span>
           </button>
         </div>
       </div>
 
-      <div className="pt-2.5 flex items-center justify-between gap-2">
-        <nav className="flex items-center gap-2 overflow-x-auto pb-0.5 flex-1">
-          <button
-            type="button"
-            onClick={onToggleDark}
-            className={`px-3 py-2 rounded-xl text-xs font-bold border shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer ${
-              darkMode
-                ? 'bg-slate-700 border-slate-600 text-amber-300 hover:bg-slate-600'
-                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            {darkMode ? <Sun size={14} /> : <Moon size={14} />}
-            {darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}
-          </button>
-
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const active = isNavActive(item.href)
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1.5 border transition ${
-                  active
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                    : darkMode
-                    ? 'bg-slate-900/50 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Icon size={14} />
-                {item.label}
-              </Link>
-            )
-          })}
-        </nav>
-
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            className="px-3 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shrink-0 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-            รีเฟรช
-          </button>
-        )}
-      </div>
+      <nav className="flex items-center gap-1.5 mt-3.5 pt-3 border-t border-slate-200/70 dark:border-slate-700/70 overflow-x-auto">
+        {navItems.map((item) => {
+          const Icon = item.icon
+          const active = pathname === item.href
+          return (
+            <button
+              key={item.href}
+              type="button"
+              onClick={() => router.push(item.href)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap transition cursor-pointer ${
+                active
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : darkMode
+                  ? 'text-slate-300 hover:bg-slate-700/70'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Icon size={15} />
+              <span>{item.label}</span>
+              {item.badge > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-extrabold rounded-full ${
+                    active ? 'bg-white text-emerald-700' : 'bg-amber-500 text-white'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </nav>
     </header>
   )
 }

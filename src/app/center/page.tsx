@@ -2,42 +2,32 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Package,
+  Box,
   AlertTriangle,
   ArrowRight,
-  Layers,
   Moon,
   Sun,
   RotateCw,
   LogOut,
+  Home,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
-import { ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
-const FORM_CENTER_SESSION_KEY = 'form_center_session_user'
+const CENTER_SESSION_KEY = 'form_center_session_user'
 
-export default function MainCenterHubPage() {
+export default function CenterHubPage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [damageCount, setDamageCount] = useState(0)
-  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
-    msg: '',
-    type: 'success',
-  })
 
-  const loadSummary = async () => {
+  const checkData = async () => {
     setRefreshing(true)
-    const [{ count: dmgCount }] = await Promise.all([
-      supabase.from('class_damage').select('*', { count: 'exact', head: true }),
-      supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true }),
-    ])
-    setDamageCount(dmgCount || 0)
+    await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
     setRefreshing(false)
   }
 
@@ -45,29 +35,27 @@ export default function MainCenterHubPage() {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
-    const rawCenter = localStorage.getItem(FORM_CENTER_SESSION_KEY)
-    const rawMain = localStorage.getItem('fifo_session_user')
-    const rawSession = rawCenter || rawMain
-
-    if (!rawSession) {
+    const raw =
+      localStorage.getItem(CENTER_SESSION_KEY) || localStorage.getItem('fifo_session_user')
+    if (!raw) {
       router.replace('/form/center/login')
       return unsubscribe
     }
 
     try {
-      setUser(JSON.parse(rawSession))
+      setUser(JSON.parse(raw))
     } catch {
-      localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+      localStorage.removeItem(CENTER_SESSION_KEY)
       router.replace('/form/center/login')
       return unsubscribe
     }
 
-    loadSummary()
+    checkData()
     return unsubscribe
   }, [router])
 
   const handleLogout = () => {
-    localStorage.removeItem(FORM_CENTER_SESSION_KEY)
+    localStorage.removeItem(CENTER_SESSION_KEY)
     router.replace('/form/center/login')
   }
 
@@ -81,8 +69,8 @@ export default function MainCenterHubPage() {
         darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
       }`}
     >
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* แถบเครื่องมือ Center หลัก */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+        {/* แถบเครื่องมือด้านบน */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <button
@@ -100,7 +88,7 @@ export default function MainCenterHubPage() {
 
             <button
               type="button"
-              onClick={loadSummary}
+              onClick={checkData}
               className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <RotateCw size={14} className={refreshing ? 'animate-spin' : ''} /> รีเฟรช
@@ -108,7 +96,7 @@ export default function MainCenterHubPage() {
           </div>
 
           {user && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`px-2.5 py-1 rounded-xl border font-semibold ${
                   darkMode
@@ -118,6 +106,19 @@ export default function MainCenterHubPage() {
               >
                 {user.username} • {user.role}
               </span>
+
+              <button
+                type="button"
+                onClick={() => router.push('/')}
+                className={`px-3 py-1.5 rounded-xl border font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                  darkMode
+                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Home size={13} /> หน้าหลัก
+              </button>
+
               <button
                 type="button"
                 onClick={handleLogout}
@@ -129,121 +130,90 @@ export default function MainCenterHubPage() {
           )}
         </div>
 
-        {/* ส่วนหัว Center หลัก */}
-        <div className={`rounded-3xl border p-6 ${surfaceCls}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-700 mb-2">
-                <Layers size={13} /> CENTER HUB
-              </span>
-              <h1 className="text-xl sm:text-2xl font-extrabold">
-                ศูนย์กลางเลือกหมวดรายการ (Center)
-              </h1>
-              <p
-                className={`text-xs sm:text-sm mt-1 ${
-                  darkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
-              >
-                เลือกปุ่มหมวดหมู่ที่ต้องการใช้งาน: <strong>Stock Box</strong> หรือ{' '}
-                <strong>Class Damage</strong>
-              </p>
-            </div>
-          </div>
+        {/* Center หลัก */}
+        <div className={`rounded-3xl border p-5 sm:p-6 ${surfaceCls}`}>
+          <h1 className="text-lg sm:text-xl font-extrabold">Center หลัก</h1>
+          <p
+            className={`text-xs sm:text-sm mt-1 mb-5 ${
+              darkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            เลือกหมวดหมู่ที่ต้องการเข้าใช้งานระหว่าง Stock Box และ Class Damage
+          </p>
 
-          {/* ปุ่มเลือกหลัก: Stock Box กับ Class Damage */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
-            {/* ปุ่ม Stock Box -> /center/form/center */}
-            <div
-              onClick={() => router.push('/dashboard')}
-              className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button
+              type="button"
+              onClick={() => router.push('/form/center')}
+              className={`text-left rounded-2xl p-5 border transition cursor-pointer flex flex-col justify-between gap-4 ${
                 darkMode
-                  ? 'bg-slate-900/70 border-slate-700 hover:border-emerald-500'
-                  : 'bg-slate-50/70 border-slate-200 hover:border-emerald-500 hover:shadow-md'
+                  ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-emerald-500'
+                  : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/30'
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-                    <Package size={24} />
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <Box size={22} />
                   </div>
-                  <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-700">
-                    STOCK BOX
-                  </span>
+                  <div>
+                    <div className="text-base font-extrabold">Stock Box</div>
+                    <p
+                      className={`text-xs mt-1 leading-relaxed ${
+                        darkMode ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    >
+                      เข้าสู่ Form Center สำหรับทำรายการรับเข้าคลัง เบิกใช้กล่อง และย้ายตำแหน่ง
+                    </p>
+                  </div>
                 </div>
-
-                <h2 className="text-lg font-extrabold">Stock Box</h2>
-                <p
-                  className={`text-xs sm:text-sm mt-1.5 leading-relaxed ${
-                    darkMode ? 'text-slate-400' : 'text-slate-600'
-                  }`}
-                >
-                  เข้าสู่หน้า Form Center สำหรับจัดการรายการกล่อง: รับเข้าคลัง (Receive),
-                  เบิกใช้กล่อง (Issue) และย้ายตำแหน่ง (Move)
-                </p>
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 shrink-0">
+                  STOCK BOX
+                </span>
               </div>
 
-              <button
-                type="button"
-                className="mt-6 w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                ไปที่ Stock Box (/center/form/center)
-                <ArrowRight
-                  size={16}
-                  className="group-hover:translate-x-0.5 transition-transform"
-                />
-              </button>
-            </div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                ไปยัง Stock Box <ArrowRight size={15} />
+              </div>
+            </button>
 
-            {/* ปุ่ม Class Damage -> /center/class-damage */}
-            <div
-              onClick={() => router.push('/class-damage')}
-              className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
+            <button
+              type="button"
+              onClick={() => router.push('/form/center/class-damage')}
+              className={`text-left rounded-2xl p-5 border transition cursor-pointer flex flex-col justify-between gap-4 ${
                 darkMode
-                  ? 'bg-slate-900/70 border-slate-700 hover:border-rose-500'
-                  : 'bg-slate-50/70 border-slate-200 hover:border-rose-500 hover:shadow-md'
+                  ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-rose-500'
+                  : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-rose-400 hover:bg-rose-50/30'
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="w-12 h-12 rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-sm">
-                    <AlertTriangle size={24} />
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                    <AlertTriangle size={22} />
                   </div>
-                  <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-700">
-                    CLASS DAMAGE ({damageCount})
-                  </span>
+                  <div>
+                    <div className="text-base font-extrabold">Class Damage</div>
+                    <p
+                      className={`text-xs mt-1 leading-relaxed ${
+                        darkMode ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    >
+                      บันทึกข้อมูลกล่องเสียหาย (Order_Number, Service_Tag, Part Name, Type Carton, QTY)
+                    </p>
+                  </div>
                 </div>
-
-                <h2 className="text-lg font-extrabold">Class Damage</h2>
-                <p
-                  className={`text-xs sm:text-sm mt-1.5 leading-relaxed ${
-                    darkMode ? 'text-slate-400' : 'text-slate-600'
-                  }`}
-                >
-                  บันทึกข้อมูลกล่องเสียหาย ระบุ Order_Number, Service_Tag, Part Name,
-                  Type Carton, QTY และ Remark
-                </p>
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 shrink-0">
+                  DAMAGE
+                </span>
               </div>
 
-              <button
-                type="button"
-                className="mt-6 w-full py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                ไปที่ Class Damage (/center/class-damage)
-                <ArrowRight
-                  size={16}
-                  className="group-hover:translate-x-0.5 transition-transform"
-                />
-              </button>
-            </div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                ไปยัง Class Damage <ArrowRight size={15} />
+              </div>
+            </button>
           </div>
         </div>
       </div>
-
-      <ToastBanner
-        message={toast.msg}
-        type={toast.type}
-        onClose={() => setToast((prev) => ({ ...prev, msg: '' }))}
-      />
     </div>
   )
 }

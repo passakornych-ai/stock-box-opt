@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2, Send, ChevronDown, AlertTriangle } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
-import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
+import { formatThaiTimestamp } from '@/lib/docNumber'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 import Navbar from '@/components/Navbar'
 import TransactionFileImporter from '@/components/TransactionFileImporter'
@@ -150,7 +150,7 @@ function ComboboxInput({
   )
 }
 
-export default function CenterClassDamagePage() {
+export default function ClassDamagePage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)
@@ -179,12 +179,6 @@ export default function CenterClassDamagePage() {
   })
 
   const buildDamageDocNo = async () => {
-    try {
-      const generated = await generateDocNumber('กล่องเสียหาย')
-      if (generated) return generated
-    } catch {
-      // fallback ด้านล่างหาก generateDocNumber ไม่รองรับ prefix นี้
-    }
     const now = new Date()
     const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
       now.getDate()

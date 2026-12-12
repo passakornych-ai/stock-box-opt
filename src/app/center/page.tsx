@@ -154,7 +154,7 @@ export default function MainCenterHubPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
             {/* ปุ่ม Stock Box -> /center/form/center */}
             <div
-              onClick={() => router.push('/form/center')}
+              onClick={() => router.push('/dashboard')}
               className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
                 darkMode
                   ? 'bg-slate-900/70 border-slate-700 hover:border-emerald-500'

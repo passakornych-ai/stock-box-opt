@@ -92,11 +92,11 @@ export default function LoginPage() {
       }
 
       const sessionPayload: SessionUser = {
-        user_id: data.user_id,
         username: data.username,
         full_name: data.full_name || data.username,
         role: data.role || 'user',
       }
+
 
       localStorage.setItem(MAIN_SESSION_KEY, JSON.stringify(sessionPayload))
       localStorage.setItem(CENTER_SESSION_KEY, JSON.stringify(sessionPayload))

@@ -47,6 +47,9 @@ export default function Navbar({
     { label: 'สรุปและวิเคราะห์', href: '/analytics', icon: BarChart3, badge: 0 },
   ]
 
+  const displayName =
+    (user as any)?.full_name || (user as any)?.name || user?.username || ''
+
   return (
     <header
       className={`rounded-2xl border px-5 py-3.5 mb-6 transition-colors ${
@@ -82,7 +85,7 @@ export default function Navbar({
                   : 'bg-slate-50 border-slate-200/80 text-slate-600'
               }`}
             >
-              <span className="font-bold">{user.full_name}</span>
+              <span className="font-bold">{displayName}</span>
               <span className="mx-1.5 opacity-40">|</span>
               <span className="uppercase font-semibold text-emerald-600">{user.role}</span>
             </div>

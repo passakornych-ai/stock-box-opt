@@ -111,18 +111,6 @@ export default function CenterHubPage() {
 
               <button
                 type="button"
-                onClick={() => router.push('/center')}
-                className={`px-3 py-1.5 rounded-xl border font-bold inline-flex items-center gap-1 transition cursor-pointer ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Home size={13} /> หน้าหลัก
-              </button>
-
-              <button
-                type="button"
                 onClick={handleLogout}
                 className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-1 transition cursor-pointer"
               >

@@ -16,7 +16,6 @@ import { insertIntoDetailTable } from '@/lib/detailSaver'
 import { SessionUser } from '@/lib/types'
 import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
-import TransactionFileImporter from '@/components/TransactionFileImporter'
 import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
@@ -31,14 +30,6 @@ interface DraftReceiveItem {
   qty: number
   sub_type: string
   remark: string
-}
-
-const pickVal = (row: Record<string, string>, keys: string[]) => {
-  for (const k of keys) {
-    const found = Object.keys(row).find((rk) => rk.toLowerCase() === k.toLowerCase())
-    if (found && row[found] !== '') return row[found]
-  }
-  return ''
 }
 
 const getTodayDate = () => new Date().toISOString().slice(0, 10)
@@ -336,52 +327,6 @@ export default function FormCenterReceivePage() {
     resetFormFields()
   }
 
-  const handleImportRows = (rows: Record<string, string>[], fileName: string) => {
-    const imported = rows
-      .map((r, idx) => {
-        const pName = pickVal(r, ['part_name', 'part', 'carton_part'])
-        const loc = pickVal(r, ['location', 'location_name', 'new_location_name']).toUpperCase()
-        const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity'])) || 1)
-        const matched = productsMaster.find(
-          (p) => getProductPartName(p).toLowerCase() === pName.toLowerCase()
-        )
-        const tCarton =
-          pickVal(r, ['type_carton', 'type_cartons']) ||
-          (matched ? getProductTypeCarton(matched) : '') ||
-          '-'
-        const lNo = pickVal(r, ['lot_no', 'lot']) || getTodayDate()
-        const sType = pickVal(r, ['type', 'sub_type']) || 'กล่องรับเข้าคลัง'
-        const rem = pickVal(r, ['remark']) || `Import: ${fileName}`
-
-        if (!pName || !loc) return null
-        return {
-          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-          part_name: pName,
-          type_carton: tCarton,
-          lot_no: lNo,
-          new_location_name: loc,
-          qty: cleanQty,
-          sub_type: sType === 'กล่องนอกรายการ' ? 'กล่องนอกรายการ' : 'กล่องรับเข้าคลัง',
-          remark: rem,
-        }
-      })
-      .filter(Boolean) as DraftReceiveItem[]
-
-    if (imported.length === 0) {
-      setToast({
-        msg: 'ไม่พบข้อมูลที่สมบูรณ์ (ต้องมีคอลัมน์ part_name และ location)',
-        type: 'error',
-      })
-      return
-    }
-
-    setItems((prev) => [...prev, ...imported])
-    setToast({
-      msg: `นำเข้า ${imported.length} รายการจากไฟล์ ${fileName} เรียบร้อยแล้ว`,
-      type: 'success',
-    })
-  }
-
   const handleConfirmSend = async () => {
     if (!user || items.length === 0) return
     setSaving(true)
@@ -488,12 +433,6 @@ export default function FormCenterReceivePage() {
             </span>
           </div>
 
-          <TransactionFileImporter
-            darkMode={darkMode}
-            hintText="รองรับ .xlsx, .csv, .txt • คอลัมน์แนะนำ: part_name, lot_no, type_carton, location, qty, type, remark"
-            onRowsParsed={handleImportRows}
-          />
-
           <form onSubmit={handleAddOrUpdateItem} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -576,10 +515,11 @@ export default function FormCenterReceivePage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            {/* ปุ่มทั้ง 2 จัดให้อยู่ตรงกลาง */}
+            <div className="flex flex-col items-center justify-center gap-3 pt-2">
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Plus size={16} />
                 {editingId ? 'บันทึกรายการที่แก้ไข' : 'เพิ่มรายการนี้เข้ารอ บันทึก'}
@@ -589,7 +529,7 @@ export default function FormCenterReceivePage() {
                 <button
                   type="button"
                   onClick={resetFormFields}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
                 >
                   ยกเลิกการแก้ไข
                 </button>
@@ -599,7 +539,7 @@ export default function FormCenterReceivePage() {
                 type="button"
                 disabled={items.length === 0}
                 onClick={() => setConfirmOpen(true)}
-                className="ml-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Send size={16} /> บันทึกรายการทั้งหมด ({items.length} รายการ)
               </button>
@@ -645,8 +585,8 @@ export default function FormCenterReceivePage() {
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">PART / LOT / LOCATION</th>
-                  <th className="py-3 px-3">TYPE CARTON</th>
+                  <th className="py-3 px-3">PART</th>
+                  <th className="py-3 px-3">LOCATION</th>
                   <th className="py-3 px-3 text-right">QTY</th>
                   <th className="py-3 px-3">TYPE / REMARK</th>
                   <th className="py-3 px-3 text-center">จัดการ</th>
@@ -666,10 +606,10 @@ export default function FormCenterReceivePage() {
                       <td className="py-3 px-3">
                         <div className="font-bold">{it.part_name}</div>
                         <div className="text-xs text-slate-400">
-                          Lot: {it.lot_no} | Loc: <strong>{it.new_location_name}</strong>
+                          Lot: {it.lot_no} | Type Carton: <strong>{it.type_carton}</strong>
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-xs">{it.type_carton}</td>
+                      <td className="py-3 px-3 text-xs font-bold">{it.new_location_name}</td>
                       <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
                       <td className="py-3 px-3 text-xs">
                         <div>{it.sub_type}</div>

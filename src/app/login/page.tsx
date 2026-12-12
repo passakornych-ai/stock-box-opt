@@ -91,10 +91,12 @@ export default function LoginPage() {
         return
       }
 
+      const resolvedName = data.full_name || data.username
       const sessionPayload = {
         user_id: data.user_id,
         username: data.username,
-        full_name: data.full_name || data.username,
+        full_name: resolvedName,
+        display_name: resolvedName,
         role: data.role || 'user',
       } as SessionUser
 

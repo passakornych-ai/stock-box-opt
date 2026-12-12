@@ -51,7 +51,7 @@ const getStockTypeCarton = (r?: StockBoxRow) =>
 const getStockQty = (r?: StockBoxRow) =>
   r ? Number((r as any).qty_balance ?? (r as any).qty ?? 0) : 0
 
-interface ComboboxInputProps {
+interface ComboboxSelectProps {
   value: string
   options: string[]
   placeholder: string
@@ -60,32 +60,38 @@ interface ComboboxInputProps {
   onChange: (val: string) => void
 }
 
-function ComboboxInput({
+function ComboboxSelect({
   value,
   options,
   placeholder,
   darkMode,
   disabled = false,
   onChange,
-}: ComboboxInputProps) {
+}: ComboboxSelectProps) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState(value)
   const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setQuery(value)
+  }, [value])
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false)
+        setQuery(value)
       }
     }
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
-  }, [])
+  }, [value])
 
   const filteredOptions = useMemo(() => {
-    const q = value.trim().toLowerCase()
-    if (!q) return options
+    const q = query.trim().toLowerCase()
+    if (!q || q === value.toLowerCase()) return options
     return options.filter((opt) => opt.toLowerCase().includes(q))
-  }, [options, value])
+  }, [options, query, value])
 
   return (
     <div ref={containerRef} className="relative">
@@ -93,11 +99,12 @@ function ComboboxInput({
         <input
           type="text"
           disabled={disabled}
-          value={value}
+          value={query}
           onFocus={() => !disabled && setOpen(true)}
           onChange={(e) => {
-            onChange(e.target.value)
+            setQuery(e.target.value)
             setOpen(true)
+            if (e.target.value === '') onChange('')
           }}
           placeholder={placeholder}
           autoComplete="off"
@@ -135,9 +142,7 @@ function ComboboxInput({
         >
           {filteredOptions.length === 0 ? (
             <div className="px-3.5 py-2.5 text-xs text-slate-400">
-              {options.length === 0
-                ? 'ยังไม่มีข้อมูลในสต๊อก — พิมพ์ค่าใหม่ได้เลย'
-                : `ไม่พบในรายการ — ใช้ค่าที่พิมพ์ "${value}" ได้เลย`}
+              ไม่พบรายการในสต๊อกคงเหลือ
             </div>
           ) : (
             filteredOptions.map((opt) => (
@@ -147,6 +152,7 @@ function ComboboxInput({
                 onMouseDown={(e) => {
                   e.preventDefault()
                   onChange(opt)
+                  setQuery(opt)
                   setOpen(false)
                 }}
                 className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
@@ -251,22 +257,17 @@ export default function FormCenterIssuePage() {
   }, [stockRows])
 
   const lotOptions = useMemo(() => {
-    const qPart = partName.trim().toLowerCase()
-    const matched = qPart
-      ? stockRows.filter((r) => String(r.part_name || '').toLowerCase() === qPart)
-      : stockRows
+    if (!partName) return []
+    const matched = stockRows.filter((r) => r.part_name === partName)
     const set = new Set<string>()
     matched.forEach((r) => r.lot_no && set.add(r.lot_no))
     return Array.from(set).sort()
   }, [stockRows, partName])
 
   const locationOptions = useMemo(() => {
-    const qPart = partName.trim().toLowerCase()
-    const qLot = lotNo.trim().toLowerCase()
+    if (!partName) return []
     const matched = stockRows.filter(
-      (r) =>
-        (!qPart || String(r.part_name || '').toLowerCase() === qPart) &&
-        (!qLot || String(r.lot_no || '').toLowerCase() === qLot)
+      (r) => r.part_name === partName && (!lotNo || r.lot_no === lotNo)
     )
     const set = new Set<string>()
     matched.forEach((r) => r.location_name && set.add(r.location_name))
@@ -274,15 +275,11 @@ export default function FormCenterIssuePage() {
   }, [stockRows, partName, lotNo])
 
   const selectedStock = useMemo(() => {
-    const qPart = partName.trim().toLowerCase()
-    const qLot = lotNo.trim().toLowerCase()
-    const qLoc = locationName.trim().toLowerCase()
-    if (!qPart) return undefined
     return stockRows.find(
       (r) =>
-        String(r.part_name || '').toLowerCase() === qPart &&
-        (!qLot || String(r.lot_no || '').toLowerCase() === qLot) &&
-        (!qLoc || String(r.location_name || '').toLowerCase() === qLoc)
+        r.part_name === partName &&
+        (!lotNo || r.lot_no === lotNo) &&
+        (!locationName || r.location_name === locationName)
     )
   }, [stockRows, partName, lotNo, locationName])
 
@@ -536,7 +533,7 @@ export default function FormCenterIssuePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
-                <ComboboxInput
+                <ComboboxSelect
                   value={partName}
                   options={partOptions}
                   placeholder="พิมพ์หรือกดเลือก Part..."
@@ -551,11 +548,12 @@ export default function FormCenterIssuePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">2. Lot (FIFO)</label>
-                <ComboboxInput
+                <ComboboxSelect
                   value={lotNo}
                   options={lotOptions}
                   placeholder="พิมพ์หรือกดเลือก Lot..."
                   darkMode={darkMode}
+                  disabled={!partName}
                   onChange={(val) => {
                     setLotNo(val)
                     setLocationName('')
@@ -565,12 +563,13 @@ export default function FormCenterIssuePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">3. Location</label>
-                <ComboboxInput
+                <ComboboxSelect
                   value={locationName}
                   options={locationOptions}
                   placeholder="พิมพ์หรือกดเลือก Location..."
                   darkMode={darkMode}
-                  onChange={(val) => setLocationName(val.toUpperCase())}
+                  disabled={!partName}
+                  onChange={(val) => setLocationName(val)}
                 />
               </div>
             </div>

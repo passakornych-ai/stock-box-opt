@@ -8,7 +8,7 @@ import {
   ArrowUpFromLine,
   ArrowLeftRight,
   ArrowRight,
-  Clock,
+  AlertTriangle,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
@@ -79,6 +79,19 @@ export default function FormHubPage() {
       accent: 'indigo',
     },
   ]
+
+  const classForms = [
+    {
+      title: '1. บันทึกกล่องเสียหาย (Class Damage)',
+      desc: 'บันทึกข้อมูลกล่องเสียหาย ระบุ Order_Number, Service_Tag, Part Name, Type Carton, QTY และ Remark',
+      href: '/class-damage',
+      icon: AlertTriangle,
+      badge: 'CLASS DAMAGE',
+      accent: 'rose',
+    },
+  ]
+
+  const activeCards = activeMode === 'BOX' ? boxForms : classForms
 
   return (
     <div
@@ -190,7 +203,7 @@ export default function FormHubPage() {
                         : 'text-slate-500'
                     }`}
                   >
-                    สำหรับบันทึกและจัดการข้อมูลหมวด CLASS
+                    บันทึกกล่องเสียหาย (Class Damage) และจัดการข้อมูลหมวด CLASS
                   </div>
                 </div>
               </div>
@@ -201,93 +214,79 @@ export default function FormHubPage() {
                     : 'bg-slate-200 text-slate-600'
                 }`}
               >
-                CLASS
+                {classForms.length} ฟอร์ม
               </span>
             </button>
           </div>
         </div>
 
-        {activeMode === 'BOX' ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {boxForms.map((item) => {
-              const Icon = item.icon
-              const iconColor =
-                item.accent === 'sky'
-                  ? 'bg-sky-100 text-sky-700'
-                  : item.accent === 'amber'
-                  ? 'bg-amber-100 text-amber-700'
-                  : 'bg-indigo-100 text-indigo-700'
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {activeCards.map((item) => {
+            const Icon = item.icon
+            const iconColor =
+              item.accent === 'sky'
+                ? 'bg-sky-100 text-sky-700'
+                : item.accent === 'amber'
+                ? 'bg-amber-100 text-amber-700'
+                : item.accent === 'rose'
+                ? 'bg-rose-100 text-rose-700'
+                : 'bg-indigo-100 text-indigo-700'
 
-              const btnColor =
-                item.accent === 'sky'
-                  ? 'bg-sky-600 hover:bg-sky-700'
-                  : item.accent === 'amber'
-                  ? 'bg-amber-600 hover:bg-amber-700'
-                  : 'bg-indigo-600 hover:bg-indigo-700'
+            const btnColor =
+              item.accent === 'sky'
+                ? 'bg-sky-600 hover:bg-sky-700'
+                : item.accent === 'amber'
+                ? 'bg-amber-600 hover:bg-amber-700'
+                : item.accent === 'rose'
+                ? 'bg-rose-600 hover:bg-rose-700'
+                : 'bg-indigo-600 hover:bg-indigo-700'
 
-              return (
-                <div
-                  key={item.href}
-                  onClick={() => router.push(item.href)}
-                  className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
-                    darkMode
-                      ? 'bg-slate-800/90 border-slate-700/80 hover:border-slate-500'
-                      : 'bg-white border-slate-200/80 shadow-2xs hover:shadow-md'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-4">
-                      <div
-                        className={`w-11 h-11 rounded-xl flex items-center justify-center ${iconColor}`}
-                      >
-                        <Icon size={22} />
-                      </div>
-                      <span className="text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                        {item.badge}
-                      </span>
-                    </div>
-
-                    <h2 className="text-base font-extrabold mb-2">{item.title}</h2>
-                    <p
-                      className={`text-xs leading-relaxed ${
-                        darkMode ? 'text-slate-400' : 'text-slate-500'
-                      }`}
+            return (
+              <div
+                key={item.href}
+                onClick={() => router.push(item.href)}
+                className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
+                  darkMode
+                    ? 'bg-slate-800/90 border-slate-700/80 hover:border-slate-500'
+                    : 'bg-white border-slate-200/80 shadow-2xs hover:shadow-md'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center ${iconColor}`}
                     >
-                      {item.desc}
-                    </p>
+                      <Icon size={22} />
+                    </div>
+                    <span className="text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                      {item.badge}
+                    </span>
                   </div>
 
-                  <button
-                    type="button"
-                    className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer ${btnColor}`}
+                  <h2 className="text-base font-extrabold mb-2">{item.title}</h2>
+                  <p
+                    className={`text-xs leading-relaxed ${
+                      darkMode ? 'text-slate-400' : 'text-slate-500'
+                    }`}
                   >
-                    เปิดแบบฟอร์ม{' '}
-                    <ArrowRight
-                      size={16}
-                      className="group-hover:translate-x-0.5 transition-transform"
-                    />
-                  </button>
+                    {item.desc}
+                  </p>
                 </div>
-              )
-            })}
-          </div>
-        ) : (
-          <div
-            className={`rounded-2xl border p-10 text-center ${
-              darkMode
-                ? 'bg-slate-800/90 border-slate-700/80'
-                : 'bg-white border-slate-200/80 shadow-2xs'
-            }`}
-          >
-            <div className="w-14 h-14 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center mx-auto mb-4">
-              <Clock size={28} />
-            </div>
-            <h2 className="text-lg font-extrabold mb-1">ทำรายการ CLASS</h2>
-            <p className={`text-sm ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              ส่วนนี้ยังไม่ได้เปิดใช้งาน (เตรียมไว้สำหรับเพิ่มแบบฟอร์มรายการ CLASS ในขั้นตอนถัดไป)
-            </p>
-          </div>
-        )}
+
+                <button
+                  type="button"
+                  className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer ${btnColor}`}
+                >
+                  เปิดแบบฟอร์ม{' '}
+                  <ArrowRight
+                    size={16}
+                    className="group-hover:translate-x-0.5 transition-transform"
+                  />
+                </button>
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
   )

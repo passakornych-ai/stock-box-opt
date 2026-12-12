@@ -7,6 +7,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   ArrowLeftRight,
+  AlertTriangle,
   ChevronRight,
   Moon,
   Sun,
@@ -185,13 +186,10 @@ export default function FormCenterHomePage() {
 
             <button
               type="button"
-              onClick={() => {
-                setActiveCategory('CLASS')
-                setToast({ msg: 'เปิดใช้งานโหมดกล่องหลักในหน้านี้ครับ', type: 'success' })
-              }}
+              onClick={() => setActiveCategory('CLASS')}
               className={`text-left rounded-2xl p-4 sm:p-5 border transition flex items-start justify-between gap-3 cursor-pointer ${
                 activeCategory === 'CLASS'
-                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-md'
+                  ? 'bg-sky-600 border-sky-600 text-white shadow-md'
                   : darkMode
                   ? 'bg-slate-900/60 border-slate-700 text-slate-200 hover:border-slate-500'
                   : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-slate-300'
@@ -212,115 +210,147 @@ export default function FormCenterHomePage() {
                   <p
                     className={`text-xs mt-1 leading-relaxed ${
                       activeCategory === 'CLASS'
-                        ? 'text-emerald-50/90'
+                        ? 'text-sky-50/90'
                         : darkMode
                         ? 'text-slate-400'
                         : 'text-slate-500'
                     }`}
                   >
-                    สำหรับบันทึกและจัดการข้อมูลหมวด CLASS
+                    บันทึกกล่องเสียหาย (Class Damage) และจัดการข้อมูลหมวด CLASS
                   </p>
                 </div>
               </div>
               <span
                 className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
                   activeCategory === 'CLASS'
-                    ? 'bg-white text-emerald-700'
+                    ? 'bg-white text-sky-700'
                     : 'bg-slate-200 text-slate-700'
                 }`}
               >
-                CLASS
+                1 ฟอร์ม
               </span>
             </button>
           </div>
         </div>
 
-        {/* 3 แบบฟอร์ม */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="p-2.5 rounded-2xl bg-sky-100 text-sky-700">
-                  <ArrowDownToLine size={20} />
+        {/* การ์ดแบบฟอร์มตามหมวดที่เลือก */}
+        {activeCategory === 'BOX' ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2.5 rounded-2xl bg-sky-100 text-sky-700">
+                    <ArrowDownToLine size={20} />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-extrabold">
+                    RECEIVE
+                  </span>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-extrabold">
-                  RECEIVE
-                </span>
+                <h2 className="font-extrabold text-base">1. รับกล่องเข้าคลัง (Receive)</h2>
+                <p
+                  className={`text-xs mt-1.5 leading-relaxed ${
+                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ
+                </p>
               </div>
-              <h2 className="font-extrabold text-base">1. รับกล่องเข้าคลัง (Receive)</h2>
-              <p
-                className={`text-xs mt-1.5 leading-relaxed ${
-                  darkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
+              <button
+                type="button"
+                onClick={() => router.push('/form/center/receive')}
+                className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
-                บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ
-              </p>
+                เปิดแบบฟอร์ม <ChevronRight size={16} />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => router.push('/form/center/receive')}
-              className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              เปิดแบบฟอร์ม <ChevronRight size={16} />
-            </button>
-          </div>
 
-          <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="p-2.5 rounded-2xl bg-amber-100 text-amber-700">
-                  <ArrowUpFromLine size={20} />
+            <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2.5 rounded-2xl bg-amber-100 text-amber-700">
+                    <ArrowUpFromLine size={20} />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-extrabold">
+                    ISSUE
+                  </span>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-extrabold">
-                  ISSUE
-                </span>
+                <h2 className="font-extrabold text-base">2. เบิกใช้กล่อง (Issue)</h2>
+                <p
+                  className={`text-xs mt-1.5 leading-relaxed ${
+                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน
+                </p>
               </div>
-              <h2 className="font-extrabold text-base">2. เบิกใช้กล่อง (Issue)</h2>
-              <p
-                className={`text-xs mt-1.5 leading-relaxed ${
-                  darkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
+              <button
+                type="button"
+                onClick={() => router.push('/form/center/issue')}
+                className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
-                เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน
-              </p>
+                เปิดแบบฟอร์ม <ChevronRight size={16} />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => router.push('/form/center/issue')}
-              className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              เปิดแบบฟอร์ม <ChevronRight size={16} />
-            </button>
-          </div>
 
-          <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="p-2.5 rounded-2xl bg-violet-100 text-violet-700">
-                  <ArrowLeftRight size={20} />
+            <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2.5 rounded-2xl bg-violet-100 text-violet-700">
+                    <ArrowLeftRight size={20} />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-extrabold">
+                    MOVE
+                  </span>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-extrabold">
-                  MOVE
-                </span>
+                <h2 className="font-extrabold text-base">3. ย้ายตำแหน่ง (Move)</h2>
+                <p
+                  className={`text-xs mt-1.5 leading-relaxed ${
+                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง
+                </p>
               </div>
-              <h2 className="font-extrabold text-base">3. ย้ายตำแหน่ง (Move)</h2>
-              <p
-                className={`text-xs mt-1.5 leading-relaxed ${
-                  darkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
+              <button
+                type="button"
+                onClick={() => router.push('/form/center/move')}
+                className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
-                ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง
-              </p>
+                เปิดแบบฟอร์ม <ChevronRight size={16} />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => router.push('/form/center/move')}
-              className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              เปิดแบบฟอร์ม <ChevronRight size={16} />
-            </button>
           </div>
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className={`rounded-3xl border p-5 flex flex-col justify-between ${surfaceCls}`}>
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2.5 rounded-2xl bg-rose-100 text-rose-700">
+                    <AlertTriangle size={20} />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-[11px] font-extrabold">
+                    CLASS DAMAGE
+                  </span>
+                </div>
+                <h2 className="font-extrabold text-base">1. บันทึกกล่องเสียหาย (Class Damage)</h2>
+                <p
+                  className={`text-xs mt-1.5 leading-relaxed ${
+                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  บันทึกข้อมูลกล่องเสียหาย ระบุ Order_Number, Service_Tag, Part Name, Type Carton, QTY และ Remark
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push('/class-damage')}
+                className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                เปิดแบบฟอร์ม <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <ToastBanner

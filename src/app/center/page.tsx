@@ -154,7 +154,7 @@ export default function MainCenterHubPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
             {/* ปุ่ม Stock Box -> /center/form/center */}
             <div
-              onClick={() => router.push('/center/form/center')}
+              onClick={() => router.push('/form/center')}
               className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
                 darkMode
                   ? 'bg-slate-900/70 border-slate-700 hover:border-emerald-500'
@@ -196,7 +196,7 @@ export default function MainCenterHubPage() {
 
             {/* ปุ่ม Class Damage -> /center/class-damage */}
             <div
-              onClick={() => router.push('/center/class-damage')}
+              onClick={() => router.push('/class-damage')}
               className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
                 darkMode
                   ? 'bg-slate-900/70 border-slate-700 hover:border-rose-500'

@@ -107,7 +107,7 @@ export default function Navbar({
 
           <button
             type="button"
-            onClick={() => router.push('/')}
+            onClick={() => router.push('/center')}
             className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               darkMode
                 ? 'bg-slate-900/60 border-slate-700 text-slate-200 hover:bg-slate-700'

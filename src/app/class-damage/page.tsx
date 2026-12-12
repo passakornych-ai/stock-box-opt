@@ -150,7 +150,7 @@ function ComboboxInput({
   )
 }
 
-export default function ClassDamagePage() {
+export default function CenterClassDamagePage() {
   const router = useRouter()
 
   const [user, setUser] = useState<SessionUser | null>(null)

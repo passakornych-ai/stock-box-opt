@@ -343,7 +343,7 @@ export default function FormCenterHomePage() {
               </div>
               <button
                 type="button"
-                onClick={() => router.push('/class-damage')}
+                onClick={() => router.push('/form/center/class-damage')}
                 className="mt-5 w-full py-2.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 เปิดแบบฟอร์ม <ChevronRight size={16} />

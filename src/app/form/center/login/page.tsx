@@ -3,12 +3,17 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Lock, User, LogIn, Moon, Sun, ShieldCheck } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { SessionUser } from '@/lib/types'
+import { SessionUser, UserRole } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 import { ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
 export const FORM_CENTER_SESSION_KEY = 'form_center_session_user'
+
+const normalizeRole = (rawRole: unknown): UserRole => {
+  const upper = String(rawRole || 'USER').trim().toUpperCase()
+  return (upper === 'ADMIN' ? 'ADMIN' : 'USER') as UserRole
+}
 
 export default function FormCenterLoginPage() {
   const router = useRouter()
@@ -73,7 +78,7 @@ export default function FormCenterLoginPage() {
 
     const sessionPayload: SessionUser = {
       username: String(data.username || cleanUser),
-      role: String(data.role || 'USER').toUpperCase(),
+      role: normalizeRole(data.role),
     }
 
     localStorage.setItem(FORM_CENTER_SESSION_KEY, JSON.stringify(sessionPayload))

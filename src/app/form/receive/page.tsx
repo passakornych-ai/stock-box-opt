@@ -40,7 +40,7 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
   return ''
 }
 
-const getTodayIsoDate = () => new Date().toISOString().slice(0, 10)
+const getTodayDate = () => new Date().toISOString().slice(0, 10)
 
 const getProductPartName = (p: any) =>
   String(p?.part_name || p?.part_no || p?.part || p?.name || '').trim()
@@ -176,7 +176,7 @@ export default function FormAppReceivePage() {
 
   const [partName, setPartName] = useState('')
   const [typeCarton, setTypeCarton] = useState('-')
-  const [lotNo, setLotNo] = useState(getTodayIsoDate())
+  const [lotNo, setLotNo] = useState('')
   const [newLocationName, setNewLocationName] = useState('')
   const [qty, setQty] = useState<number | ''>(1)
   const [subType, setSubType] = useState('กล่องรับเข้าคลัง')
@@ -203,6 +203,7 @@ export default function FormAppReceivePage() {
   }
 
   useEffect(() => {
+    setLotNo(getTodayDate())
     setTimestampText(formatThaiTimestamp(new Date()))
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
@@ -265,7 +266,7 @@ export default function FormAppReceivePage() {
   const resetFormFields = () => {
     setPartName('')
     setTypeCarton('-')
-    setLotNo(getTodayIsoDate())
+    setLotNo(getTodayDate())
     setNewLocationName('')
     setQty(1)
     setSubType('กล่องรับเข้าคลัง')
@@ -288,7 +289,7 @@ export default function FormAppReceivePage() {
       id: editingId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       part_name: cleanPart,
       type_carton: typeCarton.trim() || '-',
-      lot_no: lotNo || getTodayIsoDate(),
+      lot_no: lotNo || getTodayDate(),
       new_location_name: cleanLoc,
       qty: cleanQty,
       sub_type: subType,
@@ -339,7 +340,7 @@ export default function FormAppReceivePage() {
           pickVal(r, ['type_carton', 'type_cartons']) ||
           (matched ? getProductTypeCarton(matched) : '') ||
           '-'
-        const lNo = pickVal(r, ['lot_no', 'lot']) || getTodayIsoDate()
+        const lNo = pickVal(r, ['lot_no', 'lot']) || getTodayDate()
         const sType = pickVal(r, ['type', 'sub_type']) || 'กล่องรับเข้าคลัง'
         const rem = pickVal(r, ['remark']) || `Import: ${fileName}`
 
@@ -432,7 +433,6 @@ export default function FormAppReceivePage() {
       }`}
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5">
-        {/* Top Bar โหมด App */}
         <div className="flex items-center justify-between gap-2 mb-4">
           <button
             type="button"

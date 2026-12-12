@@ -1,0 +1,8 @@
+{
+  "name": "STOCK BOX OS",
+  "short_name": "STOCK BOX",
+  "start_url": "/forms",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#0284c7"
+}

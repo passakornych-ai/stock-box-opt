@@ -21,7 +21,9 @@ interface NavbarProps {
   onToggleDark: () => void
   onRefresh?: () => void
   refreshing?: boolean
+  hideTopBar?: boolean
 }
+
 
 export default function Navbar({
   user,

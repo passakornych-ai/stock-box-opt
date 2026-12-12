@@ -111,7 +111,7 @@ export default function CenterHubPage() {
 
               <button
                 type="button"
-                onClick={() => router.push('/')}
+                onClick={() => router.push('/center')}
                 className={`px-3 py-1.5 rounded-xl border font-bold inline-flex items-center gap-1 transition cursor-pointer ${
                   darkMode
                     ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
@@ -146,7 +146,7 @@ export default function CenterHubPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <button
               type="button"
-              onClick={() => router.push('/')}
+              onClick={() => router.push('/dashboard')}
               className={`text-left rounded-2xl p-5 border transition cursor-pointer flex flex-col justify-between gap-4 ${
                 darkMode
                   ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-emerald-500'
@@ -181,7 +181,7 @@ export default function CenterHubPage() {
 
             <button
               type="button"
-              onClick={() => router.push('/form/center/class-damage')}
+              onClick={() => router.push('/class-damage')}
               className={`text-left rounded-2xl p-5 border transition cursor-pointer flex flex-col justify-between gap-4 ${
                 darkMode
                   ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-rose-500'

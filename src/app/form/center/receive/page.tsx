@@ -261,6 +261,8 @@ function SelectPopup({
   )
 }
 
+const RECEIVE_SUB_TYPE_OPTIONS = ['กล่องรับเข้าคลัง', 'กล่องนอกรายการ']
+
 export default function FormCenterReceivePage() {
   const router = useRouter()
 
@@ -490,6 +492,14 @@ export default function FormCenterReceivePage() {
       : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
   }`
 
+  const stickyHeaderCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-900 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-slate-50 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+
+  const stickyCellCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-800 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-white shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+
   return (
     <div
       className={`min-h-screen transition-colors ${
@@ -612,7 +622,7 @@ export default function FormCenterReceivePage() {
                 <label className="block text-xs font-bold mb-1.5">Type</label>
                 <SelectPopup
                   value={subType}
-                  options={['กล่องรับเข้าคลัง', 'กล่องนอกรายการ']}
+                  options={RECEIVE_SUB_TYPE_OPTIONS}
                   darkMode={darkMode}
                   onChange={setSubType}
                 />
@@ -689,26 +699,30 @@ export default function FormCenterReceivePage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="w-full text-left border-collapse text-sm whitespace-nowrap">
               <thead>
                 <tr
-                  className={`border-b text-xs font-bold uppercase ${
+                  className={`border-b text-xs font-bold ${
                     darkMode
                       ? 'border-slate-700 text-slate-400 bg-slate-900/40'
                       : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">PART</th>
-                  <th className="py-3 px-3">LOCATION</th>
+                  <th className="py-3 px-3">Carton Part</th>
+                  <th className="py-3 px-3">Type Carton</th>
+                  <th className="py-3 px-3">Lot</th>
+                  <th className="py-3 px-3">Location</th>
                   <th className="py-3 px-3 text-right">QTY</th>
-                  <th className="py-3 px-3 text-center">จัดการ</th>
+                  <th className="py-3 px-3">Type</th>
+                  <th className="py-3 px-3">Remark</th>
+                  <th className={`py-3 px-3 text-center ${stickyHeaderCls}`}>จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                    <td colSpan={9} className="py-8 text-center text-xs text-slate-400">
                       ยังไม่มีรายการในเอกสารนี้
                     </td>
                   </tr>
@@ -716,19 +730,18 @@ export default function FormCenterReceivePage() {
                   items.map((it, idx) => (
                     <tr key={it.id}>
                       <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
-                      <td className="py-3 px-3">
-                        <div className="font-bold">{it.part_name}</div>
-                        <div className="text-xs text-slate-400">
-                          Lot: {it.lot_no} | Type Carton: <strong>{it.type_carton}</strong>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          Type: {it.sub_type}
-                          {it.remark ? ` | Remark: ${it.remark}` : ''}
-                        </div>
+                      <td className="py-3 px-3 text-xs font-bold">{it.part_name}</td>
+                      <td className="py-3 px-3 text-xs">{it.type_carton}</td>
+                      <td className="py-3 px-3 text-xs">{it.lot_no}</td>
+                      <td className="py-3 px-3 text-xs font-bold">
+                        {it.new_location_name}
                       </td>
-                      <td className="py-3 px-3 text-xs font-bold">{it.new_location_name}</td>
-                      <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-3 px-3 text-right text-xs font-extrabold">
+                        {it.qty}
+                      </td>
+                      <td className="py-3 px-3 text-xs">{it.sub_type}</td>
+                      <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>
+                      <td className={`py-3 px-3 text-center ${stickyCellCls}`}>
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

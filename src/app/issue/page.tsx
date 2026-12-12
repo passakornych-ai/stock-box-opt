@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Send, ChevronDown } from 'lucide-react'
+import { Plus, Pencil, Trash2, Send, ChevronDown, Check } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser, StockBoxRow } from '@/lib/types'
 import { generateDocNumber, formatThaiTimestamp } from '@/lib/docNumber'
@@ -10,7 +10,6 @@ import Navbar from '@/components/Navbar'
 import TransactionFileImporter from '@/components/TransactionFileImporter'
 import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
 import { insertIntoDetailTable } from '@/lib/detailSaver'
-
 
 const supabase = createClient()
 
@@ -40,7 +39,14 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
 }
 
 const getStockTypeCarton = (r?: StockBoxRow) =>
-  r ? String((r as any).type_carton || (r as any).type_cartons || '-') : '-'
+  r
+    ? String(
+        (r as any).type_name ||
+          (r as any).type_carton ||
+          (r as any).type_cartons ||
+          '-'
+      )
+    : '-'
 
 const getStockQty = (r?: StockBoxRow) =>
   r ? Number((r as any).qty_balance ?? (r as any).qty ?? 0) : 0
@@ -119,7 +125,10 @@ function ComboboxSelect({
               : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
           }`}
         >
-          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            size={16}
+            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          />
         </button>
       </div>
 
@@ -159,6 +168,107 @@ function ComboboxSelect({
                 {opt}
               </button>
             ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface SelectPopupProps {
+  value: string
+  options: string[]
+  placeholder?: string
+  darkMode: boolean
+  onChange: (val: string) => void
+}
+
+function SelectPopup({
+  value,
+  options,
+  placeholder = 'เลือก...',
+  darkMode,
+  onChange,
+}: SelectPopupProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-left outline-none transition flex items-center justify-between gap-2 cursor-pointer ${
+          darkMode
+            ? 'bg-slate-900/70 border-slate-700 text-slate-100 hover:border-amber-500/70'
+            : 'bg-slate-50/80 border-slate-200 text-slate-800 hover:bg-white hover:border-amber-500/70'
+        }`}
+      >
+        <span className={`truncate ${!value ? 'text-slate-400' : 'font-medium'}`}>
+          {value || placeholder}
+        </span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 transition-transform ${
+            darkMode ? 'text-slate-400' : 'text-slate-500'
+          } ${open ? 'rotate-180 text-amber-500' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute z-40 mt-1.5 w-full max-h-60 overflow-y-auto rounded-2xl border shadow-2xl py-1.5 text-sm backdrop-blur-md ${
+            darkMode
+              ? 'bg-slate-800/95 border-slate-700 text-slate-100 shadow-black/50'
+              : 'bg-white/95 border-slate-200 text-slate-800 shadow-slate-900/15'
+          }`}
+        >
+          {options.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">ไม่มีตัวเลือก</div>
+          ) : (
+            options.map((opt) => {
+              const active = value === opt
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    onChange(opt)
+                    setOpen(false)
+                  }}
+                  className={`w-full text-left px-3.5 py-2.5 text-sm transition flex items-center justify-between gap-2 cursor-pointer ${
+                    active
+                      ? darkMode
+                        ? 'bg-amber-500/20 text-amber-300 font-bold'
+                        : 'bg-amber-50 text-amber-700 font-bold'
+                      : darkMode
+                      ? 'hover:bg-slate-700/70 text-slate-200'
+                      : 'hover:bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <span className="leading-snug">{opt}</span>
+                  {active && (
+                    <Check
+                      size={15}
+                      className={`shrink-0 ${
+                        darkMode ? 'text-amber-400' : 'text-amber-600'
+                      }`}
+                    />
+                  )}
+                </button>
+              )
+            })
           )}
         </div>
       )}
@@ -264,6 +374,17 @@ export default function IssuePage() {
     return Array.from(set).sort()
   }, [stockRows, partName, lotNo])
 
+  const operatorOptions = useMemo(() => {
+    const list = operators
+      .map((o) => String(o.operator || '').trim())
+      .filter((name) => name && name !== '-')
+    return ['-', ...list]
+  }, [operators])
+
+  const typeOptions = useMemo(() => {
+    return typesList.map((t) => String(t.type_name || '').trim()).filter(Boolean)
+  }, [typesList])
+
   const selectedStock = useMemo(() => {
     return stockRows.find(
       (r) =>
@@ -296,7 +417,10 @@ export default function IssuePage() {
     const cleanQty = Number(qty) || 0
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
-      setToast({ msg: 'กรุณาเลือก Part, Location และระบุ QTY ให้ถูกต้อง', type: 'error' })
+      setToast({
+        msg: 'กรุณาเลือก Part, Location และระบุ QTY ให้ถูกต้อง',
+        type: 'error',
+      })
       return
     }
 
@@ -367,11 +491,19 @@ export default function IssuePage() {
       .map((r, idx) => {
         const pName = pickVal(r, ['part_name', 'part', 'carton_part'])
         const lNo = pickVal(r, ['lot_no', 'lot', 'lotno']) || '-'
-        const loc = pickVal(r, ['location_name', 'location', 'from_location']).toUpperCase()
-        const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity'])) || 1)
+        const loc = pickVal(r, [
+          'location_name',
+          'location',
+          'from_location',
+        ]).toUpperCase()
+        const cleanQty = Math.max(
+          1,
+          Number(pickVal(r, ['qty', 'quantity'])) || 1
+        )
         const ord = pickVal(r, ['order_number', 'order'])
         const tag = pickVal(r, ['service_tag', 'tag']).toUpperCase()
-        const tSub = pickVal(r, ['sub_type', 'type']) || typesList[0]?.type_name || 'เบิกใช้'
+        const tSub =
+          pickVal(r, ['sub_type', 'type']) || typesList[0]?.type_name || 'เบิกใช้'
         const b = pickVal(r, ['blow']) || '-'
         const s = pickVal(r, ['stick']) || '-'
         const c = pickVal(r, ['change']) || '-'
@@ -413,7 +545,7 @@ export default function IssuePage() {
     })
   }
 
-    const handleConfirmSend = async () => {
+  const handleConfirmSend = async () => {
     if (!user || items.length === 0) return
     setSaving(true)
 
@@ -459,11 +591,10 @@ export default function IssuePage() {
     loadMasterData()
 
     setToast({
-      msg: `บันทึกเลขที่ ${activeDocNo} (${items.length} รายการ) ลงตาราง stock_issue_detail เรียบร้อยแล้ว`,
+      msg: `ส่งเลขที่ ${activeDocNo} (${items.length} รายการ) เข้าสู่สถานะ รอ อนุมัติ เรียบร้อยแล้ว`,
       type: 'success',
     })
   }
-
 
   const totalQty = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
 
@@ -478,6 +609,14 @@ export default function IssuePage() {
       ? 'bg-slate-900/40 border-slate-700/80 text-slate-300'
       : 'bg-slate-100/80 border-slate-200/80 text-slate-700'
   }`
+
+  const stickyHeaderCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-900 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-slate-50 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+
+  const stickyCellCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-800 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-white shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
 
   return (
     <div
@@ -504,8 +643,13 @@ export default function IssuePage() {
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700">
             <div>
               <h1 className="text-lg font-extrabold">เบิกใช้กล่อง (Issue FIFO)</h1>
-              <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                เลขที่เอกสาร: <strong className="font-mono text-amber-600">{docNo || '...'}</strong>
+              <p
+                className={`text-xs mt-0.5 ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                เลขที่เอกสาร:{' '}
+                <strong className="font-mono text-amber-600">{docNo || '...'}</strong>
                 {timestampText ? ` • ${timestampText}` : ''}
               </p>
             </div>
@@ -634,7 +778,9 @@ export default function IssuePage() {
                   type="number"
                   min={1}
                   value={qty}
-                  onChange={(e) => setQty(e.target.value === '' ? '' : Number(e.target.value))}
+                  onChange={(e) =>
+                    setQty(e.target.value === '' ? '' : Number(e.target.value))
+                  }
                   className={fieldCls}
                 />
               </div>
@@ -659,41 +805,31 @@ export default function IssuePage() {
               ].map((op) => (
                 <div key={op.label}>
                   <label className="block text-xs font-bold mb-1.5">{op.label}</label>
-                  <select
+                  <SelectPopup
                     value={op.val}
-                    onChange={(e) => op.setter(e.target.value)}
-                    className={fieldCls}
-                  >
-                    <option value="-">-</option>
-                    {operators.map((o) => (
-                      <option key={o.opt_id} value={o.operator}>
-                        {o.operator}
-                      </option>
-                    ))}
-                  </select>
+                    options={operatorOptions}
+                    darkMode={darkMode}
+                    onChange={op.setter}
+                  />
                 </div>
               ))}
             </div>
 
             <div>
               <label className="block text-xs font-bold mb-1.5">Type</label>
-              <select
+              <SelectPopup
                 value={subType}
-                onChange={(e) => setSubType(e.target.value)}
-                className={fieldCls}
-              >
-                {typesList.map((t) => (
-                  <option key={t.type_id} value={t.type_name}>
-                    {t.type_name}
-                  </option>
-                ))}
-              </select>
+                options={typeOptions}
+                placeholder="เลือกประเภท..."
+                darkMode={darkMode}
+                onChange={setSubType}
+              />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col items-center justify-center gap-3 pt-2">
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Plus size={16} />
                 {editingId ? 'บันทึกรายการที่แก้ไข' : 'เพิ่มรายการนี้เข้ารอ อนุมัติ'}
@@ -703,7 +839,7 @@ export default function IssuePage() {
                 <button
                   type="button"
                   onClick={resetFormFields}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
                 >
                   ยกเลิกการแก้ไข
                 </button>
@@ -713,7 +849,7 @@ export default function IssuePage() {
                 type="button"
                 disabled={items.length === 0}
                 onClick={() => setConfirmOpen(true)}
-                className="ml-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Send size={16} /> ส่งรายการทั้งหมด ({items.length} รายการ) • รอ อนุมัติ
               </button>
@@ -749,27 +885,35 @@ export default function IssuePage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="w-full text-left border-collapse text-sm whitespace-nowrap">
               <thead>
                 <tr
-                  className={`border-b text-xs font-bold uppercase ${
+                  className={`border-b text-xs font-bold ${
                     darkMode
                       ? 'border-slate-700 text-slate-400 bg-slate-900/40'
                       : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">PART / LOT / LOCATION</th>
-                  <th className="py-3 px-3">ORDER / TAG</th>
+                  <th className="py-3 px-3">Order_Number</th>
+                  <th className="py-3 px-3">Service_Tag</th>
+                  <th className="py-3 px-3">Carton Part</th>
+                  <th className="py-3 px-3">Lot</th>
+                  <th className="py-3 px-3">Location</th>
                   <th className="py-3 px-3 text-right">QTY</th>
-                  <th className="py-3 px-3">TYPE</th>
-                  <th className="py-3 px-3 text-center">จัดการ</th>
+                  <th className="py-3 px-3">Remark</th>
+                  <th className="py-3 px-3">เป่าสติ๊กเกอร์</th>
+                  <th className="py-3 px-3">ติดสติ๊กเกอร์</th>
+                  <th className="py-3 px-3">เปลี่ยนกล่อง</th>
+                  <th className="py-3 px-3">หยิบกล่อง</th>
+                  <th className="py-3 px-3">Type</th>
+                  <th className={`py-3 px-3 text-center ${stickyHeaderCls}`}>จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                    <td colSpan={14} className="py-8 text-center text-xs text-slate-400">
                       ยังไม่มีรายการในเอกสารนี้
                     </td>
                   </tr>
@@ -777,19 +921,25 @@ export default function IssuePage() {
                   items.map((it, idx) => (
                     <tr key={it.id}>
                       <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
-                      <td className="py-3 px-3">
-                        <div className="font-bold">{it.part_name}</div>
-                        <div className="text-xs text-slate-400">
-                          Lot: {it.lot_no} | Loc: <strong>{it.location_name}</strong>
-                        </div>
+                      <td className="py-3 px-3 text-xs font-mono">
+                        {it.order_number || '-'}
                       </td>
-                      <td className="py-3 px-3 text-xs">
-                        <div>Order: {it.order_number || '-'}</div>
-                        <div className="text-slate-400">Tag: {it.service_tag || '-'}</div>
+                      <td className="py-3 px-3 text-xs font-mono">
+                        {it.service_tag || '-'}
                       </td>
-                      <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
+                      <td className="py-3 px-3 text-xs font-bold">{it.part_name}</td>
+                      <td className="py-3 px-3 text-xs">{it.lot_no}</td>
+                      <td className="py-3 px-3 text-xs font-bold">{it.location_name}</td>
+                      <td className="py-3 px-3 text-right text-xs font-extrabold">
+                        {it.qty}
+                      </td>
+                      <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>
+                      <td className="py-3 px-3 text-xs">{it.blow}</td>
+                      <td className="py-3 px-3 text-xs">{it.stick}</td>
+                      <td className="py-3 px-3 text-xs">{it.change}</td>
+                      <td className="py-3 px-3 text-xs">{it.pull}</td>
                       <td className="py-3 px-3 text-xs">{it.sub_type}</td>
-                      <td className="py-3 px-3 text-center">
+                      <td className={`py-3 px-3 text-center ${stickyCellCls}`}>
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

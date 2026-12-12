@@ -1,3 +1,10 @@
+```[cite: 18]
+
+---
+
+### 2. โค้ดฉบับเต็ม `src/app/move/page.tsx`
+
+```tsx
 'use client'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -10,7 +17,6 @@ import Navbar from '@/components/Navbar'
 import TransactionFileImporter from '@/components/TransactionFileImporter'
 import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
 import { insertIntoDetailTable } from '@/lib/detailSaver'
-
 
 const supabase = createClient()
 
@@ -34,7 +40,14 @@ const pickVal = (row: Record<string, string>, keys: string[]) => {
 }
 
 const getStockTypeCarton = (r?: StockBoxRow) =>
-  r ? String((r as any).type_carton || (r as any).type_cartons || '-') : '-'
+  r
+    ? String(
+        (r as any).type_name ||
+          (r as any).type_carton ||
+          (r as any).type_cartons ||
+          '-'
+      )
+    : '-'
 
 const getStockQty = (r?: StockBoxRow) =>
   r ? Number((r as any).qty_balance ?? (r as any).qty ?? 0) : 0
@@ -116,7 +129,10 @@ function ComboboxSelect({
               : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
           }`}
         >
-          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            size={16}
+            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          />
         </button>
       </div>
 
@@ -226,7 +242,10 @@ function ComboboxFreeInput({
               : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/60'
           }`}
         >
-          <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            size={16}
+            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          />
         </button>
       </div>
 
@@ -403,7 +422,10 @@ export default function MovePage() {
     }
 
     if (cleanFrom === cleanTo) {
-      setToast({ msg: 'Location ต้นทางและปลายทางต้องไม่ซ้ำกัน', type: 'error' })
+      setToast({
+        msg: 'Location ต้นทางและปลายทางต้องไม่ซ้ำกัน',
+        type: 'error',
+      })
       return
     }
 
@@ -462,13 +484,20 @@ export default function MovePage() {
       .map((r, idx) => {
         const pName = pickVal(r, ['part_name', 'part', 'carton_part'])
         const lNo = pickVal(r, ['lot_no', 'lot', 'lotno']) || '-'
-        const fromLoc = pickVal(r, ['location_name', 'location', 'from_location']).toUpperCase()
+        const fromLoc = pickVal(r, [
+          'location_name',
+          'location',
+          'from_location',
+        ]).toUpperCase()
         const toLoc = pickVal(r, [
           'new_location_name',
           'new_location',
           'to_location',
         ]).toUpperCase()
-        const cleanQty = Math.max(1, Number(pickVal(r, ['qty', 'quantity'])) || 1)
+        const cleanQty = Math.max(
+          1,
+          Number(pickVal(r, ['qty', 'quantity'])) || 1
+        )
         const rem = pickVal(r, ['remark']) || `Import: ${fileName}`
 
         if (!pName || !fromLoc || !toLoc) return null
@@ -500,7 +529,7 @@ export default function MovePage() {
     })
   }
 
-    const handleConfirmSend = async () => {
+  const handleConfirmSend = async () => {
     if (!user || items.length === 0) return
     setSaving(true)
 
@@ -518,7 +547,7 @@ export default function MovePage() {
         locationName: it.location_name,
         newLocationName: it.new_location_name,
         qty: it.qty,
-        subType: 'ย้ายตำแหน่ง',
+        subType: 'ย้ายตำแหน่งจัดเก็บ',
         remark: it.remark || null,
         createdBy: user.username,
         createdAt: nowIso,
@@ -540,11 +569,10 @@ export default function MovePage() {
     loadMasterData()
 
     setToast({
-      msg: `บันทึกเลขที่ ${activeDocNo} (${items.length} รายการ) ลงตาราง stock_move_detail เรียบร้อยแล้ว`,
+      msg: `ส่งเลขที่ ${activeDocNo} (${items.length} รายการ) เข้าสู่สถานะ รอ อนุมัติ เรียบร้อยแล้ว`,
       type: 'success',
     })
   }
-
 
   const totalQty = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
 
@@ -559,6 +587,14 @@ export default function MovePage() {
       ? 'bg-slate-900/40 border-slate-700/80 text-slate-300'
       : 'bg-slate-100/80 border-slate-200/80 text-slate-700'
   }`
+
+  const stickyHeaderCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-900 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-slate-50 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+
+  const stickyCellCls = darkMode
+    ? 'sticky right-0 z-10 bg-slate-800 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
+    : 'sticky right-0 z-10 bg-white shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
 
   return (
     <div
@@ -585,7 +621,11 @@ export default function MovePage() {
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700">
             <div>
               <h1 className="text-lg font-extrabold">ย้ายตำแหน่งจัดเก็บ (Move)</h1>
-              <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              <p
+                className={`text-xs mt-0.5 ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
                 เลขที่เอกสาร:{' '}
                 <strong className="font-mono text-indigo-600">{docNo || '...'}</strong>
                 {timestampText ? ` • ${timestampText}` : ''}
@@ -647,9 +687,36 @@ export default function MovePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">QtyBalance ต้นทาง</label>
+                <label className="block text-xs text-slate-400 mb-1">Type Carton</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={getStockTypeCarton(selectedStock)}
+                  className={readonlyCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Lot</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={lotNo || selectedStock?.lot_no || '-'}
+                  className={readonlyCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Location เดิม</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={locationName || '-'}
+                  className={readonlyCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">QtyBalance</label>
                 <input
                   type="text"
                   readOnly
@@ -657,9 +724,13 @@ export default function MovePage() {
                   className={readonlyCls}
                 />
               </div>
+            </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-bold mb-1.5">4. NewLocation (ปลายทาง)</label>
+                <label className="block text-xs font-bold mb-1.5">
+                  4. NewLocation (ปลายทาง)
+                </label>
                 <ComboboxFreeInput
                   value={newLocationName}
                   options={toLocationOptions}
@@ -675,27 +746,29 @@ export default function MovePage() {
                   type="number"
                   min={1}
                   value={qty}
-                  onChange={(e) => setQty(e.target.value === '' ? '' : Number(e.target.value))}
+                  onChange={(e) =>
+                    setQty(e.target.value === '' ? '' : Number(e.target.value))
+                  }
+                  className={fieldCls}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1.5">Remark</label>
+                <input
+                  type="text"
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                  placeholder="หมายเหตุการย้ายตำแหน่ง (ถ้ามี)"
                   className={fieldCls}
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold mb-1.5">Remark</label>
-              <input
-                type="text"
-                value={remark}
-                onChange={(e) => setRemark(e.target.value)}
-                placeholder="หมายเหตุการย้ายตำแหน่ง (ถ้ามี)"
-                className={fieldCls}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col items-center justify-center gap-3 pt-2">
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Plus size={16} />
                 {editingId ? 'บันทึกรายการที่แก้ไข' : 'เพิ่มรายการนี้เข้ารอ อนุมัติ'}
@@ -705,7 +778,7 @@ export default function MovePage() {
                 <button
                   type="button"
                   onClick={resetFormFields}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
                 >
                   ยกเลิกการแก้ไข
                 </button>
@@ -715,7 +788,7 @@ export default function MovePage() {
                 type="button"
                 disabled={items.length === 0}
                 onClick={() => setConfirmOpen(true)}
-                className="ml-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Send size={16} /> ส่งรายการทั้งหมด ({items.length} รายการ) • รอ อนุมัติ
               </button>
@@ -751,27 +824,30 @@ export default function MovePage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+            <table className="w-full text-left border-collapse text-sm whitespace-nowrap">
               <thead>
                 <tr
-                  className={`border-b text-xs font-bold uppercase ${
+                  className={`border-b text-xs font-bold ${
                     darkMode
                       ? 'border-slate-700 text-slate-400 bg-slate-900/40'
                       : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
                   }`}
                 >
                   <th className="py-3 px-3">#</th>
-                  <th className="py-3 px-3">PART / LOT</th>
-                  <th className="py-3 px-3">FROM → TO</th>
+                  <th className="py-3 px-3">Carton Part</th>
+                  <th className="py-3 px-3">Type Carton</th>
+                  <th className="py-3 px-3">Lot</th>
+                  <th className="py-3 px-3">Location เดิม</th>
+                  <th className="py-3 px-3">New Location</th>
                   <th className="py-3 px-3 text-right">QTY</th>
-                  <th className="py-3 px-3">REMARK</th>
-                  <th className="py-3 px-3 text-center">จัดการ</th>
+                  <th className="py-3 px-3">Remark</th>
+                  <th className={`py-3 px-3 text-center ${stickyHeaderCls}`}>จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                    <td colSpan={9} className="py-8 text-center text-xs text-slate-400">
                       ยังไม่มีรายการในเอกสารนี้
                     </td>
                   </tr>
@@ -779,17 +855,20 @@ export default function MovePage() {
                   items.map((it, idx) => (
                     <tr key={it.id}>
                       <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
-                      <td className="py-3 px-3">
-                        <div className="font-bold">{it.part_name}</div>
-                        <div className="text-xs text-slate-400">Lot: {it.lot_no}</div>
+                      <td className="py-3 px-3 text-xs font-bold">{it.part_name}</td>
+                      <td className="py-3 px-3 text-xs">{it.type_carton}</td>
+                      <td className="py-3 px-3 text-xs">{it.lot_no}</td>
+                      <td className="py-3 px-3 text-xs font-semibold">
+                        {it.location_name}
                       </td>
-                      <td className="py-3 px-3 text-xs font-bold">
-                        {it.location_name} →{' '}
-                        <span className="text-indigo-600">{it.new_location_name}</span>
+                      <td className="py-3 px-3 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                        {it.new_location_name}
                       </td>
-                      <td className="py-3 px-3 text-right font-extrabold">{it.qty}</td>
+                      <td className="py-3 px-3 text-right text-xs font-extrabold">
+                        {it.qty}
+                      </td>
                       <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>
-                      <td className="py-3 px-3 text-center">
+                      <td className={`py-3 px-3 text-center ${stickyCellCls}`}>
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

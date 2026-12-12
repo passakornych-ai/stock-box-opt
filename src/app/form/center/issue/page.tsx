@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   Moon,
   Sun,
+  Check,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { insertIntoDetailTable } from '@/lib/detailSaver'
@@ -51,7 +52,7 @@ const getStockTypeCarton = (r?: StockBoxRow) =>
 const getStockQty = (r?: StockBoxRow) =>
   r ? Number((r as any).qty_balance ?? (r as any).qty ?? 0) : 0
 
-interface ComboboxSelectProps {
+interface ComboboxInputProps {
   value: string
   options: string[]
   placeholder: string
@@ -60,38 +61,32 @@ interface ComboboxSelectProps {
   onChange: (val: string) => void
 }
 
-function ComboboxSelect({
+function ComboboxInput({
   value,
   options,
   placeholder,
   darkMode,
   disabled = false,
   onChange,
-}: ComboboxSelectProps) {
+}: ComboboxInputProps) {
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState(value)
   const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    setQuery(value)
-  }, [value])
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false)
-        setQuery(value)
       }
     }
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
-  }, [value])
+  }, [])
 
   const filteredOptions = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q || q === value.toLowerCase()) return options
+    const q = value.trim().toLowerCase()
+    if (!q) return options
     return options.filter((opt) => opt.toLowerCase().includes(q))
-  }, [options, query, value])
+  }, [options, value])
 
   return (
     <div ref={containerRef} className="relative">
@@ -99,12 +94,11 @@ function ComboboxSelect({
         <input
           type="text"
           disabled={disabled}
-          value={query}
+          value={value}
           onFocus={() => !disabled && setOpen(true)}
           onChange={(e) => {
-            setQuery(e.target.value)
+            onChange(e.target.value)
             setOpen(true)
-            if (e.target.value === '') onChange('')
           }}
           placeholder={placeholder}
           autoComplete="off"
@@ -142,7 +136,9 @@ function ComboboxSelect({
         >
           {filteredOptions.length === 0 ? (
             <div className="px-3.5 py-2.5 text-xs text-slate-400">
-              ไม่พบรายการในสต๊อกคงเหลือ
+              {options.length === 0
+                ? 'ยังไม่มีข้อมูลในสต๊อก — พิมพ์ค่าใหม่ได้เลย'
+                : `ไม่พบในรายการ — ใช้ค่าที่พิมพ์ "${value}" ได้เลย`}
             </div>
           ) : (
             filteredOptions.map((opt) => (
@@ -152,7 +148,6 @@ function ComboboxSelect({
                 onMouseDown={(e) => {
                   e.preventDefault()
                   onChange(opt)
-                  setQuery(opt)
                   setOpen(false)
                 }}
                 className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
@@ -168,6 +163,107 @@ function ComboboxSelect({
                 {opt}
               </button>
             ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface SelectPopupProps {
+  value: string
+  options: string[]
+  placeholder?: string
+  darkMode: boolean
+  onChange: (val: string) => void
+}
+
+function SelectPopup({
+  value,
+  options,
+  placeholder = 'เลือก...',
+  darkMode,
+  onChange,
+}: SelectPopupProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-left outline-none transition flex items-center justify-between gap-2 cursor-pointer ${
+          darkMode
+            ? 'bg-slate-900/70 border-slate-700 text-slate-100 hover:border-amber-500/70'
+            : 'bg-slate-50/80 border-slate-200 text-slate-800 hover:bg-white hover:border-amber-500/70'
+        }`}
+      >
+        <span className={`truncate ${!value ? 'text-slate-400' : 'font-medium'}`}>
+          {value || placeholder}
+        </span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 transition-transform ${
+            darkMode ? 'text-slate-400' : 'text-slate-500'
+          } ${open ? 'rotate-180 text-amber-500' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute z-40 mt-1.5 w-full max-h-60 overflow-y-auto rounded-2xl border shadow-2xl py-1.5 text-sm backdrop-blur-md ${
+            darkMode
+              ? 'bg-slate-800/95 border-slate-700 text-slate-100 shadow-black/50'
+              : 'bg-white/95 border-slate-200 text-slate-800 shadow-slate-900/15'
+          }`}
+        >
+          {options.length === 0 ? (
+            <div className="px-3.5 py-2.5 text-xs text-slate-400">ไม่มีตัวเลือก</div>
+          ) : (
+            options.map((opt) => {
+              const active = value === opt
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    onChange(opt)
+                    setOpen(false)
+                  }}
+                  className={`w-full text-left px-3.5 py-2.5 text-sm transition flex items-center justify-between gap-2 cursor-pointer ${
+                    active
+                      ? darkMode
+                        ? 'bg-amber-500/20 text-amber-300 font-bold'
+                        : 'bg-amber-50 text-amber-700 font-bold'
+                      : darkMode
+                      ? 'hover:bg-slate-700/70 text-slate-200'
+                      : 'hover:bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <span className="leading-snug">{opt}</span>
+                  {active && (
+                    <Check
+                      size={15}
+                      className={`shrink-0 ${
+                        darkMode ? 'text-amber-400' : 'text-amber-600'
+                      }`}
+                    />
+                  )}
+                </button>
+              )
+            })
           )}
         </div>
       )}
@@ -257,29 +353,49 @@ export default function FormCenterIssuePage() {
   }, [stockRows])
 
   const lotOptions = useMemo(() => {
-    if (!partName) return []
-    const matched = stockRows.filter((r) => r.part_name === partName)
+    const qPart = partName.trim().toLowerCase()
+    const matched = qPart
+      ? stockRows.filter((r) => String(r.part_name || '').toLowerCase() === qPart)
+      : stockRows
     const set = new Set<string>()
     matched.forEach((r) => r.lot_no && set.add(r.lot_no))
     return Array.from(set).sort()
   }, [stockRows, partName])
 
   const locationOptions = useMemo(() => {
-    if (!partName) return []
+    const qPart = partName.trim().toLowerCase()
+    const qLot = lotNo.trim().toLowerCase()
     const matched = stockRows.filter(
-      (r) => r.part_name === partName && (!lotNo || r.lot_no === lotNo)
+      (r) =>
+        (!qPart || String(r.part_name || '').toLowerCase() === qPart) &&
+        (!qLot || String(r.lot_no || '').toLowerCase() === qLot)
     )
     const set = new Set<string>()
     matched.forEach((r) => r.location_name && set.add(r.location_name))
     return Array.from(set).sort()
   }, [stockRows, partName, lotNo])
 
+  const operatorOptions = useMemo(() => {
+    const list = operators
+      .map((o) => String(o.operator || '').trim())
+      .filter((name) => name && name !== '-')
+    return ['-', ...list]
+  }, [operators])
+
+  const typeOptions = useMemo(() => {
+    return typesList.map((t) => String(t.type_name || '').trim()).filter(Boolean)
+  }, [typesList])
+
   const selectedStock = useMemo(() => {
+    const qPart = partName.trim().toLowerCase()
+    const qLot = lotNo.trim().toLowerCase()
+    const qLoc = locationName.trim().toLowerCase()
+    if (!qPart) return undefined
     return stockRows.find(
       (r) =>
-        r.part_name === partName &&
-        (!lotNo || r.lot_no === lotNo) &&
-        (!locationName || r.location_name === locationName)
+        String(r.part_name || '').toLowerCase() === qPart &&
+        (!qLot || String(r.lot_no || '').toLowerCase() === qLot) &&
+        (!qLoc || String(r.location_name || '').toLowerCase() === qLoc)
     )
   }, [stockRows, partName, lotNo, locationName])
 
@@ -533,7 +649,7 @@ export default function FormCenterIssuePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
-                <ComboboxSelect
+                <ComboboxInput
                   value={partName}
                   options={partOptions}
                   placeholder="พิมพ์หรือกดเลือก Part..."
@@ -548,12 +664,11 @@ export default function FormCenterIssuePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">2. Lot (FIFO)</label>
-                <ComboboxSelect
+                <ComboboxInput
                   value={lotNo}
                   options={lotOptions}
                   placeholder="พิมพ์หรือกดเลือก Lot..."
                   darkMode={darkMode}
-                  disabled={!partName}
                   onChange={(val) => {
                     setLotNo(val)
                     setLocationName('')
@@ -563,13 +678,12 @@ export default function FormCenterIssuePage() {
 
               <div>
                 <label className="block text-xs font-bold mb-1.5">3. Location</label>
-                <ComboboxSelect
+                <ComboboxInput
                   value={locationName}
                   options={locationOptions}
                   placeholder="พิมพ์หรือกดเลือก Location..."
                   darkMode={darkMode}
-                  disabled={!partName}
-                  onChange={(val) => setLocationName(val)}
+                  onChange={(val) => setLocationName(val.toUpperCase())}
                 />
               </div>
             </div>
@@ -647,35 +761,25 @@ export default function FormCenterIssuePage() {
               ].map((op) => (
                 <div key={op.label}>
                   <label className="block text-xs font-bold mb-1.5">{op.label}</label>
-                  <select
+                  <SelectPopup
                     value={op.val}
-                    onChange={(e) => op.setter(e.target.value)}
-                    className={fieldCls}
-                  >
-                    <option value="-">-</option>
-                    {operators.map((o) => (
-                      <option key={o.opt_id} value={o.operator}>
-                        {o.operator}
-                      </option>
-                    ))}
-                  </select>
+                    options={operatorOptions}
+                    darkMode={darkMode}
+                    onChange={op.setter}
+                  />
                 </div>
               ))}
             </div>
 
             <div>
               <label className="block text-xs font-bold mb-1.5">Type</label>
-              <select
+              <SelectPopup
                 value={subType}
-                onChange={(e) => setSubType(e.target.value)}
-                className={fieldCls}
-              >
-                {typesList.map((t) => (
-                  <option key={t.type_id} value={t.type_name}>
-                    {t.type_name}
-                  </option>
-                ))}
-              </select>
+                options={typeOptions}
+                placeholder="เลือกประเภท..."
+                darkMode={darkMode}
+                onChange={setSubType}
+              />
             </div>
 
             <div className="flex flex-col items-center justify-center gap-3 pt-2">

@@ -13,6 +13,7 @@ import {
   UserCheck,
   Loader2,
   ArrowRight,
+  Clock,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
@@ -21,6 +22,61 @@ import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/the
 const supabase = createClient()
 const MAIN_SESSION_KEY = 'fifo_session_user'
 const CENTER_SESSION_KEY = 'form_center_session_user'
+const LAST_ACTIVE_KEY = 'fifo_last_active_at'
+const SESSION_TIMEOUT_MIN_KEY = 'fifo_session_timeout_minutes'
+
+// กำหนดเวลาไม่ใช้งานให้ออกจากระบบอัตโนมัติ (หน่วย: นาที) สามารถปรับเลขนี้ได้เลย เช่น 15, 30, 60
+export const IDLE_TIMEOUT_MINUTES = 30
+
+export function getIdleTimeoutMinutes(): number {
+  if (typeof window === 'undefined') return IDLE_TIMEOUT_MINUTES
+  const saved = Number(localStorage.getItem(SESSION_TIMEOUT_MIN_KEY))
+  return Number.isFinite(saved) && saved > 0 ? saved : IDLE_TIMEOUT_MINUTES
+}
+
+export function setIdleTimeoutMinutes(minutes: number): void {
+  if (typeof window === 'undefined') return
+  const safeMinutes = Number.isFinite(minutes) && minutes > 0 ? minutes : IDLE_TIMEOUT_MINUTES
+  localStorage.setItem(SESSION_TIMEOUT_MIN_KEY, String(safeMinutes))
+  localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()))
+}
+
+export function clearLoginSession(): void {
+  if (typeof window === 'undefined') return
+  localStorage.removeItem(MAIN_SESSION_KEY)
+  localStorage.removeItem(CENTER_SESSION_KEY)
+  localStorage.removeItem(LAST_ACTIVE_KEY)
+}
+
+export function touchLoginActivity(): void {
+  if (typeof window === 'undefined') return
+  const hasSession =
+    Boolean(localStorage.getItem(MAIN_SESSION_KEY)) ||
+    Boolean(localStorage.getItem(CENTER_SESSION_KEY))
+  if (hasSession) {
+    localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()))
+  }
+}
+
+export function isSessionExpired(): boolean {
+  if (typeof window === 'undefined') return false
+  const hasSession =
+    Boolean(localStorage.getItem(MAIN_SESSION_KEY)) ||
+    Boolean(localStorage.getItem(CENTER_SESSION_KEY))
+  if (!hasSession) return false
+
+  const lastActiveRaw = localStorage.getItem(LAST_ACTIVE_KEY)
+  if (!lastActiveRaw) {
+    localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()))
+    return false
+  }
+
+  const lastActive = Number(lastActiveRaw)
+  if (!Number.isFinite(lastActive)) return false
+
+  const timeoutMs = getIdleTimeoutMinutes() * 60 * 1000
+  return Date.now() - lastActive >= timeoutMs
+}
 
 export default function LoginPage() {
   const router = useRouter()
@@ -30,12 +86,60 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [darkMode, setDarkMode] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [loadingPopupText, setLoadingPopupText] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+
+  const activeTimeoutMinutes = getIdleTimeoutMinutes()
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
+
+    if (isSessionExpired()) {
+      clearLoginSession()
+      setErrorMsg(`ออกจากระบบอัตโนมัติเนื่องจากไม่มีการใช้งานเกิน ${activeTimeoutMinutes} นาที`)
+    }
+
     return unsubscribe
+  }, [activeTimeoutMinutes])
+
+  useEffect(() => {
+    const checkIdle = () => {
+      if (isSessionExpired()) {
+        clearLoginSession()
+        setSubmitting(false)
+        setLoadingPopupText('')
+        setErrorMsg(
+          `ออกจากระบบอัตโนมัติเนื่องจากไม่มีการใช้งานเกิน ${getIdleTimeoutMinutes()} นาที`
+        )
+      }
+    }
+
+    const onActivity = () => {
+      if (isSessionExpired()) {
+        checkIdle()
+      } else {
+        touchLoginActivity()
+      }
+    }
+
+    const events: Array<keyof WindowEventMap> = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'scroll',
+    ]
+    events.forEach((evt) => window.addEventListener(evt, onActivity, { passive: true }))
+    document.addEventListener('visibilitychange', onActivity)
+
+    const intervalId = window.setInterval(checkIdle, 10000)
+
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, onActivity))
+      document.removeEventListener('visibilitychange', onActivity)
+      window.clearInterval(intervalId)
+    }
   }, [])
 
   const fillDemoAccount = (demoUsername: string, demoPassword: string) => {
@@ -56,6 +160,7 @@ export default function LoginPage() {
     }
 
     setSubmitting(true)
+    setLoadingPopupText('กำลังตรวจสอบข้อมูลผู้ใช้งาน...')
     setErrorMsg('')
 
     try {
@@ -69,18 +174,21 @@ export default function LoginPage() {
       if (error) {
         setErrorMsg(`ไม่สามารถเชื่อมต่อฐานข้อมูลเพื่อตรวจสอบสิทธิ์ได้ (${error.message})`)
         setSubmitting(false)
+        setLoadingPopupText('')
         return
       }
 
       if (!data) {
         setErrorMsg('ไม่พบชื่อผู้ใช้งานนี้ในระบบ')
         setSubmitting(false)
+        setLoadingPopupText('')
         return
       }
 
       if (data.is_active === false) {
         setErrorMsg('บัญชีผู้ใช้งานนี้ถูกปิดใช้งานชั่วคราว')
         setSubmitting(false)
+        setLoadingPopupText('')
         return
       }
 
@@ -88,8 +196,11 @@ export default function LoginPage() {
       if (!validSecret || validSecret !== cleanPass) {
         setErrorMsg('รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง')
         setSubmitting(false)
+        setLoadingPopupText('')
         return
       }
+
+      setLoadingPopupText('เข้าสู่ระบบสำเร็จ กำลังเปิดหน้าศูนย์ทำงาน...')
 
       const resolvedName = data.display_name || data.username
       const sessionPayload = {
@@ -102,11 +213,13 @@ export default function LoginPage() {
 
       localStorage.setItem(MAIN_SESSION_KEY, JSON.stringify(sessionPayload))
       localStorage.setItem(CENTER_SESSION_KEY, JSON.stringify(sessionPayload))
+      localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()))
 
       router.replace('/center')
     } catch {
       setErrorMsg('เกิดข้อผิดพลาดระหว่างเข้าสู่ระบบ')
       setSubmitting(false)
+      setLoadingPopupText('')
     }
   }
 
@@ -118,6 +231,36 @@ export default function LoginPage() {
           : 'bg-linear-to-br from-slate-100 via-[#f4f7fb] to-emerald-50/60 text-slate-800'
       }`}
     >
+      {/* Popup หน้าโหลดระหว่างเข้าสู่ระบบ */}
+      {submitting && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="กำลังเข้าสู่ระบบ"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            className={`w-full max-w-xs rounded-3xl border p-6 text-center transition-colors ${
+              darkMode
+                ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-2xl'
+                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
+            }`}
+          >
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+              <Loader2 size={28} className="animate-spin" />
+            </div>
+            <h2 className="text-base font-black">กำลังเข้าสู่ระบบ</h2>
+            <p
+              className={`mt-1.5 text-xs font-medium ${
+                darkMode ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              {loadingPopupText || 'กรุณารอสักครู่...'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* ปุ่มสลับโหมดมืด/สว่างมุมขวาบน */}
       <button
         type="button"
@@ -161,6 +304,17 @@ export default function LoginPage() {
             >
               ระบบจัดการสต็อกกล่องเปล่าแบบ Lot / FIFO
             </p>
+
+            <div
+              className={`mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
+                darkMode
+                  ? 'bg-slate-800 text-slate-300'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              <Clock size={12} />
+              <span>ออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน {activeTimeoutMinutes} นาที</span>
+            </div>
           </div>
 
           {/* ข้อความแจ้งเตือน */}
@@ -261,7 +415,7 @@ export default function LoginPage() {
               {submitting ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  <span>กำลังตรวจสอบสิทธิ์...</span>
+                  <span>กำลังเข้าสู่ระบบ...</span>
                 </>
               ) : (
                 <>

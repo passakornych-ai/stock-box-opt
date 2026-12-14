@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Home,
   Layers,
   LogOut,
@@ -104,6 +106,27 @@ function normalizeLookupKey(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+function normalizeClassLabel(
+  status?: string | null,
+  remark?: string | null
+): 'Class1' | 'Class2' {
+  const rawStatus = (status || '').trim()
+  if (rawStatus === 'Class1' || rawStatus === 'Class2') {
+    return rawStatus
+  }
+  const combined = `${rawStatus} ${remark || ''}`.toLowerCase()
+  if (combined.includes('class2') || combined.includes('class 2')) {
+    return 'Class2'
+  }
+  return 'Class1'
+}
+
+function formatRemarkDash(remark?: string | null): string {
+  if (!remark) return '-'
+  const cleaned = remark.replace(/\[(Class1|Class2)\]/gi, '').trim()
+  return cleaned || '-'
+}
+
 function dismissKeyboard(el?: HTMLElement | null) {
   if (el && typeof el.blur === 'function') {
     el.blur()
@@ -153,6 +176,7 @@ export default function ClassDamagePage() {
   const [products, setProducts] = useState<ProductOption[]>([])
   const [items, setItems] = useState<DamageItemRow[]>([])
   const [savedRows, setSavedRows] = useState<SavedDamageRow[]>([])
+  const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({})
   const [editingItem, setEditingItem] = useState<DamageItemRow | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -204,6 +228,30 @@ export default function ClassDamagePage() {
     if (!key) return ''
     return typeMapByPart.get(key) || ''
   }
+
+  // จัดกลุ่มรายการที่บันทึกแล้วตาม "เลขที่เอกสาร" เพื่อให้กดดูข้างในได้
+  const groupedSavedDocs = useMemo(() => {
+    const groups: Array<{
+      docNo: string
+      rows: SavedDamageRow[]
+      totalQty: number
+    }> = []
+    const map = new Map<string, { docNo: string; rows: SavedDamageRow[]; totalQty: number }>()
+
+    for (const row of savedRows) {
+      const key = (row.doc_no || '-').trim() || '-'
+      let current = map.get(key)
+      if (!current) {
+        current = { docNo: key, rows: [], totalQty: 0 }
+        map.set(key, current)
+        groups.push(current)
+      }
+      current.rows.push(row)
+      current.totalQty += row.qty ?? 1
+    }
+
+    return groups
+  }, [savedRows])
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -274,12 +322,20 @@ export default function ClassDamagePage() {
   const loadSavedDamageRows = async () => {
     const { data, error } = await supabase
       .from('class_damage')
-      .select('id, doc_no, order_number, service_tag, part_name, type_carton, qty, remark, status, created_by, created_at')
+      .select(
+        'id, doc_no, order_number, service_tag, part_name, type_carton, qty, remark, status, created_by, created_at'
+      )
       .order('created_at', { ascending: false })
-      .limit(100)
+      .limit(200)
 
     if (!error && Array.isArray(data)) {
-      setSavedRows(data as SavedDamageRow[])
+      const rows = data as SavedDamageRow[]
+      setSavedRows(rows)
+      setExpandedDocs((prev) => {
+        if (Object.keys(prev).length > 0) return prev
+        const firstDoc = rows[0]?.doc_no?.trim()
+        return firstDoc ? { [firstDoc]: true } : {}
+      })
     }
   }
 
@@ -287,6 +343,13 @@ export default function ClassDamagePage() {
     void loadMasterProducts()
     void loadSavedDamageRows()
   }, [])
+
+  const toggleDocExpand = (docNo: string) => {
+    setExpandedDocs((prev) => ({
+      ...prev,
+      [docNo]: !prev[docNo],
+    }))
+  }
 
   const handleDocCodeChange = (val: string) => {
     setDocCustomCode(val)
@@ -398,7 +461,7 @@ export default function ClassDamagePage() {
       partName: nextPart,
       type: matchedType,
       qty: 1,
-      remark: nextRemark,
+      remark: nextRemark || '-',
       createdAt: currentDisplay,
     }
 
@@ -508,7 +571,7 @@ export default function ClassDamagePage() {
               serviceTag: editingItem.serviceTag.trim().toUpperCase(),
               partName: cleanPart,
               type: syncedType,
-              remark: editingItem.remark.trim(),
+              remark: editingItem.remark.trim() || '-',
               qty: 1,
             }
           : row
@@ -530,12 +593,9 @@ export default function ClassDamagePage() {
 
     try {
       const nowIso = new Date().toISOString()
+      const savedDocList = Array.from(new Set(items.map((r) => r.docNo)))
       const payload = items.map((row) => {
-        const cleanRemark = row.remark ? row.remark.trim() : ''
-        const combinedRemark = cleanRemark
-          ? `[${row.damageType}] ${cleanRemark}`
-          : `[${row.damageType}]`
-
+        const cleanRemark = formatRemarkDash(row.remark)
         return {
           id: row.id || generateUuidV4(),
           doc_no: row.docNo,
@@ -544,8 +604,8 @@ export default function ClassDamagePage() {
           part_name: row.partName,
           type_carton: row.type || resolveTypeFromPartName(row.partName) || null,
           qty: 1,
-          remark: combinedRemark,
-          status: 'COMPLETED',
+          remark: cleanRemark,
+          status: row.damageType,
           created_by: sessionUser?.username || 'system',
           created_at: nowIso,
         }
@@ -568,7 +628,7 @@ export default function ClassDamagePage() {
 
       setFeedback({
         type: 'success',
-        message: `บันทึกข้อมูล Class Damage สำเร็จทั้งหมด ${items.length} รายการ (บันทึกเรียบร้อย ไม่ต้องรอ Admin ตรวจสอบ)`,
+        message: `บันทึกข้อมูล Class Damage สำเร็จทั้งหมด ${items.length} รายการ (ไม่ต้องรอ Admin ตรวจสอบ)`,
       })
       setItems([])
       setDocCustomCode('')
@@ -578,6 +638,13 @@ export default function ClassDamagePage() {
       setPartName('')
       setRemark('')
       lastAutoSignatureRef.current = ''
+      setExpandedDocs((prev) => {
+        const next = { ...prev }
+        for (const d of savedDocList) {
+          next[d] = true
+        }
+        return next
+      })
       await loadSavedDamageRows()
       setActiveTab('list')
     } catch {
@@ -611,7 +678,7 @@ export default function ClassDamagePage() {
         : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
     }`
 
-  // ส่วน "รายการรอส่ง" (ใช้ในแท็บทำรายการ) และ "รายการที่บันทึกแล้ว" (ใช้ในแท็บรายการ — ไม่ต้องรอ Admin ตรวจสอบ)
+  // ส่วน "รายการที่บันทึกแล้ว" แสดงเป็นเลขที่เอกสาร แล้วกดดูข้างในได้
   const renderPendingListSection = (standaloneView = false) => {
     if (standaloneView) {
       const savedTotalQty = savedRows.reduce((acc, r) => acc + (r.qty || 1), 0)
@@ -640,7 +707,7 @@ export default function ClassDamagePage() {
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {savedRows.length} รายการ
+                    {groupedSavedDocs.length} เอกสาร · {savedRows.length} รายการ
                   </span>
                   <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
                     รวม {savedTotalQty} QTY
@@ -651,7 +718,7 @@ export default function ClassDamagePage() {
                     darkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  ข้อมูลถูกบันทึกลงฐานข้อมูล class_damage เรียบร้อยแล้ว สามารถทำรายการใหม่ได้ทันที
+                  กดที่ "เลขที่เอกสาร" เพื่อเปิดดูรายการข้างใน · Remark แสดงเป็น - · สถานะแสดงเป็น Class1 / Class2
                 </p>
               </div>
             </div>
@@ -666,7 +733,7 @@ export default function ClassDamagePage() {
             </button>
           </div>
 
-          {savedRows.length === 0 ? (
+          {groupedSavedDocs.length === 0 ? (
             <div
               className={`mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold ${
                 darkMode
@@ -677,80 +744,146 @@ export default function ClassDamagePage() {
               ยังไม่มีประวัติการบันทึกในระบบ
             </div>
           ) : (
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead
-                  className={
-                    darkMode
-                      ? 'bg-slate-800/95 text-slate-300'
-                      : 'bg-slate-50 text-slate-700'
-                  }
-                >
-                  <tr>
-                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                      เลขที่เอกสาร
-                    </th>
-                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                      Order_Number
-                    </th>
-                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                      Service_Tag
-                    </th>
-                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                      Part Name
-                    </th>
-                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                      Type
-                    </th>
-                    <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
-                      QTY
-                    </th>
-                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                      Remark
-                    </th>
-                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                      สถานะ
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
-                  {savedRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={
+            <div className="mt-4 space-y-3">
+              {groupedSavedDocs.map((group) => {
+                const isOpen = !!expandedDocs[group.docNo]
+                return (
+                  <div
+                    key={group.docNo}
+                    className={`rounded-2xl border overflow-hidden transition-colors ${
+                      darkMode
+                        ? 'border-slate-800 bg-slate-950/40'
+                        : 'border-slate-200/90 bg-slate-50/50'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleDocExpand(group.docNo)}
+                      className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left transition cursor-pointer ${
                         darkMode
-                          ? 'bg-slate-900/95 hover:bg-slate-800/60 transition-colors'
-                          : 'bg-white hover:bg-slate-50/90 transition-colors'
-                      }
+                          ? 'bg-slate-800/80 hover:bg-slate-800 text-slate-100'
+                          : 'bg-slate-50 hover:bg-slate-100/90 text-slate-800'
+                      }`}
                     >
-                      <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
-                        {row.doc_no || '-'}
-                      </td>
-                      <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
-                        {row.order_number || '-'}
-                      </td>
-                      <td className="px-3.5 py-3 font-semibold uppercase whitespace-nowrap">
-                        {row.service_tag ? row.service_tag.toUpperCase() : '-'}
-                      </td>
-                      <td className="px-3.5 py-3 font-bold whitespace-nowrap">
-                        {row.part_name || '-'}
-                      </td>
-                      <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
-                        {row.type_carton || '-'}
-                      </td>
-                      <td className="px-3.5 py-3 text-center font-extrabold whitespace-nowrap">
-                        {row.qty ?? 1}
-                      </td>
-                      <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                      <td className="px-3.5 py-3 whitespace-nowrap">
-                        <span className="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                          {row.status || 'COMPLETED'}
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {isOpen ? (
+                          <ChevronDown size={17} className="text-rose-500 shrink-0" />
+                        ) : (
+                          <ChevronRight size={17} className="text-slate-400 shrink-0" />
+                        )}
+                        <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
+                          เลขที่เอกสาร:
                         </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <span className="font-mono text-sm font-black text-purple-700 dark:text-purple-300">
+                          {group.docNo}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                            darkMode
+                              ? 'bg-slate-900 text-slate-200'
+                              : 'bg-white text-slate-700 border border-slate-200/80'
+                          }`}
+                        >
+                          {group.rows.length} รายการ
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                          {group.totalQty} QTY
+                        </span>
+                        <span className="text-xs font-extrabold text-sky-600 dark:text-sky-400">
+                          {isOpen ? 'ซ่อน' : 'กดดูข้างใน'}
+                        </span>
+                      </div>
+                    </button>
+
+                    {isOpen && (
+                      <div className="overflow-x-auto border-t border-slate-200/80 dark:border-slate-800">
+                        <table className="w-full text-left text-xs sm:text-sm">
+                          <thead
+                            className={
+                              darkMode
+                                ? 'bg-slate-900 text-slate-300'
+                                : 'bg-white text-slate-700'
+                            }
+                          >
+                            <tr>
+                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                                Order_Number
+                              </th>
+                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                                Service_Tag
+                              </th>
+                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                                Part Name
+                              </th>
+                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                                Type
+                              </th>
+                              <th className="px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap">
+                                QTY
+                              </th>
+                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                                Remark
+                              </th>
+                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                                สถานะ
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                            {group.rows.map((row) => {
+                              const classLabel = normalizeClassLabel(row.status, row.remark)
+                              const remarkDisplay = formatRemarkDash(row.remark)
+                              return (
+                                <tr
+                                  key={row.id}
+                                  className={
+                                    darkMode
+                                      ? 'bg-slate-900/70 hover:bg-slate-800/50 transition-colors'
+                                      : 'bg-white hover:bg-slate-50/80 transition-colors'
+                                  }
+                                >
+                                  <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
+                                    {row.order_number || '-'}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 font-semibold uppercase whitespace-nowrap">
+                                    {row.service_tag ? row.service_tag.toUpperCase() : '-'}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 font-bold whitespace-nowrap">
+                                    {row.part_name || '-'}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
+                                    {row.type_carton || '-'}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-center font-extrabold whitespace-nowrap">
+                                    {row.qty ?? 1}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                    {remarkDisplay}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                                        classLabel === 'Class1'
+                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                          : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                      }`}
+                                    >
+                                      {classLabel}
+                                    </span>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
         </section>
@@ -909,7 +1042,9 @@ export default function ClassDamagePage() {
                       <td className="px-3.5 py-3 text-center font-extrabold whitespace-nowrap">
                         {row.qty}
                       </td>
-                      <td className="px-3.5 py-3">{row.remark || '-'}</td>
+                      <td className="px-3.5 py-3 whitespace-nowrap">
+                        {formatRemarkDash(row.remark)}
+                      </td>
                       <td
                         className={`sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l transition-colors ${
                           darkMode

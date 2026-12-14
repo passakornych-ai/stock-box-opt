@@ -99,27 +99,27 @@ function generateUuidV4(): string {
   })
 }
 
-function getCompactDateString(date = new Date()): string {
+function getCompactDateString(date: Date): string {
   const yyyy = String(date.getFullYear())
   const mm = String(date.getMonth() + 1).padStart(2, '0')
   const dd = String(date.getDate()).padStart(2, '0')
   return `${yyyy}${mm}${dd}`
 }
 
-function getTodayInputDateString(date = new Date()): string {
+function getTodayInputDateString(date: Date): string {
   const yyyy = String(date.getFullYear())
   const mm = String(date.getMonth() + 1).padStart(2, '0')
   const dd = String(date.getDate()).padStart(2, '0')
   return `${yyyy}-${mm}-${dd}`
 }
 
-function getTodayInputMonthString(date = new Date()): string {
+function getTodayInputMonthString(date: Date): string {
   const yyyy = String(date.getFullYear())
   const mm = String(date.getMonth() + 1).padStart(2, '0')
   return `${yyyy}-${mm}`
 }
 
-function formatDateTimeDisplay(date = new Date()): string {
+function formatDateTimeDisplay(date: Date): string {
   return date.toLocaleString('th-TH', {
     day: '2-digit',
     month: '2-digit',
@@ -155,7 +155,6 @@ function formatRemarkDash(remark?: string | null): string {
   return cleaned || '-'
 }
 
-// ดึงวันที่ YYYY-MM-DD จาก created_at หรือจากท้ายเลขที่เอกสาร (เช่น DM-PN-1-20261214)
 function extractRowIsoDate(row: SavedDamageRow): string {
   if (row.created_at) {
     const parsed = new Date(row.created_at)
@@ -208,13 +207,10 @@ export default function ClassDamagePage() {
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
 
   const [todaySuffix, setTodaySuffix] = useState('')
-  // Step 1: กรอกเลขที่เอกสารก่อน
   const [docCustomCode, setDocCustomCode] = useState('')
   const [docTimestamp, setDocTimestamp] = useState('')
 
-  // Step 2: เลือก Class1 หรือ Class2
   const [damageType, setDamageType] = useState<DamageClassType>('')
-  // Step 3 -> Step 4 -> Step 5
   const [orderNumber, setOrderNumber] = useState('')
   const [serviceTag, setServiceTag] = useState('')
   const [partName, setPartName] = useState('')
@@ -225,15 +221,13 @@ export default function ClassDamagePage() {
   const [savedRows, setSavedRows] = useState<SavedDamageRow[]>([])
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({})
 
-  // ตัวกรอง วัน / เดือน / ปี ในแท็บรายการ
   const [filterMode, setFilterMode] = useState<DateFilterMode>('all')
   const [filterDay, setFilterDay] = useState('')
   const [filterMonth, setFilterMonth] = useState('')
   const [filterYear, setFilterYear] = useState('')
+  const [clientYear, setClientYear] = useState('')
 
-  // Modal แก้ไขรายการรอส่ง (ก่อนบันทึก)
   const [editingItem, setEditingItem] = useState<DamageItemRow | null>(null)
-  // Modal แก้ไข & ลบรายการที่บันทึกแล้ว (ในฐานข้อมูล)
   const [editingSavedRow, setEditingSavedRow] = useState<EditingSavedDamageRow | null>(null)
   const [deletingSavedRow, setDeletingSavedRow] = useState<SavedDamageRow | null>(null)
   const [updatingSaved, setUpdatingSaved] = useState(false)
@@ -290,11 +284,11 @@ export default function ClassDamagePage() {
     return typeMapByPart.get(key) || ''
   }
 
-  // รายชื่อปีที่มีในข้อมูลสำหรับ dropdown กรองรายปี
   const availableYears = useMemo(() => {
     const set = new Set<string>()
-    const currentYear = String(new Date().getFullYear())
-    set.add(currentYear)
+    if (clientYear) {
+      set.add(clientYear)
+    }
     for (const row of savedRows) {
       const iso = extractRowIsoDate(row)
       if (iso && iso.length >= 4) {
@@ -302,9 +296,8 @@ export default function ClassDamagePage() {
       }
     }
     return Array.from(set).sort((a, b) => b.localeCompare(a))
-  }, [savedRows])
+  }, [savedRows, clientYear])
 
-  // กรอง savedRows ตาม วัน / เดือน / ปี
   const filteredSavedRows = useMemo(() => {
     if (filterMode === 'all') return savedRows
     return savedRows.filter((row) => {
@@ -323,7 +316,6 @@ export default function ClassDamagePage() {
     })
   }, [savedRows, filterMode, filterDay, filterMonth, filterYear])
 
-  // จัดกลุ่มรายการที่ผ่านการกรองตาม "เลขที่เอกสาร"
   const groupedSavedDocs = useMemo(() => {
     const groups: Array<{
       docNo: string
@@ -375,11 +367,13 @@ export default function ClassDamagePage() {
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
     const now = new Date()
+    const yr = String(now.getFullYear())
     setTodaySuffix(getCompactDateString(now))
     setDocTimestamp(formatDateTimeDisplay(now))
     setFilterDay(getTodayInputDateString(now))
     setFilterMonth(getTodayInputMonthString(now))
-    setFilterYear(String(now.getFullYear()))
+    setFilterYear(yr)
+    setClientYear(yr)
 
     try {
       const raw =
@@ -395,7 +389,6 @@ export default function ClassDamagePage() {
     return unsubscribe
   }, [])
 
-  // ดึงข้อมูลจากตาราง products ตามคอลัมน์ product_id, part_name, type_name, unit
   const loadMasterProducts = async () => {
     setRefreshing(true)
     try {
@@ -438,7 +431,6 @@ export default function ClassDamagePage() {
     }
   }
 
-  // ดึงรายการที่บันทึกลง class_damage แล้ว (ไม่ต้องรอ Admin ตรวจสอบ)
   const loadSavedDamageRows = async () => {
     const { data, error } = await supabase
       .from('class_damage')
@@ -471,7 +463,6 @@ export default function ClassDamagePage() {
     }))
   }
 
-  // Export .xlsx แยก 2 ชีท: Class1 และ Class2
   const handleExportGroupXlsx = (
     e: React.MouseEvent,
     docNo: string,
@@ -865,7 +856,8 @@ export default function ClassDamagePage() {
     dismissKeyboard()
 
     try {
-      const nowIso = new Date().toISOString()
+      const now = new Date()
+      const nowIso = now.toISOString()
       const savedDocList = Array.from(new Set(items.map((r) => r.docNo)))
       const payload = items.map((row) => {
         const cleanRemark = formatRemarkDash(row.remark)
@@ -895,7 +887,6 @@ export default function ClassDamagePage() {
         return
       }
 
-      const now = new Date()
       setTodaySuffix(getCompactDateString(now))
       setDocTimestamp(formatDateTimeDisplay(now))
 
@@ -952,7 +943,6 @@ export default function ClassDamagePage() {
         : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
     }`
 
-  // ส่วน "รายการที่บันทึกแล้ว" แสดงเป็นเลขที่เอกสาร กรองวัน/เดือน/ปี มีปุ่มแก้ไข/ลบ และปุ่ม Export .xlsx
   const renderPendingListSection = (standaloneView = false) => {
     if (standaloneView) {
       const savedTotalQty = filteredSavedRows.reduce((acc, r) => acc + (r.qty || 1), 0)
@@ -1007,7 +997,6 @@ export default function ClassDamagePage() {
             </button>
           </div>
 
-          {/* แถบตัวกรอง วัน / เดือน / ปี */}
           <div
             className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 ${
               darkMode
@@ -1525,7 +1514,6 @@ export default function ClassDamagePage() {
         darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
       }`}
     >
-      {/* Modal แก้ไขรายการรอส่ง (ก่อนบันทึก) */}
       {editingItem && (
         <div
           role="dialog"
@@ -1678,7 +1666,6 @@ export default function ClassDamagePage() {
         </div>
       )}
 
-      {/* Modal แก้ไขรายการที่บันทึกแล้วในฐานข้อมูล */}
       {editingSavedRow && (
         <div
           role="dialog"
@@ -1843,7 +1830,6 @@ export default function ClassDamagePage() {
         </div>
       )}
 
-      {/* Modal ยืนยันการลบรายการที่บันทึกแล้ว */}
       {deletingSavedRow && (
         <div
           role="dialog"
@@ -1895,7 +1881,6 @@ export default function ClassDamagePage() {
         </div>
       )}
 
-      {/* Header & Navigation */}
       <header
         className={`sticky top-0 z-30 border-b transition-colors ${
           darkMode
@@ -2025,8 +2010,10 @@ export default function ClassDamagePage() {
               type="button"
               onClick={() => {
                 const now = new Date()
+                const yr = String(now.getFullYear())
                 setTodaySuffix(getCompactDateString(now))
                 setDocTimestamp(formatDateTimeDisplay(now))
+                setClientYear(yr)
                 void loadMasterProducts()
                 void loadSavedDamageRows()
               }}
@@ -2086,7 +2073,6 @@ export default function ClassDamagePage() {
                       บันทึกกล่องเสียหาย (Class Damage)
                     </h1>
 
-                    {/* Step 1: ต้องกรอกเลขที่เอกสารก่อน */}
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-extrabold text-purple-700 dark:text-purple-300">
                         1. เลขที่เอกสาร *:
@@ -2118,7 +2104,6 @@ export default function ClassDamagePage() {
               </div>
 
               <div className="mt-6 space-y-5">
-                {/* Step 2: เลือก Class */}
                 <div
                   className={`rounded-2xl border p-4 ${
                     !isDocReady
@@ -2181,7 +2166,6 @@ export default function ClassDamagePage() {
                   </div>
                 </div>
 
-                {/* Step 3 และ Step 4 */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label
@@ -2235,7 +2219,6 @@ export default function ClassDamagePage() {
                   </div>
                 </div>
 
-                {/* Step 5: Part Name */}
                 <div>
                   <label
                     htmlFor="damage-part-name"
@@ -2268,7 +2251,6 @@ export default function ClassDamagePage() {
                   </datalist>
                 </div>
 
-                {/* Remark เต็มแถว */}
                 <div>
                   <label
                     htmlFor="damage-remark"
@@ -2291,7 +2273,6 @@ export default function ClassDamagePage() {
                   />
                 </div>
 
-                {/* ปุ่มบันทึกรายการทั้งหมด */}
                 <div className="pt-2">
                   <button
                     type="button"
@@ -2316,7 +2297,6 @@ export default function ClassDamagePage() {
               </div>
             </section>
 
-            {/* ส่วน "รายการรอส่ง" ด้านล่าง */}
             {renderPendingListSection(false)}
           </>
         ) : (

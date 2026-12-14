@@ -79,6 +79,15 @@ function normalizeLookupKey(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+function dismissKeyboard(el?: HTMLElement | null) {
+  if (el && typeof el.blur === 'function') {
+    el.blur()
+  }
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
+  }
+}
+
 export default function ClassDamagePage() {
   const router = useRouter()
 
@@ -244,6 +253,7 @@ export default function ClassDamagePage() {
   const handleDocCodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      dismissKeyboard(e.currentTarget)
       if (!docCustomCode.trim()) {
         setFeedback({
           type: 'error',
@@ -346,6 +356,7 @@ export default function ClassDamagePage() {
     setServiceTag('')
     setPartName('')
     setRemark('')
+    dismissKeyboard(partNameInputRef.current)
     setFeedback({
       type: 'success',
       message: `เพิ่ม ${newRow.damageType} (${newRow.partName} · Type: ${matchedType || '-'}) เข้า "รายการรอส่ง" (1 QTY) แล้ว`,
@@ -367,6 +378,7 @@ export default function ClassDamagePage() {
         (opt) => normalizeLookupKey(opt) === matchedKey
       )
       if (isExactOption) {
+        dismissKeyboard(partNameInputRef.current)
         commitCompletedStepRow({ partName: val })
       }
     }
@@ -375,6 +387,7 @@ export default function ClassDamagePage() {
   const handleOrderKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      dismissKeyboard(e.currentTarget)
       serviceTagInputRef.current?.focus()
     }
   }
@@ -382,6 +395,7 @@ export default function ClassDamagePage() {
   const handleServiceTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      dismissKeyboard(e.currentTarget)
       partNameInputRef.current?.focus()
     }
   }
@@ -389,6 +403,7 @@ export default function ClassDamagePage() {
   const handlePartNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      dismissKeyboard(e.currentTarget)
       const added = commitCompletedStepRow({ partName })
       if (!added && isClassReady) {
         setFeedback({
@@ -446,6 +461,7 @@ export default function ClassDamagePage() {
       )
     )
     setEditingItem(null)
+    dismissKeyboard()
     setFeedback({
       type: 'success',
       message: 'อัปเดตรายการในรายการรอส่งเรียบร้อยแล้ว',
@@ -456,6 +472,7 @@ export default function ClassDamagePage() {
     if (items.length === 0 || submitting) return
     setSubmitting(true)
     setFeedback(null)
+    dismissKeyboard()
 
     try {
       const payload = items.map((row) => ({

@@ -489,16 +489,19 @@ export default function ClassDamagePage() {
     dismissKeyboard()
 
     try {
+      const nowIso = new Date().toISOString()
       const payload = items.map((row) => ({
+        id: row.id,
         doc_no: row.docNo,
-        damage_type: row.damageType,
         order_number: row.orderNumber || null,
         service_tag: row.serviceTag ? row.serviceTag.toUpperCase() : null,
         part_name: row.partName,
-        type_name: row.type || resolveTypeFromPartName(row.partName) || null,
+        type_carton: row.type || resolveTypeFromPartName(row.partName) || null,
         qty: 1,
         remark: row.remark || null,
+        status: row.damageType || 'PENDING',
         created_by: sessionUser?.username || 'system',
+        created_at: nowIso,
       }))
 
       const { error } = await supabase.from('class_damage').insert(payload)
@@ -560,7 +563,7 @@ export default function ClassDamagePage() {
         : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
     }`
 
-  // ส่วน "รายการรอส่ง" จัดวางให้สอดคล้องกับฟอร์ม receive / issue / move
+  // ส่วน "รายการรอส่ง" จัดวางให้สอดคล้องกับฟอร์ม receive / issue / move และตรึงคอลัมน์ "จัดการ" ด้านขวา
   const renderPendingListSection = (standaloneView = false) => (
     <section
       className={`rounded-3xl border p-5 sm:p-7 transition-colors ${
@@ -652,7 +655,7 @@ export default function ClassDamagePage() {
             <thead
               className={
                 darkMode
-                  ? 'bg-slate-800/90 text-slate-300'
+                  ? 'bg-slate-800/95 text-slate-300'
                   : 'bg-slate-50 text-slate-700'
               }
             >
@@ -681,7 +684,13 @@ export default function ClassDamagePage() {
                 <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
                   Remark
                 </th>
-                <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
+                <th
+                  className={`sticky right-0 z-10 px-3.5 py-3 font-extrabold text-center whitespace-nowrap border-l ${
+                    darkMode
+                      ? 'bg-slate-800 text-slate-200 border-slate-700 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
+                      : 'bg-slate-50 text-slate-700 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+                  }`}
+                >
                   จัดการ
                 </th>
               </tr>
@@ -693,11 +702,11 @@ export default function ClassDamagePage() {
                 return (
                   <tr
                     key={row.id}
-                    className={
+                    className={`group ${
                       darkMode
-                        ? 'hover:bg-slate-800/40 transition-colors'
-                        : 'hover:bg-slate-50/80 transition-colors'
-                    }
+                        ? 'bg-slate-900/95 hover:bg-slate-800/60 transition-colors'
+                        : 'bg-white hover:bg-slate-50/90 transition-colors'
+                    }`}
                   >
                     <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
                       {row.docNo}
@@ -723,7 +732,13 @@ export default function ClassDamagePage() {
                       {row.qty}
                     </td>
                     <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                    <td className="px-3.5 py-3 text-center whitespace-nowrap">
+                    <td
+                      className={`sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l transition-colors ${
+                        darkMode
+                          ? 'bg-slate-900 group-hover:bg-slate-800 border-slate-800 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
+                          : 'bg-white group-hover:bg-slate-50 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+                      }`}
+                    >
                       <div className="inline-flex items-center justify-center gap-1">
                         <button
                           type="button"

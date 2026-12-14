@@ -79,6 +79,8 @@ function pickStringField(row: Record<string, unknown>, keys: string[]): string {
 export default function ClassDamagePage() {
   const router = useRouter()
 
+  const docCodeInputRef = useRef<HTMLInputElement | null>(null)
+  const damageTypeSelectRef = useRef<HTMLSelectElement | null>(null)
   const orderInputRef = useRef<HTMLInputElement | null>(null)
   const serviceTagInputRef = useRef<HTMLInputElement | null>(null)
   const partNameInputRef = useRef<HTMLInputElement | null>(null)
@@ -89,16 +91,16 @@ export default function ClassDamagePage() {
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
 
   const [todaySuffix, setTodaySuffix] = useState('')
+  // Step 1: กรอกเลขที่เอกสารก่อน
   const [docCustomCode, setDocCustomCode] = useState('')
   const [docTimestamp, setDocTimestamp] = useState('')
 
-  // Step 1: เลือก Class1 หรือ Class2 ก่อน
+  // Step 2: เลือก Class1 หรือ Class2
   const [damageType, setDamageType] = useState<DamageClassType>('')
-  // Step 2 -> Step 3 -> Step 4
+  // Step 3 -> Step 4 -> Step 5
   const [orderNumber, setOrderNumber] = useState('')
   const [serviceTag, setServiceTag] = useState('')
   const [partName, setPartName] = useState('')
-  const [typeCarton, setTypeCarton] = useState('')
   const [remark, setRemark] = useState('')
 
   const [products, setProducts] = useState<ProductOption[]>([])
@@ -111,7 +113,10 @@ export default function ClassDamagePage() {
     message: string
   } | null>(null)
 
-  const isTypeSelected = damageType === 'Class1' || damageType === 'Class2'
+  // Step 1 ต้องกรอกเลขที่เอกสารก่อน
+  const isDocReady = docCustomCode.trim().length > 0
+  // Step 2 ต้องเลือก Class ต่อจาก Step 1
+  const isClassReady = isDocReady && (damageType === 'Class1' || damageType === 'Class2')
 
   const fullDocNumber = useMemo(() => {
     const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-')
@@ -138,6 +143,15 @@ export default function ClassDamagePage() {
     })
     return Array.from(setTypes)
   }, [products])
+
+  const resolveCartonFromPartName = (name: string): string => {
+    const target = name.trim().toLowerCase()
+    if (!target) return ''
+    const matched = products.find(
+      (p) => p.part_name && p.part_name.trim().toLowerCase() === target
+    )
+    return matched?.type_carton?.trim() || ''
+  }
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -232,16 +246,41 @@ export default function ClassDamagePage() {
     void loadMasterProducts()
   }, [])
 
-  const applyMatchedCarton = (val: string) => {
-    const matched = products.find(
-      (p) => p.part_name && p.part_name.trim().toLowerCase() === val.trim().toLowerCase()
-    )
-    if (matched?.type_carton) {
-      setTypeCarton(matched.type_carton)
+  const handleDocCodeChange = (val: string) => {
+    setDocCustomCode(val)
+    setFeedback(null)
+    if (!val.trim()) {
+      setDamageType('')
+      setOrderNumber('')
+      setServiceTag('')
+      setPartName('')
+      setRemark('')
+    }
+  }
+
+  const handleDocCodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (!docCustomCode.trim()) {
+        setFeedback({
+          type: 'error',
+          message: 'Step 1: กรุณากรอกเลขที่เอกสารก่อน',
+        })
+        return
+      }
+      damageTypeSelectRef.current?.focus()
     }
   }
 
   const handleDamageTypeChange = (nextType: DamageClassType) => {
+    if (!isDocReady) {
+      setFeedback({
+        type: 'error',
+        message: 'Step 1: กรุณากรอกเลขที่เอกสารก่อนเลือก Class',
+      })
+      return
+    }
+
     setDamageType(nextType)
     setFeedback(null)
     lastAutoSignatureRef.current = ''
@@ -250,7 +289,6 @@ export default function ClassDamagePage() {
       setOrderNumber('')
       setServiceTag('')
       setPartName('')
-      setTypeCarton('')
       setRemark('')
       return
     }
@@ -260,30 +298,37 @@ export default function ClassDamagePage() {
     }, 30)
   }
 
+  // เพิ่มเข้า "รายการรอส่ง" อัตโนมัติเมื่อครบ Step 1-5 แล้วเริ่มกรอกรายการถัดไปทันที
   const commitCompletedStepRow = (overrides?: {
     orderNumber?: string
     serviceTag?: string
     partName?: string
-    typeCarton?: string
     remark?: string
   }) => {
-    if (!isTypeSelected) return false
+    if (!isDocReady) {
+      setFeedback({
+        type: 'error',
+        message: 'Step 1: กรุณากรอกเลขที่เอกสารก่อน',
+      })
+      return false
+    }
+
+    if (!isClassReady || !damageType) {
+      setFeedback({
+        type: 'error',
+        message: 'Step 2: กรุณาเลือก Class1 หรือ Class2 ก่อน',
+      })
+      return false
+    }
 
     const nextOrder = (overrides?.orderNumber ?? orderNumber).trim()
     const nextTag = (overrides?.serviceTag ?? serviceTag).trim()
     const nextPart = (overrides?.partName ?? partName).trim()
-    const nextCarton = (overrides?.typeCarton ?? typeCarton).trim()
     const nextRemark = (overrides?.remark ?? remark).trim()
 
     if (!nextOrder || !nextTag || !nextPart) {
       return false
     }
-
-    const signature = `${damageType}|${nextOrder}|${nextTag}|${nextPart}|${docCustomCode.trim()}`
-    if (lastAutoSignatureRef.current === signature) {
-      return false
-    }
-    lastAutoSignatureRef.current = signature
 
     const now = new Date()
     const currentSuffix = getCompactDateString(now)
@@ -291,8 +336,15 @@ export default function ClassDamagePage() {
     setTodaySuffix(currentSuffix)
     setDocTimestamp(currentDisplay)
 
-    const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-') || 'DRAFT'
+    const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-')
     const resolvedDocNo = `${DOC_PREFIX}${cleanedMiddle}-${currentSuffix}`
+    const matchedCarton = resolveCartonFromPartName(nextPart)
+
+    const signature = `${resolvedDocNo}|${damageType}|${nextOrder}|${nextTag}|${nextPart}`
+    if (lastAutoSignatureRef.current === signature) {
+      return false
+    }
+    lastAutoSignatureRef.current = signature
 
     const newRow: DamageItemRow = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -301,7 +353,7 @@ export default function ClassDamagePage() {
       orderNumber: nextOrder,
       serviceTag: nextTag,
       partName: nextPart,
-      typeCarton: nextCarton,
+      typeCarton: matchedCarton,
       qty: 1,
       remark: nextRemark,
       createdAt: currentDisplay,
@@ -311,7 +363,6 @@ export default function ClassDamagePage() {
     setOrderNumber('')
     setServiceTag('')
     setPartName('')
-    setTypeCarton('')
     setRemark('')
     setFeedback({
       type: 'success',
@@ -328,23 +379,12 @@ export default function ClassDamagePage() {
 
   const handlePartNameChange = (val: string) => {
     setPartName(val)
-    const matched = products.find(
-      (p) => p.part_name && p.part_name.trim().toLowerCase() === val.trim().toLowerCase()
-    )
-    const resolvedCarton = matched?.type_carton || typeCarton
-    if (matched?.type_carton) {
-      setTypeCarton(matched.type_carton)
-    }
-
-    if (orderNumber.trim() && serviceTag.trim() && val.trim()) {
+    if (isClassReady && orderNumber.trim() && serviceTag.trim() && val.trim()) {
       const isExactOption = partNameOptions.some(
         (opt) => opt.toLowerCase() === val.trim().toLowerCase()
       )
       if (isExactOption) {
-        commitCompletedStepRow({
-          partName: val,
-          typeCarton: resolvedCarton,
-        })
+        commitCompletedStepRow({ partName: val })
       }
     }
   }
@@ -366,13 +406,12 @@ export default function ClassDamagePage() {
   const handlePartNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
-      applyMatchedCarton(partName)
       const added = commitCompletedStepRow({ partName })
-      if (!added) {
+      if (!added && isClassReady) {
         setFeedback({
           type: 'error',
           message:
-            'กรุณากรอกให้ครบ Step 2 (Order_Number), Step 3 (Service_Tag) และ Step 4 (Part Name)',
+            'กรุณากรอกให้ครบ Step 3 (Order_Number), Step 4 (Service_Tag) และ Step 5 (Part Name)',
         })
       }
     }
@@ -402,6 +441,9 @@ export default function ClassDamagePage() {
       return
     }
 
+    const syncedCarton =
+      resolveCartonFromPartName(cleanPart) || editingItem.typeCarton.trim()
+
     setItems((prev) =>
       prev.map((row) =>
         row.id === editingItem.id
@@ -410,7 +452,7 @@ export default function ClassDamagePage() {
               orderNumber: editingItem.orderNumber.trim(),
               serviceTag: editingItem.serviceTag.trim(),
               partName: cleanPart,
-              typeCarton: editingItem.typeCarton.trim(),
+              typeCarton: syncedCarton,
               remark: editingItem.remark.trim(),
               qty: 1,
             }
@@ -436,7 +478,7 @@ export default function ClassDamagePage() {
         order_number: row.orderNumber || null,
         service_tag: row.serviceTag || null,
         part_name: row.partName,
-        type_carton: row.typeCarton || null,
+        type_carton: row.typeCarton || resolveCartonFromPartName(row.partName) || null,
         qty: 1,
         remark: row.remark || null,
         created_by: sessionUser?.username || 'system',
@@ -467,7 +509,6 @@ export default function ClassDamagePage() {
       setOrderNumber('')
       setServiceTag('')
       setPartName('')
-      setTypeCarton('')
       setRemark('')
       lastAutoSignatureRef.current = ''
       setActiveTab('list')
@@ -522,7 +563,7 @@ export default function ClassDamagePage() {
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}
           >
-            กรอก Step 2 → 3 → 4 ครบแล้วระบบจะเพิ่มเข้ารายการรอส่งอัตโนมัติ (1 QTY/รายการ)
+            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Type Carton ดึงจาก Part Name)
           </p>
         </div>
 
@@ -564,7 +605,7 @@ export default function ClassDamagePage() {
               : 'border-slate-200 text-slate-500'
           }`}
         >
-          ยังไม่มีรายการรอส่ง — เลือก Class (Step 1) แล้วกรอก Step 2, 3, 4 เพื่อให้เพิ่มอัตโนมัติ
+          ยังไม่มีรายการรอส่ง — กรอก Step 1 เลขที่เอกสารก่อน แล้วทำ Step 2, 3, 4, 5 ตามลำดับ
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
@@ -577,11 +618,11 @@ export default function ClassDamagePage() {
               }
             >
               <tr>
-                <th className="px-3.5 py-3 font-extrabold">เลขที่เอกสาร</th>
-                <th className="px-3.5 py-3 font-extrabold">Type</th>
-                <th className="px-3.5 py-3 font-extrabold">2. Order_Number</th>
-                <th className="px-3.5 py-3 font-extrabold">3. Service_Tag</th>
-                <th className="px-3.5 py-3 font-extrabold">4. Part Name</th>
+                <th className="px-3.5 py-3 font-extrabold">1. เลขที่เอกสาร</th>
+                <th className="px-3.5 py-3 font-extrabold">2. Class</th>
+                <th className="px-3.5 py-3 font-extrabold">3. Order_Number</th>
+                <th className="px-3.5 py-3 font-extrabold">4. Service_Tag</th>
+                <th className="px-3.5 py-3 font-extrabold">5. Part Name</th>
                 <th className="px-3.5 py-3 font-extrabold">Type Carton</th>
                 <th className="px-3.5 py-3 font-extrabold text-center">QTY</th>
                 <th className="px-3.5 py-3 font-extrabold">Remark</th>
@@ -602,10 +643,11 @@ export default function ClassDamagePage() {
                   <td className="px-3.5 py-3 font-semibold">{row.orderNumber || '-'}</td>
                   <td className="px-3.5 py-3 font-semibold">{row.serviceTag || '-'}</td>
                   <td className="px-3.5 py-3 font-bold">{row.partName}</td>
-                  <td className="px-3.5 py-3">{row.typeCarton || '-'}</td>
+                  <td className="px-3.5 py-3 font-semibold">
+                    {row.typeCarton || resolveCartonFromPartName(row.partName) || '-'}
+                  </td>
                   <td className="px-3.5 py-3 text-center font-extrabold">{row.qty}</td>
                   <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                  {/* กรอบสีเขียว: มีปุ่มแก้ไขคู่กับปุ่มลบ */}
                   <td className="px-3.5 py-3 text-center">
                     <div className="inline-flex items-center justify-center gap-1">
                       <button
@@ -673,7 +715,7 @@ export default function ClassDamagePage() {
             <form onSubmit={handleSaveEditItem} className="mt-4 space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-extrabold mb-1">Type</label>
+                  <label className="block text-xs font-extrabold mb-1">Class</label>
                   <select
                     value={editingItem.damageType}
                     onChange={(e) =>
@@ -729,16 +771,11 @@ export default function ClassDamagePage() {
                     value={editingItem.partName}
                     onChange={(e) => {
                       const nextVal = e.target.value
-                      const matched = products.find(
-                        (p) =>
-                          p.part_name &&
-                          p.part_name.trim().toLowerCase() ===
-                            nextVal.trim().toLowerCase()
-                      )
+                      const syncedCarton = resolveCartonFromPartName(nextVal)
                       setEditingItem({
                         ...editingItem,
                         partName: nextVal,
-                        typeCarton: matched?.type_carton || editingItem.typeCarton,
+                        typeCarton: syncedCarton || editingItem.typeCarton,
                       })
                     }}
                     className={inputClass(false)}
@@ -749,7 +786,7 @@ export default function ClassDamagePage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Type Carton
+                    Type Carton (จาก Part Name)
                   </label>
                   <input
                     type="text"
@@ -986,18 +1023,21 @@ export default function ClassDamagePage() {
                       บันทึกกล่องเสียหาย (Class Damage)
                     </h1>
 
+                    {/* Step 1: ต้องกรอกเลขที่เอกสารก่อน */}
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-bold text-slate-500 dark:text-slate-400">
-                        เลขที่เอกสาร:
+                      <span className="font-extrabold text-purple-700 dark:text-purple-300">
+                        1. เลขที่เอกสาร *:
                       </span>
                       <div className="inline-flex items-center rounded-xl border-2 border-purple-500 bg-purple-50/70 px-2.5 py-1 font-mono text-xs font-extrabold text-purple-900 dark:bg-purple-950/50 dark:text-purple-200">
                         <span>{DOC_PREFIX}</span>
                         <input
+                          ref={docCodeInputRef}
                           type="text"
                           value={docCustomCode}
-                          onChange={(e) => setDocCustomCode(e.target.value)}
+                          onChange={(e) => handleDocCodeChange(e.target.value)}
+                          onKeyDown={handleDocCodeKeyDown}
                           placeholder="กรอกเอง"
-                          aria-label="กรอกส่วนกลางเลขที่เอกสาร"
+                          aria-label="Step 1 กรอกเลขที่เอกสาร"
                           className="w-24 bg-transparent px-1 text-center font-mono text-xs font-extrabold text-purple-700 placeholder:text-purple-400 outline-none dark:text-purple-300"
                         />
                         <span>-{todaySuffix || 'YYYYMMDD'}</span>
@@ -1015,10 +1055,14 @@ export default function ClassDamagePage() {
               </div>
 
               <div className="mt-6 space-y-5">
-                {/* Step 1: เลือก Class */}
+                {/* Step 2: เลือก Class (ปลดล็อกเมื่อกรอก Step 1 แล้ว) */}
                 <div
                   className={`rounded-2xl border p-4 ${
-                    isTypeSelected
+                    !isDocReady
+                      ? darkMode
+                        ? 'border-slate-800 bg-slate-900/40 opacity-75'
+                        : 'border-slate-200 bg-slate-50/80 opacity-75'
+                      : isClassReady
                       ? darkMode
                         ? 'border-emerald-700/60 bg-emerald-950/20'
                         : 'border-emerald-200 bg-emerald-50/40'
@@ -1033,29 +1077,37 @@ export default function ClassDamagePage() {
                         htmlFor="damage-type-select"
                         className="block text-xs font-extrabold"
                       >
-                        1. Type (เลือก Class) <span className="text-rose-500">*</span>
+                        2. Class (ประเภทความเสียหาย) <span className="text-rose-500">*</span>
                       </label>
                       <p
                         className={`mt-0.5 text-[11px] ${
                           darkMode ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
-                        {isTypeSelected
-                          ? `เลือก ${damageType} แล้ว → กรอก Step 2 (Order_Number) → Step 3 (Service_Tag) → Step 4 (Part Name) ระบบจะเพิ่มเข้ารายการรอส่ง (1 QTY) อัตโนมัติ`
-                          : 'เลือก Class1 หรือ Class2 ก่อน เพื่อปลดล็อก Step 2, 3, 4'}
+                        {!isDocReady
+                          ? 'กรุณากรอก 1. เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
+                          : isClassReady
+                          ? `เลือก ${damageType} แล้ว → กรอก 3. Order_Number → 4. Service_Tag → 5. Part Name ระบบจะเพิ่มเข้ารายการรอส่ง (1 QTY) อัตโนมัติ`
+                          : 'เลือก Class1 หรือ Class2 เพื่อทำ Step 3, 4, 5 ตามลำดับ'}
                       </p>
                     </div>
 
                     <select
+                      ref={damageTypeSelectRef}
                       id="damage-type-select"
+                      disabled={!isDocReady}
                       value={damageType}
                       onChange={(e) =>
                         handleDamageTypeChange(e.target.value as DamageClassType)
                       }
-                      className={`w-full sm:w-56 rounded-xl border px-3.5 py-2.5 text-sm font-extrabold outline-none transition cursor-pointer ${
-                        darkMode
-                          ? 'bg-slate-900 border-slate-700 text-slate-100 focus:border-emerald-500'
-                          : 'bg-white border-slate-300 text-slate-800 focus:border-emerald-500'
+                      className={`w-full sm:w-56 rounded-xl border px-3.5 py-2.5 text-sm font-extrabold outline-none transition ${
+                        !isDocReady
+                          ? darkMode
+                            ? 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
+                            : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                          : darkMode
+                          ? 'bg-slate-900 border-slate-700 text-slate-100 focus:border-emerald-500 cursor-pointer'
+                          : 'bg-white border-slate-300 text-slate-800 focus:border-emerald-500 cursor-pointer'
                       }`}
                     >
                       <option value="">-- เลือก Class --</option>
@@ -1065,29 +1117,29 @@ export default function ClassDamagePage() {
                   </div>
                 </div>
 
-                {/* Step 2 และ Step 3 */}
+                {/* Step 3 และ Step 4 */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor="damage-order-number"
                       className="block text-xs font-extrabold mb-1.5"
                     >
-                      2. Order_Number <span className="text-rose-500">*</span>
+                      3. Order_Number <span className="text-rose-500">*</span>
                     </label>
                     <input
                       ref={orderInputRef}
                       id="damage-order-number"
                       type="text"
-                      disabled={!isTypeSelected}
+                      disabled={!isClassReady}
                       value={orderNumber}
                       onChange={(e) => setOrderNumber(e.target.value)}
                       onKeyDown={handleOrderKeyDown}
                       placeholder={
-                        isTypeSelected
+                        isClassReady
                           ? 'ระบุ Order Number แล้วกด Enter'
-                          : 'เลือก Class ก่อน...'
+                          : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={inputClass(!isTypeSelected)}
+                      className={inputClass(!isClassReady)}
                     />
                   </div>
 
@@ -1096,86 +1148,61 @@ export default function ClassDamagePage() {
                       htmlFor="damage-service-tag"
                       className="block text-xs font-extrabold mb-1.5"
                     >
-                      3. Service_Tag <span className="text-rose-500">*</span>
+                      4. Service_Tag <span className="text-rose-500">*</span>
                     </label>
                     <input
                       ref={serviceTagInputRef}
                       id="damage-service-tag"
                       type="text"
-                      disabled={!isTypeSelected}
+                      disabled={!isClassReady}
                       value={serviceTag}
                       onChange={(e) => setServiceTag(e.target.value)}
                       onKeyDown={handleServiceTagKeyDown}
                       placeholder={
-                        isTypeSelected
+                        isClassReady
                           ? 'ระบุ Service Tag แล้วกด Enter'
-                          : 'เลือก Class ก่อน...'
+                          : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={inputClass(!isTypeSelected)}
+                      className={inputClass(!isClassReady)}
                     />
                   </div>
                 </div>
 
-                {/* กรอบสีเหลือง: Step 4 Part Name และ Type Carton */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 rounded-2xl border-2 border-amber-400 p-3.5">
-                  <div>
-                    <label
-                      htmlFor="damage-part-name"
-                      className="block text-xs font-extrabold mb-1.5"
-                    >
-                      4. Part Name (จบ Step แล้วเพิ่มอัตโนมัติ){' '}
-                      <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      ref={partNameInputRef}
-                      id="damage-part-name"
-                      type="text"
-                      list="damage-part-name-list"
-                      disabled={!isTypeSelected}
-                      value={partName}
-                      onChange={(e) => handlePartNameChange(e.target.value)}
-                      onKeyDown={handlePartNameKeyDown}
-                      placeholder={
-                        isTypeSelected
-                          ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'
-                          : 'เลือก Class ก่อน...'
-                      }
-                      className={inputClass(!isTypeSelected)}
-                    />
-                    <datalist id="damage-part-name-list">
-                      {partNameOptions.map((name) => (
-                        <option key={name} value={name} />
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="damage-type-carton"
-                      className="block text-xs font-extrabold mb-1.5"
-                    >
-                      Type Carton
-                    </label>
-                    <input
-                      id="damage-type-carton"
-                      type="text"
-                      list="damage-type-carton-list"
-                      disabled={!isTypeSelected}
-                      value={typeCarton}
-                      onChange={(e) => setTypeCarton(e.target.value)}
-                      placeholder={
-                        isTypeSelected
-                          ? 'ระบุหรือเลือก Type Carton...'
-                          : 'เลือก Class ก่อน...'
-                      }
-                      className={inputClass(!isTypeSelected)}
-                    />
-                    <datalist id="damage-type-carton-list">
-                      {cartonTypeOptions.map((cType) => (
-                        <option key={cType} value={cType} />
-                      ))}
-                    </datalist>
-                  </div>
+                {/* Step 5: Part Name (เอาช่อง Type Carton ออก เพราะดึงไปแสดงที่รายการรอส่งจาก Part Name) */}
+                <div>
+                  <label
+                    htmlFor="damage-part-name"
+                    className="block text-xs font-extrabold mb-1.5"
+                  >
+                    5. Part Name (จบ Step แล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ){' '}
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    ref={partNameInputRef}
+                    id="damage-part-name"
+                    type="text"
+                    list="damage-part-name-list"
+                    disabled={!isClassReady}
+                    value={partName}
+                    onChange={(e) => handlePartNameChange(e.target.value)}
+                    onKeyDown={handlePartNameKeyDown}
+                    placeholder={
+                      isClassReady
+                        ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'
+                        : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
+                    }
+                    className={inputClass(!isClassReady)}
+                  />
+                  <datalist id="damage-part-name-list">
+                    {partNameOptions.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                  <datalist id="damage-type-carton-list">
+                    {cartonTypeOptions.map((cType) => (
+                      <option key={cType} value={cType} />
+                    ))}
+                  </datalist>
                 </div>
 
                 {/* Remark เต็มแถว */}
@@ -1189,15 +1216,15 @@ export default function ClassDamagePage() {
                   <input
                     id="damage-remark"
                     type="text"
-                    disabled={!isTypeSelected}
+                    disabled={!isClassReady}
                     value={remark}
                     onChange={(e) => setRemark(e.target.value)}
                     placeholder={
-                      isTypeSelected
+                      isClassReady
                         ? 'เช่น กล่องฉีกขาด, เปียกน้ำ, บุบเสียหาย (ถ้ามี)'
-                        : 'เลือก Class ก่อน...'
+                        : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                     }
-                    className={inputClass(!isTypeSelected)}
+                    className={inputClass(!isClassReady)}
                   />
                 </div>
 
@@ -1226,7 +1253,7 @@ export default function ClassDamagePage() {
               </div>
             </section>
 
-            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" ทันที */}
+            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" พร้อมคอลัมน์ Type Carton จาก Part Name */}
             {renderPendingListSection(false)}
           </>
         ) : (

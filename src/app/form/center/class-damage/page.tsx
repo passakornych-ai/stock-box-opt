@@ -925,7 +925,7 @@ export default function ClassDamagePage() {
   const handleLogout = () => {
     localStorage.removeItem(MAIN_SESSION_KEY)
     localStorage.removeItem(CENTER_SESSION_KEY)
-    router.replace('/login')
+    router.replace('/form/center/login')
   }
 
   const totalQty = useMemo(() => items.length, [items])

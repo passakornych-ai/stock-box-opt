@@ -88,6 +88,16 @@ function dismissKeyboard(el?: HTMLElement | null) {
   }
 }
 
+function scrollFieldIntoView(el?: HTMLElement | null) {
+  if (!el || typeof window === 'undefined') return
+  window.setTimeout(() => {
+    el.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+  }, 250)
+}
+
 export default function ClassDamagePage() {
   const router = useRouter()
 
@@ -288,6 +298,7 @@ export default function ClassDamagePage() {
 
     window.setTimeout(() => {
       orderInputRef.current?.focus()
+      scrollFieldIntoView(orderInputRef.current)
     }, 30)
   }
 
@@ -365,6 +376,7 @@ export default function ClassDamagePage() {
     window.setTimeout(() => {
       lastAutoSignatureRef.current = ''
       orderInputRef.current?.focus()
+      scrollFieldIntoView(orderInputRef.current)
     }, 50)
 
     return true
@@ -389,6 +401,7 @@ export default function ClassDamagePage() {
       e.preventDefault()
       dismissKeyboard(e.currentTarget)
       serviceTagInputRef.current?.focus()
+      scrollFieldIntoView(serviceTagInputRef.current)
     }
   }
 
@@ -397,6 +410,7 @@ export default function ClassDamagePage() {
       e.preventDefault()
       dismissKeyboard(e.currentTarget)
       partNameInputRef.current?.focus()
+      scrollFieldIntoView(partNameInputRef.current)
     }
   }
 
@@ -546,33 +560,49 @@ export default function ClassDamagePage() {
         : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
     }`
 
+  // ส่วน "รายการรอส่ง" จัดวางให้สอดคล้องกับฟอร์ม receive / issue / move
   const renderPendingListSection = (standaloneView = false) => (
     <section
-      className={`rounded-3xl border p-6 sm:p-8 transition-colors ${
-        standaloneView
-          ? darkMode
-            ? 'bg-slate-900/95 border-slate-800 shadow-xl'
-            : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
-          : darkMode
-          ? 'bg-slate-900/95 border-rose-500/70 shadow-xl'
-          : 'bg-white border-2 border-rose-500 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
+      className={`rounded-3xl border p-5 sm:p-7 transition-colors ${
+        darkMode
+          ? 'bg-slate-900/95 border-slate-800 shadow-xl'
+          : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h2 className="text-lg font-black">
-            รายการรอส่ง ({items.length} รายการ · รวม {totalQty} QTY)
-          </h2>
-          <p
-            className={`text-xs mt-0.5 ${
-              darkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
-            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Service Tag ตัวใหญ่ · ดึง type_name จาก Part Name)
-          </p>
+      <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
+            <Layers size={18} />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base sm:text-lg font-black tracking-tight">
+                รายการรอส่ง
+              </h2>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                  darkMode
+                    ? 'bg-slate-800 text-slate-200'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {items.length} รายการ
+              </span>
+              <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                รวม {totalQty} QTY
+              </span>
+            </div>
+            <p
+              className={`text-xs mt-0.5 ${
+                darkMode ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              ตรวจสอบข้อมูลก่อนบันทึกลงฐานข้อมูล · Service Tag ตัวพิมพ์ใหญ่ · Type อ้างอิงจาก products
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {standaloneView && (
             <button
               type="button"
@@ -593,10 +623,14 @@ export default function ClassDamagePage() {
               type="button"
               onClick={() => void handleSaveAll()}
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
             >
               <Save size={14} />
-              <span>บันทึกรายการทั้งหมด ({items.length})</span>
+              <span>
+                {submitting
+                  ? 'กำลังบันทึก...'
+                  : `บันทึกรายการทั้งหมด (${items.length})`}
+              </span>
             </button>
           )}
         </div>
@@ -604,16 +638,16 @@ export default function ClassDamagePage() {
 
       {items.length === 0 ? (
         <div
-          className={`rounded-2xl border border-dashed py-10 text-center text-xs sm:text-sm font-bold ${
+          className={`mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold ${
             darkMode
-              ? 'border-slate-800 text-slate-400'
-              : 'border-slate-200 text-slate-500'
+              ? 'border-slate-800 bg-slate-950/40 text-slate-400'
+              : 'border-slate-200 bg-slate-50/60 text-slate-500'
           }`}
         >
-          ยังไม่มีรายการรอส่ง — กรอก Step 1 เลขที่เอกสารก่อน แล้วทำ Step 2, 3, 4, 5 ตามลำดับ
+          ยังไม่มีรายการรอส่ง — กรอก 1. เลขที่เอกสาร แล้วเลือก 2. Class และกรอก 3. Order_Number → 4. Service_Tag → 5. Part Name
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead
               className={
@@ -623,39 +657,73 @@ export default function ClassDamagePage() {
               }
             >
               <tr>
-                <th className="px-3.5 py-3 font-extrabold">1. เลขที่เอกสาร</th>
-                <th className="px-3.5 py-3 font-extrabold">2. Class</th>
-                <th className="px-3.5 py-3 font-extrabold">3. Order_Number</th>
-                <th className="px-3.5 py-3 font-extrabold">4. Service_Tag</th>
-                <th className="px-3.5 py-3 font-extrabold">5. Part Name</th>
-                <th className="px-3.5 py-3 font-extrabold">Type</th>
-                <th className="px-3.5 py-3 font-extrabold text-center">QTY</th>
-                <th className="px-3.5 py-3 font-extrabold">Remark</th>
-                <th className="px-3.5 py-3 font-extrabold text-center">จัดการ</th>
+                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                  1. เลขที่เอกสาร
+                </th>
+                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                  2. Class
+                </th>
+                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                  3. Order_Number
+                </th>
+                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                  4. Service_Tag
+                </th>
+                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                  5. Part Name
+                </th>
+                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                  Type
+                </th>
+                <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
+                  QTY
+                </th>
+                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                  Remark
+                </th>
+                <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
+                  จัดการ
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
               {items.map((row) => {
-                const displayType = row.type || resolveTypeFromPartName(row.partName) || '-'
+                const displayType =
+                  row.type || resolveTypeFromPartName(row.partName) || '-'
                 return (
-                  <tr key={row.id}>
-                    <td className="px-3.5 py-3 font-mono text-xs font-bold">
+                  <tr
+                    key={row.id}
+                    className={
+                      darkMode
+                        ? 'hover:bg-slate-800/40 transition-colors'
+                        : 'hover:bg-slate-50/80 transition-colors'
+                    }
+                  >
+                    <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
                       {row.docNo}
                     </td>
-                    <td className="px-3.5 py-3">
+                    <td className="px-3.5 py-3 whitespace-nowrap">
                       <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
                         {row.damageType}
                       </span>
                     </td>
-                    <td className="px-3.5 py-3 font-semibold">{row.orderNumber || '-'}</td>
-                    <td className="px-3.5 py-3 font-semibold uppercase">
+                    <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                      {row.orderNumber || '-'}
+                    </td>
+                    <td className="px-3.5 py-3 font-semibold uppercase whitespace-nowrap">
                       {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
                     </td>
-                    <td className="px-3.5 py-3 font-bold">{row.partName}</td>
-                    <td className="px-3.5 py-3 font-semibold">{displayType}</td>
-                    <td className="px-3.5 py-3 text-center font-extrabold">{row.qty}</td>
+                    <td className="px-3.5 py-3 font-bold whitespace-nowrap">
+                      {row.partName}
+                    </td>
+                    <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                      {displayType}
+                    </td>
+                    <td className="px-3.5 py-3 text-center font-extrabold whitespace-nowrap">
+                      {row.qty}
+                    </td>
                     <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                    <td className="px-3.5 py-3 text-center">
+                    <td className="px-3.5 py-3 text-center whitespace-nowrap">
                       <div className="inline-flex items-center justify-center gap-1">
                         <button
                           type="button"
@@ -1087,7 +1155,8 @@ export default function ClassDamagePage() {
                         htmlFor="damage-type-select"
                         className="block text-xs font-extrabold"
                       >
-                        2. Class (ประเภทความเสียหาย) <span className="text-rose-500">*</span>
+                        2. Class (ประเภทความเสียหาย){' '}
+                        <span className="text-rose-500">*</span>
                       </label>
                       <p
                         className={`mt-0.5 text-[11px] ${
@@ -1143,13 +1212,14 @@ export default function ClassDamagePage() {
                       disabled={!isClassReady}
                       value={orderNumber}
                       onChange={(e) => setOrderNumber(e.target.value)}
+                      onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                       onKeyDown={handleOrderKeyDown}
                       placeholder={
                         isClassReady
                           ? 'ระบุ Order Number แล้วกด Enter'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={inputClass(!isClassReady)}
+                      className={`${inputClass(!isClassReady)} scroll-mt-28`}
                     />
                   </div>
 
@@ -1158,7 +1228,8 @@ export default function ClassDamagePage() {
                       htmlFor="damage-service-tag"
                       className="block text-xs font-extrabold mb-1.5"
                     >
-                      4. Service_Tag (ตัวพิมพ์ใหญ่) <span className="text-rose-500">*</span>
+                      4. Service_Tag (ตัวพิมพ์ใหญ่){' '}
+                      <span className="text-rose-500">*</span>
                     </label>
                     <input
                       ref={serviceTagInputRef}
@@ -1167,13 +1238,14 @@ export default function ClassDamagePage() {
                       disabled={!isClassReady}
                       value={serviceTag}
                       onChange={(e) => setServiceTag(e.target.value.toUpperCase())}
+                      onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                       onKeyDown={handleServiceTagKeyDown}
                       placeholder={
                         isClassReady
                           ? 'ระบุ Service Tag (ตัวใหญ่) แล้วกด Enter'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={inputClass(!isClassReady, true)}
+                      className={`${inputClass(!isClassReady, true)} scroll-mt-28`}
                     />
                   </div>
                 </div>
@@ -1195,13 +1267,14 @@ export default function ClassDamagePage() {
                     disabled={!isClassReady}
                     value={partName}
                     onChange={(e) => handlePartNameChange(e.target.value)}
+                    onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                     onKeyDown={handlePartNameKeyDown}
                     placeholder={
                       isClassReady
                         ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'
                         : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                     }
-                    className={inputClass(!isClassReady)}
+                    className={`${inputClass(!isClassReady)} scroll-mt-28`}
                   />
                   <datalist id="damage-part-name-list">
                     {partNameOptions.map((name) => (
@@ -1258,7 +1331,7 @@ export default function ClassDamagePage() {
               </div>
             </section>
 
-            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" พร้อมคอลัมน์ Type จาก type_name */}
+            {/* ส่วน "รายการรอส่ง" ด้านล่าง */}
             {renderPendingListSection(false)}
           </>
         ) : (

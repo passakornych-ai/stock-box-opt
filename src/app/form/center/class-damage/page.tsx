@@ -5,15 +5,16 @@ import { useRouter } from 'next/navigation'
 import * as XLSX from 'xlsx'
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpDown,
   Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Download,
-  Home,
   Layers,
-  LogOut,
   Moon,
   Pencil,
   Plus,
@@ -31,10 +32,20 @@ import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/the
 const supabase = createClient()
 const MAIN_SESSION_KEY = 'fifo_session_user'
 const CENTER_SESSION_KEY = 'form_center_session_user'
+const DRAFT_STORAGE_KEY = 'class_damage_pending_draft_v1'
 const DOC_PREFIX = 'DM-PN-'
 
 type DamageClassType = '' | 'Class1' | 'Class2'
 type DateFilterMode = 'all' | 'day' | 'month' | 'year'
+type SortColumn =
+  | 'order_number'
+  | 'service_tag'
+  | 'part_name'
+  | 'type_carton'
+  | 'qty'
+  | 'remark'
+  | 'status'
+type SortDirection = 'none' | 'asc' | 'desc'
 
 interface ProductRow {
   product_id?: string | null
@@ -85,6 +96,16 @@ interface EditingSavedDamageRow {
   serviceTag: string
   partName: string
   type: string
+  remark: string
+}
+
+interface StoredClassDamageDraft {
+  items: DamageItemRow[]
+  docCustomCode: string
+  damageType: DamageClassType
+  orderNumber: string
+  serviceTag: string
+  partName: string
   remark: string
 }
 
@@ -173,6 +194,58 @@ function extractRowIsoDate(row: SavedDamageRow): string {
   return ''
 }
 
+function getRowSortValue(row: SavedDamageRow, col: SortColumn): string | number {
+  switch (col) {
+    case 'order_number':
+      return (row.order_number || '').trim().toLowerCase()
+    case 'service_tag':
+      return (row.service_tag || '').trim().toUpperCase()
+    case 'part_name':
+      return (row.part_name || '').trim().toLowerCase()
+    case 'type_carton':
+      return (row.type_carton || '').trim().toLowerCase()
+    case 'qty':
+      return row.qty ?? 1
+    case 'remark':
+      return formatRemarkDash(row.remark).toLowerCase()
+    case 'status':
+      return normalizeClassLabel(row.status, row.remark)
+    default:
+      return ''
+  }
+}
+
+function compareSortValues(
+  a: string | number,
+  b: string | number,
+  direction: Exclude<SortDirection, 'none'>
+): number {
+  let result = 0
+  if (typeof a === 'number' && typeof b === 'number') {
+    result = a - b
+  } else {
+    result = String(a).localeCompare(String(b), undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    })
+  }
+  return direction === 'asc' ? result : -result
+}
+
+function lockPortraitOrientation(): void {
+  if (typeof window === 'undefined') return
+  const orient = window.screen?.orientation as
+    | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
+    | undefined
+  if (!orient || typeof orient.lock !== 'function') return
+
+  void orient.lock('portrait-primary').catch(() => {
+    void orient.lock?.('portrait').catch(() => {
+      // Ignore when browser or non-fullscreen context blocks orientation lock
+    })
+  })
+}
+
 function dismissKeyboard(el?: HTMLElement | null) {
   if (el && typeof el.blur === 'function') {
     el.blur()
@@ -201,9 +274,10 @@ export default function ClassDamagePage() {
   const serviceTagInputRef = useRef<HTMLInputElement | null>(null)
   const partNameInputRef = useRef<HTMLInputElement | null>(null)
   const lastAutoSignatureRef = useRef<string>('')
+  const draftHydratedRef = useRef<boolean>(false)
 
   const [darkMode, setDarkMode] = useState(false)
-  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null)
+  const [, setSessionUser] = useState<SessionUser | null>(null)
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
 
   const [todaySuffix, setTodaySuffix] = useState('')
@@ -220,6 +294,10 @@ export default function ClassDamagePage() {
   const [items, setItems] = useState<DamageItemRow[]>([])
   const [savedRows, setSavedRows] = useState<SavedDamageRow[]>([])
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({})
+
+  // การเรียงลำดับคอลัมน์ในตารางด้านในเลขที่เอกสาร
+  const [sortColumn, setSortColumn] = useState<SortColumn | null>(null)
+  const [sortDirection, setSortDirection] = useState<SortDirection>('none')
 
   const [filterMode, setFilterMode] = useState<DateFilterMode>('all')
   const [filterDay, setFilterDay] = useState('')
@@ -359,12 +437,34 @@ export default function ClassDamagePage() {
       }
     }
 
-    return groups
-  }, [filteredSavedRows])
+    if (!sortColumn || sortDirection === 'none') {
+      return groups
+    }
 
+    return groups.map((group) => {
+      const sortedRows = [...group.rows].sort((a, b) =>
+        compareSortValues(
+          getRowSortValue(a, sortColumn),
+          getRowSortValue(b, sortColumn),
+          sortDirection
+        )
+      )
+      return {
+        ...group,
+        rows: sortedRows,
+      }
+    })
+  }, [filteredSavedRows, sortColumn, sortDirection])
+
+  // กู้คืนงานที่ค้างใน "รายการรอส่ง" และ draft ฟอร์มเมื่อเปิดแอป/หน้าใหม่
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
+
+    lockPortraitOrientation()
+    const handleOrientationChange = () => lockPortraitOrientation()
+    window.addEventListener('orientationchange', handleOrientationChange)
+    window.screen?.orientation?.addEventListener?.('change', handleOrientationChange)
 
     const now = new Date()
     const yr = String(now.getFullYear())
@@ -376,18 +476,91 @@ export default function ClassDamagePage() {
     setClientYear(yr)
 
     try {
-      const raw =
+      const rawSession =
         localStorage.getItem(MAIN_SESSION_KEY) ||
         localStorage.getItem(CENTER_SESSION_KEY)
-      if (raw) {
-        setSessionUser(JSON.parse(raw) as SessionUser)
+      if (rawSession) {
+        setSessionUser(JSON.parse(rawSession) as SessionUser)
       }
     } catch {
       setSessionUser(null)
     }
 
-    return unsubscribe
+    try {
+      const rawDraft = localStorage.getItem(DRAFT_STORAGE_KEY)
+      if (rawDraft) {
+        const parsed = JSON.parse(rawDraft) as Partial<StoredClassDamageDraft>
+        if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+          setItems(parsed.items)
+        }
+        if (typeof parsed.docCustomCode === 'string' && parsed.docCustomCode) {
+          setDocCustomCode(parsed.docCustomCode)
+        }
+        if (
+          parsed.damageType === 'Class1' ||
+          parsed.damageType === 'Class2' ||
+          parsed.damageType === ''
+        ) {
+          setDamageType(parsed.damageType)
+        }
+        if (typeof parsed.orderNumber === 'string') {
+          setOrderNumber(parsed.orderNumber)
+        }
+        if (typeof parsed.serviceTag === 'string') {
+          setServiceTag(parsed.serviceTag)
+        }
+        if (typeof parsed.partName === 'string') {
+          setPartName(parsed.partName)
+        }
+        if (typeof parsed.remark === 'string') {
+          setRemark(parsed.remark)
+        }
+      }
+    } catch {
+      // Ignore invalid localStorage draft
+    } finally {
+      draftHydratedRef.current = true
+    }
+
+    return () => {
+      unsubscribe()
+      window.removeEventListener('orientationchange', handleOrientationChange)
+      window.screen?.orientation?.removeEventListener?.('change', handleOrientationChange)
+    }
   }, [])
+
+  // บันทึกรายการรอส่งและ draft ลง localStorage ทุกครั้งที่เปลี่ยน เพื่อไม่ให้หายเมื่อปิด/ออกแอป
+  useEffect(() => {
+    if (!draftHydratedRef.current) return
+    try {
+      const hasAnyData =
+        items.length > 0 ||
+        Boolean(docCustomCode.trim()) ||
+        Boolean(damageType) ||
+        Boolean(orderNumber.trim()) ||
+        Boolean(serviceTag.trim()) ||
+        Boolean(partName.trim()) ||
+        Boolean(remark.trim())
+
+      if (!hasAnyData) {
+        localStorage.removeItem(DRAFT_STORAGE_KEY)
+        return
+      }
+
+      const payload: StoredClassDamageDraft = {
+        items,
+        docCustomCode,
+        damageType,
+        orderNumber,
+        serviceTag,
+        partName,
+        remark,
+      }
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload))
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [items, docCustomCode, damageType, orderNumber, serviceTag, partName, remark])
 
   const loadMasterProducts = async () => {
     setRefreshing(true)
@@ -455,6 +628,32 @@ export default function ClassDamagePage() {
     void loadMasterProducts()
     void loadSavedDamageRows()
   }, [])
+
+  const handleToggleSort = (col: SortColumn) => {
+    if (sortColumn !== col) {
+      setSortColumn(col)
+      setSortDirection('asc')
+      return
+    }
+    if (sortDirection === 'asc') {
+      setSortDirection('desc')
+    } else if (sortDirection === 'desc') {
+      setSortColumn(null)
+      setSortDirection('none')
+    } else {
+      setSortDirection('asc')
+    }
+  }
+
+  const renderSortIcon = (col: SortColumn) => {
+    if (sortColumn !== col || sortDirection === 'none') {
+      return <ArrowUpDown size={13} className="opacity-45 shrink-0" />
+    }
+    if (sortDirection === 'asc') {
+      return <ArrowUp size={13} className="text-sky-600 dark:text-sky-400 shrink-0" />
+    }
+    return <ArrowDown size={13} className="text-sky-600 dark:text-sky-400 shrink-0" />
+  }
 
   const toggleDocExpand = (docNo: string) => {
     setExpandedDocs((prev) => ({
@@ -729,7 +928,27 @@ export default function ClassDamagePage() {
       createdAt: currentDisplay,
     }
 
-    setItems((prev) => [newRow, ...prev])
+    setItems((prev) => {
+      const nextItems = [newRow, ...prev]
+      try {
+        localStorage.setItem(
+          DRAFT_STORAGE_KEY,
+          JSON.stringify({
+            items: nextItems,
+            docCustomCode,
+            damageType,
+            orderNumber: '',
+            serviceTag: '',
+            partName: '',
+            remark: '',
+          } satisfies StoredClassDamageDraft)
+        )
+      } catch {
+        // Ignore storage errors
+      }
+      return nextItems
+    })
+
     setOrderNumber('')
     setServiceTag('')
     setPartName('')
@@ -871,7 +1090,7 @@ export default function ClassDamagePage() {
           qty: 1,
           remark: cleanRemark,
           status: row.damageType,
-          created_by: sessionUser?.username || 'system',
+          created_by: 'system',
           created_at: nowIso,
         }
       })
@@ -885,6 +1104,12 @@ export default function ClassDamagePage() {
         })
         setSubmitting(false)
         return
+      }
+
+      try {
+        localStorage.removeItem(DRAFT_STORAGE_KEY)
+      } catch {
+        // Ignore storage errors
       }
 
       setTodaySuffix(getCompactDateString(now))
@@ -920,12 +1145,6 @@ export default function ClassDamagePage() {
     } finally {
       setSubmitting(false)
     }
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem(MAIN_SESSION_KEY)
-    localStorage.removeItem(CENTER_SESSION_KEY)
-    router.replace('/form/center/login')
   }
 
   const totalQty = useMemo(() => items.length, [items])
@@ -982,7 +1201,7 @@ export default function ClassDamagePage() {
                     darkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  กดที่ "เลขที่เอกสาร" เพื่อดูข้างใน · Export .xlsx แยก 2 ชีท (Class1, Class2)
+                  กดที่ "เลขที่เอกสาร" เพื่อดูข้างใน · กดหัวคอลัมน์เพื่อเรียงลำดับ · Export .xlsx แยก 2 ชีท (Class1, Class2)
                 </p>
               </div>
             </div>
@@ -1081,6 +1300,23 @@ export default function ClassDamagePage() {
                     </option>
                   ))}
                 </select>
+              )}
+
+              {sortColumn && sortDirection !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortColumn(null)
+                    setSortDirection('none')
+                  }}
+                  className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    darkMode
+                      ? 'border-sky-800 bg-sky-950/60 text-sky-300 hover:bg-sky-900/60'
+                      : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
+                  }`}
+                >
+                  รีเซ็ตการเรียง
+                </button>
               )}
 
               {filterMode !== 'all' && (
@@ -1197,25 +1433,74 @@ export default function ClassDamagePage() {
                           >
                             <tr>
                               <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
-                                Order_Number
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('order_number')}
+                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                >
+                                  <span>Order_Number</span>
+                                  {renderSortIcon('order_number')}
+                                </button>
                               </th>
                               <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
-                                Service_Tag
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('service_tag')}
+                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                >
+                                  <span>Service_Tag</span>
+                                  {renderSortIcon('service_tag')}
+                                </button>
                               </th>
                               <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
-                                Part Name
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('part_name')}
+                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                >
+                                  <span>Part Name</span>
+                                  {renderSortIcon('part_name')}
+                                </button>
                               </th>
                               <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
-                                Type
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('type_carton')}
+                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                >
+                                  <span>Type</span>
+                                  {renderSortIcon('type_carton')}
+                                </button>
                               </th>
                               <th className="px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap">
-                                QTY
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('qty')}
+                                  className="inline-flex items-center justify-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                >
+                                  <span>QTY</span>
+                                  {renderSortIcon('qty')}
+                                </button>
                               </th>
                               <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
-                                Remark
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('remark')}
+                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                >
+                                  <span>Remark</span>
+                                  {renderSortIcon('remark')}
+                                </button>
                               </th>
                               <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
-                                สถานะ
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('status')}
+                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                >
+                                  <span>สถานะ</span>
+                                  {renderSortIcon('status')}
+                                </button>
                               </th>
                               <th
                                 className={`sticky right-0 z-10 px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap border-l ${
@@ -1350,7 +1635,7 @@ export default function ClassDamagePage() {
                   darkMode ? 'text-slate-400' : 'text-slate-500'
                 }`}
               >
-                กดบันทึกรายการแล้วใช้งานต่อได้ทันที (ไม่ต้องรอ Admin ตรวจสอบ) · Service Tag ตัวพิมพ์ใหญ่
+                เก็บงานค้างให้อัตโนมัติแม้ปิดหรือออกจากแอป · กดบันทึกรายการแล้วใช้งานต่อได้ทันที
               </p>
             </div>
           </div>
@@ -1881,152 +2166,97 @@ export default function ClassDamagePage() {
         </div>
       )}
 
-      <header
-        className={`sticky top-0 z-30 border-b transition-colors ${
-          darkMode
-            ? 'bg-slate-900/95 border-slate-800 backdrop-blur-xs'
-            : 'bg-white/95 border-slate-200/80 backdrop-blur-xs shadow-2xs'
-        }`}
-      >
-        <div className="mx-auto max-w-6xl px-4 py-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-sm font-black text-white shadow-sm">
-                SB
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-base sm:text-lg font-black tracking-tight">
-                    CLASS DAMAGE OS
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-600 dark:text-rose-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                    DAMAGE LOG
-                  </span>
-                </div>
-                <p
-                  className={`text-xs ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  ระบบบันทึกกล่องเสียหายแยกประเภท Class 1 / Class 2
-                </p>
-              </div>
-            </div>
+      <main className="mx-auto max-w-5xl px-4 py-6 space-y-6">
+        {/* Navbar แบบเดียวกับหน้าฟอร์มรับเข้า: กลับหน้า Form Center ด้านซ้าย + ปุ่มโหมดมืด/สว่าง ด้านขวา */}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => router.push('/form/center')}
+            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              darkMode
+                ? 'border-slate-700 bg-slate-900/90 text-slate-100 hover:bg-slate-800 shadow-xs'
+                : 'border-slate-200/90 bg-white text-slate-800 hover:bg-slate-50 shadow-2xs'
+            }`}
+          >
+            <ArrowLeft size={16} />
+            <span>กลับหน้า Form Center</span>
+          </button>
 
-            <div className="flex items-center gap-2">
-              {sessionUser && (
-                <span
-                  className={`hidden sm:inline-flex items-center rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-800 text-slate-200'
-                      : 'border-slate-200 bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  {sessionUser.display_name || sessionUser.username} ·{' '}
-                  {String(sessionUser.role || 'USER').toUpperCase()}
-                </span>
-              )}
+          <button
+            type="button"
+            onClick={() => setSavedDarkMode(!darkMode)}
+            aria-label={darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+            title={darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl border transition cursor-pointer ${
+              darkMode
+                ? 'border-slate-700 bg-slate-900/90 text-amber-300 hover:bg-slate-800 shadow-xs'
+                : 'border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs'
+            }`}
+          >
+            {darkMode ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+        </div>
 
-              <button
-                type="button"
-                onClick={() => router.push('/center')}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                  darkMode
-                    ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Home size={14} />
-                <span>หน้าหลัก</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition cursor-pointer dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
-              >
-                <LogOut size={14} />
-                <span>ออกจากระบบ</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200/70 dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSavedDarkMode(!darkMode)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                  darkMode
-                    ? 'border-slate-700 bg-slate-800 text-amber-300 hover:bg-slate-700'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {darkMode ? <Sun size={14} /> : <Moon size={14} />}
-                <span>{darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  void loadSavedDamageRows()
-                  setActiveTab('list')
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                  activeTab === 'list'
-                    ? 'border-rose-500 bg-rose-600 text-white shadow-xs'
-                    : darkMode
-                    ? 'border-rose-500/50 bg-slate-800 text-slate-100 hover:bg-slate-700'
-                    : 'border-rose-400 bg-white text-slate-800 hover:bg-rose-50/60'
-                }`}
-              >
-                <Layers size={14} />
-                <span>รายการ</span>
-                {items.length > 0 && (
-                  <span className="rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[11px] font-black">
-                    {items.length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('form')}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                  activeTab === 'form'
-                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                    : darkMode
-                    ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Plus size={14} />
-                <span>ทำรายการ</span>
-              </button>
-            </div>
-
+        {/* แถบสลับมุมมอง รายการ / ทำรายการ / รีเฟรช */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                const now = new Date()
-                const yr = String(now.getFullYear())
-                setTodaySuffix(getCompactDateString(now))
-                setDocTimestamp(formatDateTimeDisplay(now))
-                setClientYear(yr)
-                void loadMasterProducts()
                 void loadSavedDamageRows()
+                setActiveTab('list')
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition cursor-pointer"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                activeTab === 'list'
+                  ? 'border-rose-500 bg-rose-600 text-white shadow-xs'
+                  : darkMode
+                  ? 'border-rose-500/50 bg-slate-900 text-slate-100 hover:bg-slate-800'
+                  : 'border-rose-400 bg-white text-slate-800 hover:bg-rose-50/60'
+              }`}
             >
-              <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-              <span>รีเฟรช ({partNameOptions.length})</span>
+              <Layers size={14} />
+              <span>รายการ</span>
+              {items.length > 0 && (
+                <span className="rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[11px] font-black">
+                  {items.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('form')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                activeTab === 'form'
+                  ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                  : darkMode
+                  ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Plus size={14} />
+              <span>ทำรายการ</span>
             </button>
           </div>
-        </div>
-      </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 space-y-6">
+          <button
+            type="button"
+            onClick={() => {
+              const now = new Date()
+              const yr = String(now.getFullYear())
+              setTodaySuffix(getCompactDateString(now))
+              setDocTimestamp(formatDateTimeDisplay(now))
+              setClientYear(yr)
+              void loadMasterProducts()
+              void loadSavedDamageRows()
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition cursor-pointer"
+          >
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+            <span>รีเฟรช ({partNameOptions.length})</span>
+          </button>
+        </div>
+
         {feedback && (
           <div
             role="alert"

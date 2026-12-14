@@ -30,6 +30,11 @@ const DOC_PREFIX = 'DM-PN-'
 
 type DamageClassType = '' | 'Class1' | 'Class2'
 
+interface ProductRecord {
+  Part_Name?: string | null
+  Type?: string | null
+}
+
 interface ProductOption {
   part_name: string
   type: string
@@ -66,14 +71,8 @@ function formatDateTimeDisplay(date = new Date()): string {
   })
 }
 
-function pickStringField(row: Record<string, unknown>, keys: string[]): string {
-  for (const key of keys) {
-    const val = row[key]
-    if (typeof val === 'string' && val.trim()) {
-      return val.trim()
-    }
-  }
-  return ''
+function normalizeLookupKey(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
 export default function ClassDamagePage() {
@@ -126,21 +125,35 @@ export default function ClassDamagePage() {
       : `${DOC_PREFIX}-${todaySuffix}`
   }, [docCustomCode, todaySuffix])
 
+  const typeMapByPart = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of products) {
+      const key = normalizeLookupKey(p.part_name)
+      if (key && p.type.trim()) {
+        map.set(key, p.type.trim())
+      }
+    }
+    return map
+  }, [products])
+
   const partNameOptions = useMemo(() => {
-    const setNames = new Set<string>()
-    products.forEach((p) => {
-      if (p.part_name?.trim()) setNames.add(p.part_name.trim())
-    })
-    return Array.from(setNames)
+    const seen = new Set<string>()
+    const list: string[] = []
+    for (const p of products) {
+      const clean = p.part_name.trim()
+      const key = normalizeLookupKey(clean)
+      if (clean && !seen.has(key)) {
+        seen.add(key)
+        list.push(clean)
+      }
+    }
+    return list
   }, [products])
 
   const resolveTypeFromPartName = (name: string): string => {
-    const target = name.trim().toLowerCase()
-    if (!target) return ''
-    const matched = products.find(
-      (p) => p.part_name && p.part_name.trim().toLowerCase() === target
-    )
-    return matched?.type?.trim() || ''
+    const key = normalizeLookupKey(name)
+    if (!key) return ''
+    return typeMapByPart.get(key) || ''
   }
 
   useEffect(() => {
@@ -165,33 +178,40 @@ export default function ClassDamagePage() {
     return unsubscribe
   }, [])
 
+  // ดึงข้อมูลจากตาราง products ตามคอลัมน์ Part_Name และ Type โดยตรง
   const loadMasterProducts = async () => {
     setRefreshing(true)
     try {
-      const mergedByPart = new Map<string, ProductOption>()
-
-      const { data: productRows, error } = await supabase
+      const { data, error } = await supabase
         .from('products')
-        .select('*')
-        .limit(1000)
+        .select('Part_Name, Type')
+        .limit(2000)
 
-      if (!error && Array.isArray(productRows)) {
-        for (const raw of productRows as Array<Record<string, unknown>>) {
-          const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part', 'name'])
-          const pType = pickStringField(raw, ['Type', 'type', 'category'])
+      if (error) {
+        setFeedback({
+          type: 'error',
+          message: `ดึงข้อมูลตาราง products ไม่สำเร็จ: ${error.message}`,
+        })
+        return
+      }
 
-          if (pName) {
-            const key = pName.trim().toLowerCase()
-            const existing = mergedByPart.get(key)
-            mergedByPart.set(key, {
-              part_name: pName.trim(),
-              type: pType.trim() || existing?.type || '',
+      const merged = new Map<string, ProductOption>()
+      if (Array.isArray(data)) {
+        for (const row of data as ProductRecord[]) {
+          const rawPart = typeof row.Part_Name === 'string' ? row.Part_Name.trim() : ''
+          const rawType = typeof row.Type === 'string' ? row.Type.trim() : ''
+          const key = normalizeLookupKey(rawPart)
+          if (key) {
+            const prev = merged.get(key)
+            merged.set(key, {
+              part_name: rawPart,
+              type: rawType || prev?.type || '',
             })
           }
         }
       }
 
-      setProducts(Array.from(mergedByPart.values()))
+      setProducts(Array.from(merged.values()))
     } finally {
       setRefreshing(false)
     }
@@ -294,7 +314,7 @@ export default function ClassDamagePage() {
     const resolvedDocNo = `${DOC_PREFIX}${cleanedMiddle}-${currentSuffix}`
     const matchedType = resolveTypeFromPartName(nextPart)
 
-    const signature = `${resolvedDocNo}|${damageType}|${nextOrder}|${nextTag}|${nextPart}`
+    const signature = `${resolvedDocNo}|${damageType}|${nextOrder}|${nextTag}|${normalizeLookupKey(nextPart)}`
     if (lastAutoSignatureRef.current === signature) {
       return false
     }
@@ -320,7 +340,7 @@ export default function ClassDamagePage() {
     setRemark('')
     setFeedback({
       type: 'success',
-      message: `เพิ่ม ${newRow.damageType} (${newRow.partName}${matchedType ? ` · ${matchedType}` : ''}) เข้า "รายการรอส่ง" (1 QTY) แล้ว — พร้อมกรอกรายการถัดไป`,
+      message: `เพิ่ม ${newRow.damageType} (${newRow.partName} · Type: ${matchedType || 'ไม่พบใน products'}) เข้า "รายการรอส่ง" (1 QTY) แล้ว`,
     })
 
     window.setTimeout(() => {
@@ -334,8 +354,9 @@ export default function ClassDamagePage() {
   const handlePartNameChange = (val: string) => {
     setPartName(val)
     if (isClassReady && orderNumber.trim() && serviceTag.trim() && val.trim()) {
+      const matchedKey = normalizeLookupKey(val)
       const isExactOption = partNameOptions.some(
-        (opt) => opt.toLowerCase() === val.trim().toLowerCase()
+        (opt) => normalizeLookupKey(opt) === matchedKey
       )
       if (isExactOption) {
         commitCompletedStepRow({ partName: val })
@@ -522,7 +543,7 @@ export default function ClassDamagePage() {
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}
           >
-            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Service Tag ตัวใหญ่ · ดึง Type จาก Part Name)
+            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Service Tag ตัวใหญ่ · ดึง Type จาก products)
           </p>
         </div>
 
@@ -589,50 +610,51 @@ export default function ClassDamagePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
-              {items.map((row) => (
-                <tr key={row.id}>
-                  <td className="px-3.5 py-3 font-mono text-xs font-bold">
-                    {row.docNo}
-                  </td>
-                  <td className="px-3.5 py-3">
-                    <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
-                      {row.damageType}
-                    </span>
-                  </td>
-                  <td className="px-3.5 py-3 font-semibold">{row.orderNumber || '-'}</td>
-                  <td className="px-3.5 py-3 font-semibold uppercase">
-                    {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
-                  </td>
-                  <td className="px-3.5 py-3 font-bold">{row.partName}</td>
-                  <td className="px-3.5 py-3 font-semibold">
-                    {row.type || resolveTypeFromPartName(row.partName) || '-'}
-                  </td>
-                  <td className="px-3.5 py-3 text-center font-extrabold">{row.qty}</td>
-                  <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                  <td className="px-3.5 py-3 text-center">
-                    <div className="inline-flex items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditItem(row)}
-                        aria-label="แก้ไขรายการ"
-                        title="แก้ไขรายการ"
-                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(row.id)}
-                        aria-label="ลบรายการ"
-                        title="ลบรายการ"
-                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {items.map((row) => {
+                const displayType = row.type || resolveTypeFromPartName(row.partName) || '-'
+                return (
+                  <tr key={row.id}>
+                    <td className="px-3.5 py-3 font-mono text-xs font-bold">
+                      {row.docNo}
+                    </td>
+                    <td className="px-3.5 py-3">
+                      <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
+                        {row.damageType}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-3 font-semibold">{row.orderNumber || '-'}</td>
+                    <td className="px-3.5 py-3 font-semibold uppercase">
+                      {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
+                    </td>
+                    <td className="px-3.5 py-3 font-bold">{row.partName}</td>
+                    <td className="px-3.5 py-3 font-semibold">{displayType}</td>
+                    <td className="px-3.5 py-3 text-center font-extrabold">{row.qty}</td>
+                    <td className="px-3.5 py-3">{row.remark || '-'}</td>
+                    <td className="px-3.5 py-3 text-center">
+                      <div className="inline-flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditItem(row)}
+                          aria-label="แก้ไขรายการ"
+                          title="แก้ไขรายการ"
+                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(row.id)}
+                          aria-label="ลบรายการ"
+                          title="ลบรายการ"
+                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -750,7 +772,7 @@ export default function ClassDamagePage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Type (จาก Part Name)
+                    Type (จาก products)
                   </label>
                   <input
                     type="text"
@@ -1211,7 +1233,7 @@ export default function ClassDamagePage() {
               </div>
             </section>
 
-            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" พร้อมคอลัมน์ Type จาก Part Name */}
+            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" พร้อมคอลัมน์ Type จาก Part_Name */}
             {renderPendingListSection(false)}
           </>
         ) : (

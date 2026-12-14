@@ -10,11 +10,13 @@ import {
   Layers,
   LogOut,
   Moon,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
   Sun,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -29,9 +31,8 @@ const DOC_PREFIX = 'DM-PN-'
 type DamageClassType = '' | 'Class1' | 'Class2'
 
 interface ProductOption {
-  id?: string | number
   part_name: string
-  type_carton?: string | null
+  type_carton: string
 }
 
 interface DamageItemRow {
@@ -65,6 +66,16 @@ function formatDateTimeDisplay(date = new Date()): string {
   })
 }
 
+function pickStringField(row: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const val = row[key]
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim()
+    }
+  }
+  return ''
+}
+
 export default function ClassDamagePage() {
   const router = useRouter()
 
@@ -92,6 +103,7 @@ export default function ClassDamagePage() {
 
   const [products, setProducts] = useState<ProductOption[]>([])
   const [items, setItems] = useState<DamageItemRow[]>([])
+  const [editingItem, setEditingItem] = useState<DamageItemRow | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [feedback, setFeedback] = useState<{
@@ -152,14 +164,65 @@ export default function ClassDamagePage() {
   const loadMasterProducts = async () => {
     setRefreshing(true)
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select('id, part_name, type_carton')
-        .limit(500)
+      const mergedMap = new Map<string, ProductOption>()
 
-      if (!error && Array.isArray(data)) {
-        setProducts(data as ProductOption[])
+      const registerOption = (name: string, carton: string) => {
+        const cleanName = name.trim()
+        const cleanCarton = carton.trim()
+        if (!cleanName && !cleanCarton) return
+        const key = `${cleanName.toLowerCase()}||${cleanCarton.toLowerCase()}`
+        if (!mergedMap.has(key)) {
+          mergedMap.set(key, {
+            part_name: cleanName,
+            type_carton: cleanCarton,
+          })
+        }
       }
+
+      const candidateSources: Array<{
+        table: string
+        partKeys: string[]
+        cartonKeys: string[]
+      }> = [
+        {
+          table: 'products',
+          partKeys: ['part_name', 'part', 'product_name', 'name', 'sku'],
+          cartonKeys: ['type_carton', 'carton_type', 'type', 'box_type'],
+        },
+        {
+          table: 'stock_box',
+          partKeys: ['part_name', 'part', 'product_name', 'name'],
+          cartonKeys: ['type_carton', 'carton_type', 'type', 'box_type'],
+        },
+        {
+          table: 'stock_receive_detail',
+          partKeys: ['part_name', 'part', 'product_name', 'name'],
+          cartonKeys: ['type_carton', 'carton_type', 'type', 'box_type'],
+        },
+        {
+          table: 'types_cartons',
+          partKeys: ['part_name', 'part', 'name'],
+          cartonKeys: ['type_carton', 'carton_type', 'type', 'name'],
+        },
+        {
+          table: 'types',
+          partKeys: ['part_name', 'part'],
+          cartonKeys: ['type_carton', 'type', 'name'],
+        },
+      ]
+
+      for (const src of candidateSources) {
+        const { data, error } = await supabase.from(src.table).select('*').limit(500)
+        if (!error && Array.isArray(data) && data.length > 0) {
+          for (const rawRow of data as Array<Record<string, unknown>>) {
+            const pName = pickStringField(rawRow, src.partKeys)
+            const cType = pickStringField(rawRow, src.cartonKeys)
+            registerOption(pName, cType)
+          }
+        }
+      }
+
+      setProducts(Array.from(mergedMap.values()))
     } finally {
       setRefreshing(false)
     }
@@ -171,7 +234,7 @@ export default function ClassDamagePage() {
 
   const applyMatchedCarton = (val: string) => {
     const matched = products.find(
-      (p) => p.part_name?.trim().toLowerCase() === val.trim().toLowerCase()
+      (p) => p.part_name && p.part_name.trim().toLowerCase() === val.trim().toLowerCase()
     )
     if (matched?.type_carton) {
       setTypeCarton(matched.type_carton)
@@ -197,7 +260,6 @@ export default function ClassDamagePage() {
     }, 30)
   }
 
-  // เพิ่มเข้า "รายการรอส่ง" อัตโนมัติเมื่อกรอก Step 2, 3, 4 ครบแล้วเริ่มกรอกใหม่ทันที
   const commitCompletedStepRow = (overrides?: {
     orderNumber?: string
     serviceTag?: string
@@ -267,14 +329,13 @@ export default function ClassDamagePage() {
   const handlePartNameChange = (val: string) => {
     setPartName(val)
     const matched = products.find(
-      (p) => p.part_name?.trim().toLowerCase() === val.trim().toLowerCase()
+      (p) => p.part_name && p.part_name.trim().toLowerCase() === val.trim().toLowerCase()
     )
     const resolvedCarton = matched?.type_carton || typeCarton
     if (matched?.type_carton) {
       setTypeCarton(matched.type_carton)
     }
 
-    // หากเลือกจาก datalist หรือพิมพ์ครบทั้ง 2, 3, 4 ให้ส่งเข้ารายการรอส่งอัตโนมัติ
     if (orderNumber.trim() && serviceTag.trim() && val.trim()) {
       const isExactOption = partNameOptions.some(
         (opt) => opt.toLowerCase() === val.trim().toLowerCase()
@@ -310,7 +371,8 @@ export default function ClassDamagePage() {
       if (!added) {
         setFeedback({
           type: 'error',
-          message: 'กรุณากรอกให้ครบ Step 2 (Order_Number), Step 3 (Service_Tag) และ Step 4 (Part Name)',
+          message:
+            'กรุณากรอกให้ครบ Step 2 (Order_Number), Step 3 (Service_Tag) และ Step 4 (Part Name)',
         })
       }
     }
@@ -318,6 +380,48 @@ export default function ClassDamagePage() {
 
   const handleRemoveItem = (id: string) => {
     setItems((prev) => prev.filter((row) => row.id !== id))
+    if (editingItem?.id === id) {
+      setEditingItem(null)
+    }
+  }
+
+  const handleOpenEditItem = (row: DamageItemRow) => {
+    setEditingItem({ ...row })
+  }
+
+  const handleSaveEditItem = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingItem) return
+
+    const cleanPart = editingItem.partName.trim()
+    if (!cleanPart) {
+      setFeedback({
+        type: 'error',
+        message: 'กรุณาระบุ Part Name ก่อนบันทึกการแก้ไข',
+      })
+      return
+    }
+
+    setItems((prev) =>
+      prev.map((row) =>
+        row.id === editingItem.id
+          ? {
+              ...editingItem,
+              orderNumber: editingItem.orderNumber.trim(),
+              serviceTag: editingItem.serviceTag.trim(),
+              partName: cleanPart,
+              typeCarton: editingItem.typeCarton.trim(),
+              remark: editingItem.remark.trim(),
+              qty: 1,
+            }
+          : row
+      )
+    )
+    setEditingItem(null)
+    setFeedback({
+      type: 'success',
+      message: 'อัปเดตรายการในรายการรอส่งเรียบร้อยแล้ว',
+    })
   }
 
   const handleSaveAll = async () => {
@@ -481,7 +585,7 @@ export default function ClassDamagePage() {
                 <th className="px-3.5 py-3 font-extrabold">Type Carton</th>
                 <th className="px-3.5 py-3 font-extrabold text-center">QTY</th>
                 <th className="px-3.5 py-3 font-extrabold">Remark</th>
-                <th className="px-3.5 py-3 font-extrabold text-center">ลบ</th>
+                <th className="px-3.5 py-3 font-extrabold text-center">จัดการ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
@@ -501,15 +605,28 @@ export default function ClassDamagePage() {
                   <td className="px-3.5 py-3">{row.typeCarton || '-'}</td>
                   <td className="px-3.5 py-3 text-center font-extrabold">{row.qty}</td>
                   <td className="px-3.5 py-3">{row.remark || '-'}</td>
+                  {/* กรอบสีเขียว: มีปุ่มแก้ไขคู่กับปุ่มลบ */}
                   <td className="px-3.5 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveItem(row.id)}
-                      aria-label="ลบรายการ"
-                      className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <div className="inline-flex items-center justify-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditItem(row)}
+                        aria-label="แก้ไขรายการ"
+                        title="แก้ไขรายการ"
+                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(row.id)}
+                        aria-label="ลบรายการ"
+                        title="ลบรายการ"
+                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -526,6 +643,162 @@ export default function ClassDamagePage() {
         darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
       }`}
     >
+      {/* Modal แก้ไขรายการรอส่ง */}
+      {editingItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="แก้ไขรายการรอส่ง"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            className={`w-full max-w-lg rounded-3xl border p-6 transition-colors ${
+              darkMode
+                ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-2xl'
+                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
+              <h3 className="text-base font-black">แก้ไขรายการรอส่ง</h3>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                aria-label="ปิดหน้าต่างแก้ไข"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditItem} className="mt-4 space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">Type</label>
+                  <select
+                    value={editingItem.damageType}
+                    onChange={(e) =>
+                      setEditingItem({
+                        ...editingItem,
+                        damageType: e.target.value as 'Class1' | 'Class2',
+                      })
+                    }
+                    className={inputClass(false)}
+                  >
+                    <option value="Class1">Class1</option>
+                    <option value="Class2">Class2</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    Order_Number
+                  </label>
+                  <input
+                    type="text"
+                    value={editingItem.orderNumber}
+                    onChange={(e) =>
+                      setEditingItem({ ...editingItem, orderNumber: e.target.value })
+                    }
+                    className={inputClass(false)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    Service_Tag
+                  </label>
+                  <input
+                    type="text"
+                    value={editingItem.serviceTag}
+                    onChange={(e) =>
+                      setEditingItem({ ...editingItem, serviceTag: e.target.value })
+                    }
+                    className={inputClass(false)}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    Part Name *
+                  </label>
+                  <input
+                    type="text"
+                    list="damage-part-name-list"
+                    value={editingItem.partName}
+                    onChange={(e) => {
+                      const nextVal = e.target.value
+                      const matched = products.find(
+                        (p) =>
+                          p.part_name &&
+                          p.part_name.trim().toLowerCase() ===
+                            nextVal.trim().toLowerCase()
+                      )
+                      setEditingItem({
+                        ...editingItem,
+                        partName: nextVal,
+                        typeCarton: matched?.type_carton || editingItem.typeCarton,
+                      })
+                    }}
+                    className={inputClass(false)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    Type Carton
+                  </label>
+                  <input
+                    type="text"
+                    list="damage-type-carton-list"
+                    value={editingItem.typeCarton}
+                    onChange={(e) =>
+                      setEditingItem({ ...editingItem, typeCarton: e.target.value })
+                    }
+                    className={inputClass(false)}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">Remark</label>
+                  <input
+                    type="text"
+                    value={editingItem.remark}
+                    onChange={(e) =>
+                      setEditingItem({ ...editingItem, remark: e.target.value })
+                    }
+                    className={inputClass(false)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className={`rounded-xl border px-4 py-2 text-xs font-bold cursor-pointer ${
+                    darkMode
+                      ? 'border-slate-700 bg-slate-800 text-slate-200'
+                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+                >
+                  บันทึกการแก้ไข
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Header & Navigation */}
       <header
         className={`sticky top-0 z-30 border-b transition-colors ${
@@ -810,7 +1083,9 @@ export default function ClassDamagePage() {
                       onChange={(e) => setOrderNumber(e.target.value)}
                       onKeyDown={handleOrderKeyDown}
                       placeholder={
-                        isTypeSelected ? 'ระบุ Order Number แล้วกด Enter' : 'เลือก Class ก่อน...'
+                        isTypeSelected
+                          ? 'ระบุ Order Number แล้วกด Enter'
+                          : 'เลือก Class ก่อน...'
                       }
                       className={inputClass(!isTypeSelected)}
                     />
@@ -832,15 +1107,17 @@ export default function ClassDamagePage() {
                       onChange={(e) => setServiceTag(e.target.value)}
                       onKeyDown={handleServiceTagKeyDown}
                       placeholder={
-                        isTypeSelected ? 'ระบุ Service Tag แล้วกด Enter' : 'เลือก Class ก่อน...'
+                        isTypeSelected
+                          ? 'ระบุ Service Tag แล้วกด Enter'
+                          : 'เลือก Class ก่อน...'
                       }
                       className={inputClass(!isTypeSelected)}
                     />
                   </div>
                 </div>
 
-                {/* Step 4 และ Type Carton */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {/* กรอบสีเหลือง: Step 4 Part Name และ Type Carton */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 rounded-2xl border-2 border-amber-400 p-3.5">
                   <div>
                     <label
                       htmlFor="damage-part-name"
@@ -924,7 +1201,7 @@ export default function ClassDamagePage() {
                   />
                 </div>
 
-                {/* เอาปุ่มเพิ่มรายการออก เหลือเฉพาะปุ่มบันทึกรายการทั้งหมด */}
+                {/* ปุ่มบันทึกรายการทั้งหมด */}
                 <div className="pt-2">
                   <button
                     type="button"

@@ -246,6 +246,15 @@ function lockPortraitOrientation(): void {
   })
 }
 
+function getScreenAngle(): number {
+  if (typeof window === 'undefined') return 0
+  const screenAngle = window.screen?.orientation?.angle
+  if (typeof screenAngle === 'number') return screenAngle
+  const legacyOrientation = (window as unknown as { orientation?: number }).orientation
+  if (typeof legacyOrientation === 'number') return legacyOrientation
+  return 0
+}
+
 function dismissKeyboard(el?: HTMLElement | null) {
   if (el && typeof el.blur === 'function') {
     el.blur()
@@ -279,6 +288,7 @@ export default function ClassDamagePage() {
   const [darkMode, setDarkMode] = useState(false)
   const [, setSessionUser] = useState<SessionUser | null>(null)
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
+  const [orientationAngle, setOrientationAngle] = useState(0)
 
   const [todaySuffix, setTodaySuffix] = useState('')
   const [docCustomCode, setDocCustomCode] = useState('')
@@ -295,7 +305,6 @@ export default function ClassDamagePage() {
   const [savedRows, setSavedRows] = useState<SavedDamageRow[]>([])
   const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({})
 
-  // การเรียงลำดับคอลัมน์ในตารางด้านในเลขที่เอกสาร
   const [sortColumn, setSortColumn] = useState<SortColumn | null>(null)
   const [sortDirection, setSortDirection] = useState<SortDirection>('none')
 
@@ -456,15 +465,27 @@ export default function ClassDamagePage() {
     })
   }, [filteredSavedRows, sortColumn, sortDirection])
 
-  // กู้คืนงานที่ค้างใน "รายการรอส่ง" และ draft ฟอร์มเมื่อเปิดแอป/หน้าใหม่
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
-    lockPortraitOrientation()
-    const handleOrientationChange = () => lockPortraitOrientation()
-    window.addEventListener('orientationchange', handleOrientationChange)
-    window.screen?.orientation?.addEventListener?.('change', handleOrientationChange)
+    const syncOrientation = () => {
+      lockPortraitOrientation()
+      setOrientationAngle(getScreenAngle())
+    }
+
+    syncOrientation()
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncOrientation()
+      }
+    }
+
+    window.addEventListener('orientationchange', syncOrientation)
+    window.addEventListener('resize', syncOrientation)
+    window.addEventListener('focus', syncOrientation)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.screen?.orientation?.addEventListener?.('change', syncOrientation)
 
     const now = new Date()
     const yr = String(now.getFullYear())
@@ -524,12 +545,14 @@ export default function ClassDamagePage() {
 
     return () => {
       unsubscribe()
-      window.removeEventListener('orientationchange', handleOrientationChange)
-      window.screen?.orientation?.removeEventListener?.('change', handleOrientationChange)
+      window.removeEventListener('orientationchange', syncOrientation)
+      window.removeEventListener('resize', syncOrientation)
+      window.removeEventListener('focus', syncOrientation)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.screen?.orientation?.removeEventListener?.('change', syncOrientation)
     }
   }, [])
 
-  // บันทึกรายการรอส่งและ draft ลง localStorage ทุกครั้งที่เปลี่ยน เพื่อไม่ให้หายเมื่อปิด/ออกแอป
   useEffect(() => {
     if (!draftHydratedRef.current) return
     try {
@@ -1795,6 +1818,10 @@ export default function ClassDamagePage() {
 
   return (
     <div
+      style={{
+        transform: orientationAngle !== 0 ? `rotate(${-orientationAngle}deg)` : undefined,
+        transformOrigin: 'center center',
+      }}
       className={`min-h-screen transition-colors ${
         darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
       }`}
@@ -2167,7 +2194,6 @@ export default function ClassDamagePage() {
       )}
 
       <main className="mx-auto max-w-5xl px-4 py-6 space-y-6">
-        {/* Navbar แบบเดียวกับหน้าฟอร์มรับเข้า: กลับหน้า Form Center ด้านซ้าย + ปุ่มโหมดมืด/สว่าง ด้านขวา */}
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
@@ -2197,7 +2223,6 @@ export default function ClassDamagePage() {
           </button>
         </div>
 
-        {/* แถบสลับมุมมอง รายการ / ทำรายการ / รีเฟรช */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button

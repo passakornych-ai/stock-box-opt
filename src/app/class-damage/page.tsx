@@ -30,14 +30,18 @@ const DOC_PREFIX = 'DM-PN-'
 
 type DamageClassType = '' | 'Class1' | 'Class2'
 
-interface ProductRecord {
-  Part_Name?: string | null
-  Type?: string | null
+interface ProductRow {
+  product_id?: string | null
+  part_name?: string | null
+  type_name?: string | null
+  unit?: string | null
 }
 
 interface ProductOption {
+  product_id: string
   part_name: string
-  type: string
+  type_name: string
+  unit: string
 }
 
 interface DamageItemRow {
@@ -129,8 +133,8 @@ export default function ClassDamagePage() {
     const map = new Map<string, string>()
     for (const p of products) {
       const key = normalizeLookupKey(p.part_name)
-      if (key && p.type.trim()) {
-        map.set(key, p.type.trim())
+      if (key && p.type_name.trim()) {
+        map.set(key, p.type_name.trim())
       }
     }
     return map
@@ -178,13 +182,13 @@ export default function ClassDamagePage() {
     return unsubscribe
   }, [])
 
-  // ดึงข้อมูลจากตาราง products ตามคอลัมน์ Part_Name และ Type โดยตรง
+  // ดึงข้อมูลจากตาราง products ตามคอลัมน์ product_id, part_name, type_name, unit
   const loadMasterProducts = async () => {
     setRefreshing(true)
     try {
       const { data, error } = await supabase
         .from('products')
-        .select('Part_Name, Type')
+        .select('product_id, part_name, type_name, unit')
         .limit(2000)
 
       if (error) {
@@ -197,15 +201,19 @@ export default function ClassDamagePage() {
 
       const merged = new Map<string, ProductOption>()
       if (Array.isArray(data)) {
-        for (const row of data as ProductRecord[]) {
-          const rawPart = typeof row.Part_Name === 'string' ? row.Part_Name.trim() : ''
-          const rawType = typeof row.Type === 'string' ? row.Type.trim() : ''
-          const key = normalizeLookupKey(rawPart)
+        for (const row of data as ProductRow[]) {
+          const cleanPart = typeof row.part_name === 'string' ? row.part_name.trim() : ''
+          const cleanType = typeof row.type_name === 'string' ? row.type_name.trim() : ''
+          const cleanId = typeof row.product_id === 'string' ? row.product_id.trim() : ''
+          const cleanUnit = typeof row.unit === 'string' ? row.unit.trim() : ''
+          const key = normalizeLookupKey(cleanPart)
           if (key) {
             const prev = merged.get(key)
             merged.set(key, {
-              part_name: rawPart,
-              type: rawType || prev?.type || '',
+              product_id: cleanId || prev?.product_id || '',
+              part_name: cleanPart,
+              type_name: cleanType || prev?.type_name || '',
+              unit: cleanUnit || prev?.unit || '',
             })
           }
         }
@@ -340,7 +348,7 @@ export default function ClassDamagePage() {
     setRemark('')
     setFeedback({
       type: 'success',
-      message: `เพิ่ม ${newRow.damageType} (${newRow.partName} · Type: ${matchedType || 'ไม่พบใน products'}) เข้า "รายการรอส่ง" (1 QTY) แล้ว`,
+      message: `เพิ่ม ${newRow.damageType} (${newRow.partName} · Type: ${matchedType || '-'}) เข้า "รายการรอส่ง" (1 QTY) แล้ว`,
     })
 
     window.setTimeout(() => {
@@ -456,7 +464,7 @@ export default function ClassDamagePage() {
         order_number: row.orderNumber || null,
         service_tag: row.serviceTag ? row.serviceTag.toUpperCase() : null,
         part_name: row.partName,
-        type: row.type || resolveTypeFromPartName(row.partName) || null,
+        type_name: row.type || resolveTypeFromPartName(row.partName) || null,
         qty: 1,
         remark: row.remark || null,
         created_by: sessionUser?.username || 'system',
@@ -543,7 +551,7 @@ export default function ClassDamagePage() {
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}
           >
-            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Service Tag ตัวใหญ่ · ดึง Type จาก products)
+            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Service Tag ตัวใหญ่ · ดึง type_name จาก Part Name)
           </p>
         </div>
 
@@ -772,7 +780,7 @@ export default function ClassDamagePage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Type (จาก products)
+                    Type (จาก type_name)
                   </label>
                   <input
                     type="text"
@@ -955,7 +963,7 @@ export default function ClassDamagePage() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition cursor-pointer"
             >
               <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-              <span>รีเฟรช</span>
+              <span>รีเฟรช ({partNameOptions.length})</span>
             </button>
           </div>
         </div>
@@ -1233,7 +1241,7 @@ export default function ClassDamagePage() {
               </div>
             </section>
 
-            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" พร้อมคอลัมน์ Type จาก Part_Name */}
+            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" พร้อมคอลัมน์ Type จาก type_name */}
             {renderPendingListSection(false)}
           </>
         ) : (

@@ -78,6 +78,10 @@ function pickStringField(row: Record<string, unknown>, keys: string[]): string {
   return ''
 }
 
+function normalizeToken(val: string): string {
+  return val.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
 export default function ClassDamagePage() {
   const router = useRouter()
 
@@ -93,19 +97,17 @@ export default function ClassDamagePage() {
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
 
   const [todaySuffix, setTodaySuffix] = useState('')
-  // Step 1: กรอกเลขที่เอกสารก่อน
   const [docCustomCode, setDocCustomCode] = useState('')
   const [docTimestamp, setDocTimestamp] = useState('')
 
-  // Step 2: เลือก Class1 หรือ Class2
   const [damageType, setDamageType] = useState<DamageClassType>('')
-  // Step 3 -> Step 4 -> Step 5
   const [orderNumber, setOrderNumber] = useState('')
   const [serviceTag, setServiceTag] = useState('')
   const [partName, setPartName] = useState('')
   const [remark, setRemark] = useState('')
 
   const [products, setProducts] = useState<ProductOption[]>([])
+  const [masterDebugInfo, setMasterDebugInfo] = useState<string>('')
   const [items, setItems] = useState<DamageItemRow[]>([])
   const [editingItem, setEditingItem] = useState<DamageItemRow | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -145,12 +147,33 @@ export default function ClassDamagePage() {
   }, [products])
 
   const resolveCartonFromPartName = (name: string): string => {
-    const target = name.trim().toLowerCase()
-    if (!target) return ''
-    const matched = products.find(
-      (p) => p.part_name && p.part_name.trim().toLowerCase() === target
+    const rawTarget = name.trim().toLowerCase()
+    if (!rawTarget) return ''
+
+    // 1. ตรงตัวเป๊ะ (case-insensitive)
+    const exactMatch = products.find(
+      (p) => p.part_name && p.part_name.trim().toLowerCase() === rawTarget
     )
-    return matched?.type_carton?.trim() || matched?.product_type?.trim() || ''
+    if (exactMatch?.type_carton?.trim()) return exactMatch.type_carton.trim()
+    if (exactMatch?.product_type?.trim() && exactMatch.product_type !== 'ไม่พบข้อมูล') {
+      return exactMatch.product_type.trim()
+    }
+
+    // 2. เทียบแบบตัดขีด/ช่องว่าง เช่น DELL-P2426H กับ P2426H
+    const normTarget = normalizeToken(name)
+    if (normTarget.length >= 4) {
+      const partialMatch = products.find((p) => {
+        const normPart = normalizeToken(p.part_name || '')
+        if (!normPart || normPart.length < 4) return false
+        return normTarget.includes(normPart) || normPart.includes(normTarget)
+      })
+      if (partialMatch?.type_carton?.trim()) return partialMatch.type_carton.trim()
+      if (partialMatch?.product_type?.trim() && partialMatch.product_type !== 'ไม่พบข้อมูล') {
+        return partialMatch.product_type.trim()
+      }
+    }
+
+    return ''
   }
 
   useEffect(() => {
@@ -181,70 +204,67 @@ export default function ClassDamagePage() {
       const mergedByPart = new Map<string, ProductOption>()
       const cartonByProductId = new Map<string, string>()
       const cartonByPartName = new Map<string, string>()
+      const cartonByProductType = new Map<string, string>()
 
-      // 1. ดึงข้อมูลกล่องจาก stock_box และ types_cartons ก่อน เพื่อนำไปจับคู่กับ Part_Name
-      const { data: stockBoxRows } = await supabase
-        .from('stock_box')
-        .select('*')
-        .limit(1000)
+      // ดึงจากทุกตารางที่เกี่ยวข้องพร้อมกัน
+      const [
+        resProducts,
+        resStockBox,
+        resReceiveDetail,
+        resIssueDetail,
+        resTypesCartons,
+        resTypes,
+      ] = await Promise.all([
+        supabase.from('products').select('*').limit(1000),
+        supabase.from('stock_box').select('*').limit(1000),
+        supabase.from('stock_receive_detail').select('*').limit(1000),
+        supabase.from('stock_issue_detail').select('*').limit(1000),
+        supabase.from('types_cartons').select('*').limit(1000),
+        supabase.from('types').select('*').limit(1000),
+      ])
 
-      if (Array.isArray(stockBoxRows)) {
-        for (const raw of stockBoxRows as Array<Record<string, unknown>>) {
+      const collectCartonMapping = (rows: unknown[] | null | undefined) => {
+        if (!Array.isArray(rows)) return
+        for (const item of rows) {
+          const raw = item as Record<string, unknown>
           const pId = pickStringField(raw, ['ProductID', 'product_id', 'productId'])
           const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part'])
+          const pType = pickStringField(raw, ['Product_Type', 'product_type', 'Category'])
           const cType = pickStringField(raw, [
             'Type_Carton',
             'type_carton',
             'carton_type',
             'Carton_Type',
-            'Type',
-            'type',
-          ])
-          if (pId && cType && !cartonByProductId.has(pId.toLowerCase())) {
-            cartonByProductId.set(pId.toLowerCase(), cType)
-          }
-          if (pName && cType && !cartonByPartName.has(pName.toLowerCase())) {
-            cartonByPartName.set(pName.toLowerCase(), cType)
-          }
-        }
-      }
-
-      const { data: typesCartonsRows } = await supabase
-        .from('types_cartons')
-        .select('*')
-        .limit(1000)
-
-      if (Array.isArray(typesCartonsRows)) {
-        for (const raw of typesCartonsRows as Array<Record<string, unknown>>) {
-          const pId = pickStringField(raw, ['ProductID', 'product_id', 'productId'])
-          const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part', 'Name', 'name'])
-          const cType = pickStringField(raw, [
-            'Type_Carton',
-            'type_carton',
-            'carton_type',
-            'Carton_Type',
+            'Carton',
+            'carton',
             'Type',
             'type',
             'Name',
             'name',
           ])
+
           if (pId && cType && !cartonByProductId.has(pId.toLowerCase())) {
             cartonByProductId.set(pId.toLowerCase(), cType)
           }
           if (pName && cType && !cartonByPartName.has(pName.toLowerCase())) {
             cartonByPartName.set(pName.toLowerCase(), cType)
           }
+          if (pType && cType && !cartonByProductType.has(pType.toLowerCase())) {
+            cartonByProductType.set(pType.toLowerCase(), cType)
+          }
         }
       }
 
-      // 2. ดึงตารางหลัก products (Part_Name, ProductID, Type)
-      const { data: productRows } = await supabase
-        .from('products')
-        .select('*')
-        .limit(1000)
+      collectCartonMapping(resTypesCartons.data)
+      collectCartonMapping(resTypes.data)
+      collectCartonMapping(resStockBox.data)
+      collectCartonMapping(resReceiveDetail.data)
+      collectCartonMapping(resIssueDetail.data)
 
-      if (Array.isArray(productRows)) {
-        for (const raw of productRows as Array<Record<string, unknown>>) {
+      // รวมรายการจากตาราง products
+      if (Array.isArray(resProducts.data)) {
+        for (const item of resProducts.data) {
+          const raw = item as Record<string, unknown>
           const pId = pickStringField(raw, ['ProductID', 'product_id', 'productId', 'id'])
           const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part', 'name'])
           const pType = pickStringField(raw, ['Type', 'type', 'category'])
@@ -255,11 +275,12 @@ export default function ClassDamagePage() {
             'Carton_Type',
           ])
 
-          const matchedCarton =
+          const resolvedCarton =
             directCarton ||
             (pName ? cartonByPartName.get(pName.toLowerCase()) : '') ||
             (pId ? cartonByProductId.get(pId.toLowerCase()) : '') ||
-            pType
+            (pType ? cartonByProductType.get(pType.toLowerCase()) : '') ||
+            (pType && pType !== 'ไม่พบข้อมูล' ? pType : '')
 
           if (pName) {
             const key = pName.toLowerCase()
@@ -267,14 +288,54 @@ export default function ClassDamagePage() {
             mergedByPart.set(key, {
               product_id: pId || existing?.product_id || '',
               part_name: pName,
-              type_carton: matchedCarton || existing?.type_carton || '',
+              type_carton: resolvedCarton || existing?.type_carton || '',
               product_type: pType || existing?.product_type || '',
             })
           }
         }
       }
 
-      setProducts(Array.from(mergedByPart.values()))
+      // เผื่อกรณี products ติด RLS แต่ stock_box / stock_receive_detail อ่านได้
+      const fallbackRows = [
+        ...(Array.isArray(resStockBox.data) ? resStockBox.data : []),
+        ...(Array.isArray(resReceiveDetail.data) ? resReceiveDetail.data : []),
+        ...(Array.isArray(resIssueDetail.data) ? resIssueDetail.data : []),
+      ]
+      for (const item of fallbackRows) {
+        const raw = item as Record<string, unknown>
+        const pId = pickStringField(raw, ['ProductID', 'product_id', 'productId'])
+        const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part'])
+        const cType = pickStringField(raw, [
+          'Type_Carton',
+          'type_carton',
+          'carton_type',
+          'Carton_Type',
+          'Type',
+          'type',
+        ])
+        if (pName) {
+          const key = pName.toLowerCase()
+          const existing = mergedByPart.get(key)
+          if (!existing || (!existing.type_carton && cType)) {
+            mergedByPart.set(key, {
+              product_id: pId || existing?.product_id || '',
+              part_name: pName,
+              type_carton: cType || existing?.type_carton || '',
+              product_type: existing?.product_type || '',
+            })
+          }
+        }
+      }
+
+      const finalList = Array.from(mergedByPart.values())
+      setProducts(finalList)
+
+      const pCount = Array.isArray(resProducts.data) ? resProducts.data.length : 0
+      const sbCount = Array.isArray(resStockBox.data) ? resStockBox.data.length : 0
+      const tcCount = Array.isArray(resTypesCartons.data) ? resTypesCartons.data.length : 0
+      setMasterDebugInfo(
+        `Master: products(${pCount}) · stock_box(${sbCount}) · types_cartons(${tcCount})`
+      )
     } finally {
       setRefreshing(false)
     }
@@ -605,7 +666,8 @@ export default function ClassDamagePage() {
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}
           >
-            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Service Tag ตัวใหญ่ · Type Carton จาก Part Name)
+            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ
+            {masterDebugInfo ? ` · ${masterDebugInfo}` : ''}
           </p>
         </div>
 
@@ -672,50 +734,56 @@ export default function ClassDamagePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
-              {items.map((row) => (
-                <tr key={row.id}>
-                  <td className="px-3.5 py-3 font-mono text-xs font-bold">
-                    {row.docNo}
-                  </td>
-                  <td className="px-3.5 py-3">
-                    <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
-                      {row.damageType}
-                    </span>
-                  </td>
-                  <td className="px-3.5 py-3 font-semibold">{row.orderNumber || '-'}</td>
-                  <td className="px-3.5 py-3 font-semibold uppercase">
-                    {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
-                  </td>
-                  <td className="px-3.5 py-3 font-bold">{row.partName}</td>
-                  <td className="px-3.5 py-3 font-semibold">
-                    {row.typeCarton || resolveCartonFromPartName(row.partName) || '-'}
-                  </td>
-                  <td className="px-3.5 py-3 text-center font-extrabold">{row.qty}</td>
-                  <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                  <td className="px-3.5 py-3 text-center">
-                    <div className="inline-flex items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditItem(row)}
-                        aria-label="แก้ไขรายการ"
-                        title="แก้ไขรายการ"
-                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(row.id)}
-                        aria-label="ลบรายการ"
-                        title="ลบรายการ"
-                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {items.map((row) => {
+                const displayCarton =
+                  row.typeCarton || resolveCartonFromPartName(row.partName) || '-'
+                return (
+                  <tr key={row.id}>
+                    <td className="px-3.5 py-3 font-mono text-xs font-bold">
+                      {row.docNo}
+                    </td>
+                    <td className="px-3.5 py-3">
+                      <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
+                        {row.damageType}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-3 font-semibold">
+                      {row.orderNumber || '-'}
+                    </td>
+                    <td className="px-3.5 py-3 font-semibold uppercase">
+                      {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
+                    </td>
+                    <td className="px-3.5 py-3 font-bold">{row.partName}</td>
+                    <td className="px-3.5 py-3 font-semibold">{displayCarton}</td>
+                    <td className="px-3.5 py-3 text-center font-extrabold">
+                      {row.qty}
+                    </td>
+                    <td className="px-3.5 py-3">{row.remark || '-'}</td>
+                    <td className="px-3.5 py-3 text-center">
+                      <div className="inline-flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditItem(row)}
+                          aria-label="แก้ไขรายการ"
+                          title="แก้ไขรายการ"
+                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(row.id)}
+                          aria-label="ลบรายการ"
+                          title="ลบรายการ"
+                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -1300,7 +1368,6 @@ export default function ClassDamagePage() {
               </div>
             </section>
 
-            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" พร้อมคอลัมน์ Type Carton จาก Part Name */}
             {renderPendingListSection(false)}
           </>
         ) : (

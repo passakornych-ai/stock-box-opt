@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
@@ -68,6 +68,11 @@ function formatDateTimeDisplay(date = new Date()): string {
 export default function ClassDamagePage() {
   const router = useRouter()
 
+  const orderInputRef = useRef<HTMLInputElement | null>(null)
+  const serviceTagInputRef = useRef<HTMLInputElement | null>(null)
+  const partNameInputRef = useRef<HTMLInputElement | null>(null)
+  const lastAutoSignatureRef = useRef<string>('')
+
   const [darkMode, setDarkMode] = useState(false)
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null)
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
@@ -76,8 +81,9 @@ export default function ClassDamagePage() {
   const [docCustomCode, setDocCustomCode] = useState('')
   const [docTimestamp, setDocTimestamp] = useState('')
 
-  // Type dropdown แทนที่ Import และต้องเลือกก่อนจึงจะทำช่องถัดไปได้
+  // Step 1: เลือก Class1 หรือ Class2 ก่อน
   const [damageType, setDamageType] = useState<DamageClassType>('')
+  // Step 2 -> Step 3 -> Step 4
   const [orderNumber, setOrderNumber] = useState('')
   const [serviceTag, setServiceTag] = useState('')
   const [partName, setPartName] = useState('')
@@ -163,8 +169,7 @@ export default function ClassDamagePage() {
     void loadMasterProducts()
   }, [])
 
-  const handlePartNameChange = (val: string) => {
-    setPartName(val)
+  const applyMatchedCarton = (val: string) => {
     const matched = products.find(
       (p) => p.part_name?.trim().toLowerCase() === val.trim().toLowerCase()
     )
@@ -176,18 +181,47 @@ export default function ClassDamagePage() {
   const handleDamageTypeChange = (nextType: DamageClassType) => {
     setDamageType(nextType)
     setFeedback(null)
+    lastAutoSignatureRef.current = ''
+
     if (!nextType) {
       setOrderNumber('')
       setServiceTag('')
       setPartName('')
       setTypeCarton('')
       setRemark('')
+      return
     }
+
+    window.setTimeout(() => {
+      orderInputRef.current?.focus()
+    }, 30)
   }
 
-  const handleAddItem = (e: React.FormEvent) => {
-    e.preventDefault()
-    setFeedback(null)
+  // เพิ่มเข้า "รายการรอส่ง" อัตโนมัติเมื่อกรอก Step 2, 3, 4 ครบแล้วเริ่มกรอกใหม่ทันที
+  const commitCompletedStepRow = (overrides?: {
+    orderNumber?: string
+    serviceTag?: string
+    partName?: string
+    typeCarton?: string
+    remark?: string
+  }) => {
+    if (!isTypeSelected) return false
+
+    const nextOrder = (overrides?.orderNumber ?? orderNumber).trim()
+    const nextTag = (overrides?.serviceTag ?? serviceTag).trim()
+    const nextPart = (overrides?.partName ?? partName).trim()
+    const nextCarton = (overrides?.typeCarton ?? typeCarton).trim()
+    const nextRemark = (overrides?.remark ?? remark).trim()
+
+    if (!nextOrder || !nextTag || !nextPart) {
+      return false
+    }
+
+    const signature = `${damageType}|${nextOrder}|${nextTag}|${nextPart}|${docCustomCode.trim()}`
+    if (lastAutoSignatureRef.current === signature) {
+      return false
+    }
+    lastAutoSignatureRef.current = signature
 
     const now = new Date()
     const currentSuffix = getCompactDateString(now)
@@ -195,43 +229,19 @@ export default function ClassDamagePage() {
     setTodaySuffix(currentSuffix)
     setDocTimestamp(currentDisplay)
 
-    if (!isTypeSelected) {
-      setFeedback({
-        type: 'error',
-        message: 'กรุณาเลือก Type (Class1 หรือ Class2) ก่อนกรอกข้อมูลช่องถัดไป',
-      })
-      return
-    }
-
-    if (!docCustomCode.trim()) {
-      setFeedback({
-        type: 'error',
-        message: `กรุณากรอกส่วนกลางของเลขที่เอกสาร (${DOC_PREFIX}กรอกเอง-${currentSuffix})`,
-      })
-      return
-    }
-
-    if (!partName.trim()) {
-      setFeedback({
-        type: 'error',
-        message: 'กรุณาระบุหรือเลือก Part Name',
-      })
-      return
-    }
-
-    const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-')
+    const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-') || 'DRAFT'
     const resolvedDocNo = `${DOC_PREFIX}${cleanedMiddle}-${currentSuffix}`
 
     const newRow: DamageItemRow = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       docNo: resolvedDocNo,
       damageType,
-      orderNumber: orderNumber.trim(),
-      serviceTag: serviceTag.trim(),
-      partName: partName.trim(),
-      typeCarton: typeCarton.trim(),
+      orderNumber: nextOrder,
+      serviceTag: nextTag,
+      partName: nextPart,
+      typeCarton: nextCarton,
       qty: 1,
-      remark: remark.trim(),
+      remark: nextRemark,
       createdAt: currentDisplay,
     }
 
@@ -243,8 +253,67 @@ export default function ClassDamagePage() {
     setRemark('')
     setFeedback({
       type: 'success',
-      message: `เพิ่มรายการ ${newRow.damageType} (1 QTY) เข้าสู่รายการแล้ว`,
+      message: `เพิ่ม ${newRow.damageType} (${newRow.partName}) เข้า "รายการรอส่ง" (1 QTY) แล้ว — พร้อมกรอกรายการถัดไป`,
     })
+
+    window.setTimeout(() => {
+      lastAutoSignatureRef.current = ''
+      orderInputRef.current?.focus()
+    }, 50)
+
+    return true
+  }
+
+  const handlePartNameChange = (val: string) => {
+    setPartName(val)
+    const matched = products.find(
+      (p) => p.part_name?.trim().toLowerCase() === val.trim().toLowerCase()
+    )
+    const resolvedCarton = matched?.type_carton || typeCarton
+    if (matched?.type_carton) {
+      setTypeCarton(matched.type_carton)
+    }
+
+    // หากเลือกจาก datalist หรือพิมพ์ครบทั้ง 2, 3, 4 ให้ส่งเข้ารายการรอส่งอัตโนมัติ
+    if (orderNumber.trim() && serviceTag.trim() && val.trim()) {
+      const isExactOption = partNameOptions.some(
+        (opt) => opt.toLowerCase() === val.trim().toLowerCase()
+      )
+      if (isExactOption) {
+        commitCompletedStepRow({
+          partName: val,
+          typeCarton: resolvedCarton,
+        })
+      }
+    }
+  }
+
+  const handleOrderKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      serviceTagInputRef.current?.focus()
+    }
+  }
+
+  const handleServiceTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      partNameInputRef.current?.focus()
+    }
+  }
+
+  const handlePartNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      applyMatchedCarton(partName)
+      const added = commitCompletedStepRow({ partName })
+      if (!added) {
+        setFeedback({
+          type: 'error',
+          message: 'กรุณากรอกให้ครบ Step 2 (Order_Number), Step 3 (Service_Tag) และ Step 4 (Part Name)',
+        })
+      }
+    }
   }
 
   const handleRemoveItem = (id: string) => {
@@ -296,6 +365,7 @@ export default function ClassDamagePage() {
       setPartName('')
       setTypeCarton('')
       setRemark('')
+      lastAutoSignatureRef.current = ''
       setActiveTab('list')
     } catch {
       setFeedback({
@@ -326,13 +396,137 @@ export default function ClassDamagePage() {
         : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
     }`
 
+  const renderPendingListSection = (standaloneView = false) => (
+    <section
+      className={`rounded-3xl border p-6 sm:p-8 transition-colors ${
+        standaloneView
+          ? darkMode
+            ? 'bg-slate-900/95 border-slate-800 shadow-xl'
+            : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
+          : darkMode
+          ? 'bg-slate-900/95 border-rose-500/70 shadow-xl'
+          : 'bg-white border-2 border-rose-500 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h2 className="text-lg font-black">
+            รายการรอส่ง ({items.length} รายการ · รวม {totalQty} QTY)
+          </h2>
+          <p
+            className={`text-xs mt-0.5 ${
+              darkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            กรอก Step 2 → 3 → 4 ครบแล้วระบบจะเพิ่มเข้ารายการรอส่งอัตโนมัติ (1 QTY/รายการ)
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {standaloneView && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('form')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+                darkMode
+                  ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <ArrowLeft size={14} />
+              <span>กลับไปทำรายการ</span>
+            </button>
+          )}
+
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleSaveAll()}
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white transition cursor-pointer"
+            >
+              <Save size={14} />
+              <span>บันทึกรายการทั้งหมด ({items.length})</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <div
+          className={`rounded-2xl border border-dashed py-10 text-center text-xs sm:text-sm font-bold ${
+            darkMode
+              ? 'border-slate-800 text-slate-400'
+              : 'border-slate-200 text-slate-500'
+          }`}
+        >
+          ยังไม่มีรายการรอส่ง — เลือก Class (Step 1) แล้วกรอก Step 2, 3, 4 เพื่อให้เพิ่มอัตโนมัติ
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead
+              className={
+                darkMode
+                  ? 'bg-slate-800/90 text-slate-300'
+                  : 'bg-slate-50 text-slate-700'
+              }
+            >
+              <tr>
+                <th className="px-3.5 py-3 font-extrabold">เลขที่เอกสาร</th>
+                <th className="px-3.5 py-3 font-extrabold">Type</th>
+                <th className="px-3.5 py-3 font-extrabold">2. Order_Number</th>
+                <th className="px-3.5 py-3 font-extrabold">3. Service_Tag</th>
+                <th className="px-3.5 py-3 font-extrabold">4. Part Name</th>
+                <th className="px-3.5 py-3 font-extrabold">Type Carton</th>
+                <th className="px-3.5 py-3 font-extrabold text-center">QTY</th>
+                <th className="px-3.5 py-3 font-extrabold">Remark</th>
+                <th className="px-3.5 py-3 font-extrabold text-center">ลบ</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+              {items.map((row) => (
+                <tr key={row.id}>
+                  <td className="px-3.5 py-3 font-mono text-xs font-bold">
+                    {row.docNo}
+                  </td>
+                  <td className="px-3.5 py-3">
+                    <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
+                      {row.damageType}
+                    </span>
+                  </td>
+                  <td className="px-3.5 py-3 font-semibold">{row.orderNumber || '-'}</td>
+                  <td className="px-3.5 py-3 font-semibold">{row.serviceTag || '-'}</td>
+                  <td className="px-3.5 py-3 font-bold">{row.partName}</td>
+                  <td className="px-3.5 py-3">{row.typeCarton || '-'}</td>
+                  <td className="px-3.5 py-3 text-center font-extrabold">{row.qty}</td>
+                  <td className="px-3.5 py-3">{row.remark || '-'}</td>
+                  <td className="px-3.5 py-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveItem(row.id)}
+                      aria-label="ลบรายการ"
+                      className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+
   return (
     <div
       className={`min-h-screen transition-colors ${
         darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
       }`}
     >
-      {/* กรอบสีเขียว: Header & Navigation */}
+      {/* Header & Navigation */}
       <header
         className={`sticky top-0 z-30 border-b transition-colors ${
           darkMode
@@ -341,13 +535,11 @@ export default function ClassDamagePage() {
         }`}
       >
         <div className="mx-auto max-w-6xl px-4 py-3.5">
-          {/* แถวบน: แบรนด์ (เส้นสีเหลือง) และข้อมูลผู้ใช้งาน */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-sm font-black text-white shadow-sm">
                 SB
               </div>
-              {/* เส้นสีเหลือง: เปลี่ยนชื่อใหม่ */}
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-base sm:text-lg font-black tracking-tight">
@@ -406,7 +598,6 @@ export default function ClassDamagePage() {
             </div>
           </div>
 
-          {/* แถวล่าง: ปุ่มเมนู (กรอบสีแดง = "รายการ", เอาปุ่มที่มีเครื่องหมาย X ออก) */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200/70 dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -422,7 +613,6 @@ export default function ClassDamagePage() {
                 <span>{darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}</span>
               </button>
 
-              {/* กรอบสีแดง: เปลี่ยนเป็น "รายการ" */}
               <button
                 type="button"
                 onClick={() => setActiveTab('list')}
@@ -505,384 +695,265 @@ export default function ClassDamagePage() {
         )}
 
         {activeTab === 'form' ? (
-          <section
-            className={`rounded-3xl border p-6 sm:p-8 transition-colors ${
-              darkMode
-                ? 'bg-slate-900/95 border-slate-800 shadow-xl'
-                : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
-            }`}
-          >
-            {/* หัวข้อการ์ดและเลขที่เอกสาร */}
-            <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 dark:border-slate-800 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
-                  <AlertTriangle size={20} />
-                </div>
-                <div>
-                  <h1 className="text-lg sm:text-xl font-black tracking-tight">
-                    บันทึกกล่องเสียหาย (Class Damage)
-                  </h1>
+          <>
+            <section
+              className={`rounded-3xl border p-6 sm:p-8 transition-colors ${
+                darkMode
+                  ? 'bg-slate-900/95 border-slate-800 shadow-xl'
+                  : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
+              }`}
+            >
+              <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 dark:border-slate-800 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
+                    <AlertTriangle size={20} />
+                  </div>
+                  <div>
+                    <h1 className="text-lg sm:text-xl font-black tracking-tight">
+                      บันทึกกล่องเสียหาย (Class Damage)
+                    </h1>
 
-                  {/* กรอบสีม่วง: ขึ้นต้นด้วย DM-PN-กรอกเอง-วันที่ปัจจุบัน */}
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-bold text-slate-500 dark:text-slate-400">
-                      เลขที่เอกสาร:
-                    </span>
-                    <div className="inline-flex items-center rounded-xl border-2 border-purple-500 bg-purple-50/70 px-2.5 py-1 font-mono text-xs font-extrabold text-purple-900 dark:bg-purple-950/50 dark:text-purple-200">
-                      <span>{DOC_PREFIX}</span>
-                      <input
-                        type="text"
-                        value={docCustomCode}
-                        onChange={(e) => setDocCustomCode(e.target.value)}
-                        placeholder="กรอกเอง"
-                        aria-label="กรอกส่วนกลางเลขที่เอกสาร"
-                        className="w-24 bg-transparent px-1 text-center font-mono text-xs font-extrabold text-purple-700 placeholder:text-purple-400 outline-none dark:text-purple-300"
-                      />
-                      <span>-{todaySuffix || 'YYYYMMDD'}</span>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-bold text-slate-500 dark:text-slate-400">
+                        เลขที่เอกสาร:
+                      </span>
+                      <div className="inline-flex items-center rounded-xl border-2 border-purple-500 bg-purple-50/70 px-2.5 py-1 font-mono text-xs font-extrabold text-purple-900 dark:bg-purple-950/50 dark:text-purple-200">
+                        <span>{DOC_PREFIX}</span>
+                        <input
+                          type="text"
+                          value={docCustomCode}
+                          onChange={(e) => setDocCustomCode(e.target.value)}
+                          placeholder="กรอกเอง"
+                          aria-label="กรอกส่วนกลางเลขที่เอกสาร"
+                          className="w-24 bg-transparent px-1 text-center font-mono text-xs font-extrabold text-purple-700 placeholder:text-purple-400 outline-none dark:text-purple-300"
+                        />
+                        <span>-{todaySuffix || 'YYYYMMDD'}</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400">
+                        {docTimestamp} · {fullDocNumber}
+                      </span>
                     </div>
-                    <span className="text-[11px] text-slate-400">
-                      {docTimestamp} · {fullDocNumber}
-                    </span>
                   </div>
                 </div>
+
+                <span className="inline-flex self-start items-center rounded-full bg-rose-500/15 px-3 py-1 text-[11px] font-extrabold tracking-wide text-rose-600 dark:text-rose-300">
+                  CLASS DAMAGE
+                </span>
               </div>
 
-              <span className="inline-flex self-start items-center rounded-full bg-rose-500/15 px-3 py-1 text-[11px] font-extrabold tracking-wide text-rose-600 dark:text-rose-300">
-                CLASS DAMAGE
-              </span>
-            </div>
+              <div className="mt-6 space-y-5">
+                {/* Step 1: เลือก Class */}
+                <div
+                  className={`rounded-2xl border p-4 ${
+                    isTypeSelected
+                      ? darkMode
+                        ? 'border-emerald-700/60 bg-emerald-950/20'
+                        : 'border-emerald-200 bg-emerald-50/40'
+                      : darkMode
+                      ? 'border-amber-700/60 bg-amber-950/20'
+                      : 'border-amber-200 bg-amber-50/50'
+                  }`}
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <label
+                        htmlFor="damage-type-select"
+                        className="block text-xs font-extrabold"
+                      >
+                        1. Type (เลือก Class) <span className="text-rose-500">*</span>
+                      </label>
+                      <p
+                        className={`mt-0.5 text-[11px] ${
+                          darkMode ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        {isTypeSelected
+                          ? `เลือก ${damageType} แล้ว → กรอก Step 2 (Order_Number) → Step 3 (Service_Tag) → Step 4 (Part Name) ระบบจะเพิ่มเข้ารายการรอส่ง (1 QTY) อัตโนมัติ`
+                          : 'เลือก Class1 หรือ Class2 ก่อน เพื่อปลดล็อก Step 2, 3, 4'}
+                      </p>
+                    </div>
 
-            <form onSubmit={handleAddItem} className="mt-6 space-y-5">
-              {/* Type dropdown แทนที่ Import และต้องเลือกก่อนจึงจะทำช่องถัดไปได้ */}
-              <div
-                className={`rounded-2xl border p-4 ${
-                  isTypeSelected
-                    ? darkMode
-                      ? 'border-emerald-700/60 bg-emerald-950/20'
-                      : 'border-emerald-200 bg-emerald-50/40'
-                    : darkMode
-                    ? 'border-amber-700/60 bg-amber-950/20'
-                    : 'border-amber-200 bg-amber-50/50'
-                }`}
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <label
-                      htmlFor="damage-type-select"
-                      className="block text-xs font-extrabold"
-                    >
-                      Type (ประเภทความเสียหาย) <span className="text-rose-500">*</span>
-                    </label>
-                    <p
-                      className={`mt-0.5 text-[11px] ${
-                        darkMode ? 'text-slate-400' : 'text-slate-500'
+                    <select
+                      id="damage-type-select"
+                      value={damageType}
+                      onChange={(e) =>
+                        handleDamageTypeChange(e.target.value as DamageClassType)
+                      }
+                      className={`w-full sm:w-56 rounded-xl border px-3.5 py-2.5 text-sm font-extrabold outline-none transition cursor-pointer ${
+                        darkMode
+                          ? 'bg-slate-900 border-slate-700 text-slate-100 focus:border-emerald-500'
+                          : 'bg-white border-slate-300 text-slate-800 focus:border-emerald-500'
                       }`}
                     >
-                      {isTypeSelected
-                        ? `เลือก Type แล้ว: ${damageType} (เพิ่มรายการ = 1 QTY อัตโนมัติ)`
-                        : 'กรุณาเลือก Type ก่อนจึงจะกรอกข้อมูลช่องถัดไปได้'}
-                    </p>
+                      <option value="">-- เลือก Class --</option>
+                      <option value="Class1">Class1</option>
+                      <option value="Class2">Class2</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Step 2 และ Step 3 */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="damage-order-number"
+                      className="block text-xs font-extrabold mb-1.5"
+                    >
+                      2. Order_Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      ref={orderInputRef}
+                      id="damage-order-number"
+                      type="text"
+                      disabled={!isTypeSelected}
+                      value={orderNumber}
+                      onChange={(e) => setOrderNumber(e.target.value)}
+                      onKeyDown={handleOrderKeyDown}
+                      placeholder={
+                        isTypeSelected ? 'ระบุ Order Number แล้วกด Enter' : 'เลือก Class ก่อน...'
+                      }
+                      className={inputClass(!isTypeSelected)}
+                    />
                   </div>
 
-                  <select
-                    id="damage-type-select"
-                    value={damageType}
-                    onChange={(e) =>
-                      handleDamageTypeChange(e.target.value as DamageClassType)
-                    }
-                    className={`w-full sm:w-56 rounded-xl border px-3.5 py-2.5 text-sm font-extrabold outline-none transition cursor-pointer ${
-                      darkMode
-                        ? 'bg-slate-900 border-slate-700 text-slate-100 focus:border-emerald-500'
-                        : 'bg-white border-slate-300 text-slate-800 focus:border-emerald-500'
-                    }`}
-                  >
-                    <option value="">-- เลือก Type --</option>
-                    <option value="Class1">Class1</option>
-                    <option value="Class2">Class2</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* แถว Order_Number และ Service_Tag */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="damage-order-number"
-                    className="block text-xs font-extrabold mb-1.5"
-                  >
-                    Order_Number
-                  </label>
-                  <input
-                    id="damage-order-number"
-                    type="text"
-                    disabled={!isTypeSelected}
-                    value={orderNumber}
-                    onChange={(e) => setOrderNumber(e.target.value)}
-                    placeholder={
-                      isTypeSelected ? 'ระบุ Order Number' : 'เลือก Type ก่อน...'
-                    }
-                    className={inputClass(!isTypeSelected)}
-                  />
+                  <div>
+                    <label
+                      htmlFor="damage-service-tag"
+                      className="block text-xs font-extrabold mb-1.5"
+                    >
+                      3. Service_Tag <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      ref={serviceTagInputRef}
+                      id="damage-service-tag"
+                      type="text"
+                      disabled={!isTypeSelected}
+                      value={serviceTag}
+                      onChange={(e) => setServiceTag(e.target.value)}
+                      onKeyDown={handleServiceTagKeyDown}
+                      placeholder={
+                        isTypeSelected ? 'ระบุ Service Tag แล้วกด Enter' : 'เลือก Class ก่อน...'
+                      }
+                      className={inputClass(!isTypeSelected)}
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="damage-service-tag"
-                    className="block text-xs font-extrabold mb-1.5"
-                  >
-                    Service_Tag
-                  </label>
-                  <input
-                    id="damage-service-tag"
-                    type="text"
-                    disabled={!isTypeSelected}
-                    value={serviceTag}
-                    onChange={(e) => setServiceTag(e.target.value)}
-                    placeholder={
-                      isTypeSelected ? 'ระบุ Service Tag' : 'เลือก Type ก่อน...'
-                    }
-                    className={inputClass(!isTypeSelected)}
-                  />
-                </div>
-              </div>
+                {/* Step 4 และ Type Carton */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="damage-part-name"
+                      className="block text-xs font-extrabold mb-1.5"
+                    >
+                      4. Part Name (จบ Step แล้วเพิ่มอัตโนมัติ){' '}
+                      <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      ref={partNameInputRef}
+                      id="damage-part-name"
+                      type="text"
+                      list="damage-part-name-list"
+                      disabled={!isTypeSelected}
+                      value={partName}
+                      onChange={(e) => handlePartNameChange(e.target.value)}
+                      onKeyDown={handlePartNameKeyDown}
+                      placeholder={
+                        isTypeSelected
+                          ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'
+                          : 'เลือก Class ก่อน...'
+                      }
+                      className={inputClass(!isTypeSelected)}
+                    />
+                    <datalist id="damage-part-name-list">
+                      {partNameOptions.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                  </div>
 
-              {/* แถว Part Name และ Type Carton */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="damage-part-name"
-                    className="block text-xs font-extrabold mb-1.5"
-                  >
-                    Part Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="damage-part-name"
-                    type="text"
-                    list="damage-part-name-list"
-                    disabled={!isTypeSelected}
-                    value={partName}
-                    onChange={(e) => handlePartNameChange(e.target.value)}
-                    placeholder={
-                      isTypeSelected
-                        ? 'พิมพ์หรือกดเลือก Part Name...'
-                        : 'เลือก Type ก่อน...'
-                    }
-                    className={inputClass(!isTypeSelected)}
-                  />
-                  <datalist id="damage-part-name-list">
-                    {partNameOptions.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
+                  <div>
+                    <label
+                      htmlFor="damage-type-carton"
+                      className="block text-xs font-extrabold mb-1.5"
+                    >
+                      Type Carton
+                    </label>
+                    <input
+                      id="damage-type-carton"
+                      type="text"
+                      list="damage-type-carton-list"
+                      disabled={!isTypeSelected}
+                      value={typeCarton}
+                      onChange={(e) => setTypeCarton(e.target.value)}
+                      placeholder={
+                        isTypeSelected
+                          ? 'ระบุหรือเลือก Type Carton...'
+                          : 'เลือก Class ก่อน...'
+                      }
+                      className={inputClass(!isTypeSelected)}
+                    />
+                    <datalist id="damage-type-carton-list">
+                      {cartonTypeOptions.map((cType) => (
+                        <option key={cType} value={cType} />
+                      ))}
+                    </datalist>
+                  </div>
                 </div>
 
+                {/* Remark เต็มแถว */}
                 <div>
                   <label
-                    htmlFor="damage-type-carton"
+                    htmlFor="damage-remark"
                     className="block text-xs font-extrabold mb-1.5"
                   >
-                    Type Carton
+                    Remark (สาเหตุความเสียหาย / หมายเหตุ)
                   </label>
                   <input
-                    id="damage-type-carton"
+                    id="damage-remark"
                     type="text"
-                    list="damage-type-carton-list"
                     disabled={!isTypeSelected}
-                    value={typeCarton}
-                    onChange={(e) => setTypeCarton(e.target.value)}
+                    value={remark}
+                    onChange={(e) => setRemark(e.target.value)}
                     placeholder={
                       isTypeSelected
-                        ? 'ระบุหรือเลือก Type Carton...'
-                        : 'เลือก Type ก่อน...'
+                        ? 'เช่น กล่องฉีกขาด, เปียกน้ำ, บุบเสียหาย (ถ้ามี)'
+                        : 'เลือก Class ก่อน...'
                     }
                     className={inputClass(!isTypeSelected)}
                   />
-                  <datalist id="damage-type-carton-list">
-                    {cartonTypeOptions.map((cType) => (
-                      <option key={cType} value={cType} />
-                    ))}
-                  </datalist>
                 </div>
-              </div>
 
-              {/* Remark เต็มแถว (ไม่มีช่อง QTY) */}
-              <div>
-                <label
-                  htmlFor="damage-remark"
-                  className="block text-xs font-extrabold mb-1.5"
-                >
-                  Remark (สาเหตุความเสียหาย / หมายเหตุ)
-                </label>
-                <input
-                  id="damage-remark"
-                  type="text"
-                  disabled={!isTypeSelected}
-                  value={remark}
-                  onChange={(e) => setRemark(e.target.value)}
-                  placeholder={
-                    isTypeSelected
-                      ? 'เช่น กล่องฉีกขาด, เปียกน้ำ, บุบเสียหาย (ถ้ามี)'
-                      : 'เลือก Type ก่อน...'
-                  }
-                  className={inputClass(!isTypeSelected)}
-                />
-              </div>
-
-              {/* ปุ่มเพิ่มรายการ และปุ่มบันทึกทั้งหมด */}
-              <div className="pt-2 space-y-3">
-                <button
-                  type="submit"
-                  disabled={!isTypeSelected}
-                  className={`w-full rounded-2xl py-3 px-4 text-sm font-extrabold text-white inline-flex items-center justify-center gap-2 transition ${
-                    isTypeSelected
-                      ? 'bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-600/20 cursor-pointer'
-                      : 'bg-slate-400/60 cursor-not-allowed'
-                  }`}
-                >
-                  <Plus size={17} />
-                  <span>+ เพิ่มรายการ Class Damage (1 QTY)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleSaveAll()}
-                  disabled={items.length === 0 || submitting}
-                  className={`w-full rounded-2xl py-3 px-4 text-sm font-extrabold inline-flex items-center justify-center gap-2 transition ${
-                    items.length > 0 && !submitting
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 cursor-pointer'
-                      : darkMode
-                      ? 'bg-emerald-950/40 text-emerald-500/60 cursor-not-allowed'
-                      : 'bg-emerald-100/80 text-emerald-700/50 cursor-not-allowed'
-                  }`}
-                >
-                  <Save size={16} />
-                  <span>
-                    {submitting
-                      ? 'กำลังบันทึกรายการ...'
-                      : `บันทึกรายการทั้งหมด (${items.length} รายการ · รวม ${totalQty} QTY)`}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </section>
-        ) : (
-          <section
-            className={`rounded-3xl border p-6 sm:p-8 transition-colors ${
-              darkMode
-                ? 'bg-slate-900/95 border-slate-800 shadow-xl'
-                : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-              <div>
-                <h2 className="text-lg font-black">
-                  รายการ Class Damage ที่รอบันทึก ({items.length} รายการ)
-                </h2>
-                <p
-                  className={`text-xs mt-0.5 ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  แต่ละรายการถูกกำหนดเป็น 1 QTY อัตโนมัติตามเงื่อนไขการเพิ่มรายการ
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('form')}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <ArrowLeft size={14} />
-                  <span>กลับไปทำรายการ</span>
-                </button>
-
-                {items.length > 0 && (
+                {/* เอาปุ่มเพิ่มรายการออก เหลือเฉพาะปุ่มบันทึกรายการทั้งหมด */}
+                <div className="pt-2">
                   <button
                     type="button"
                     onClick={() => void handleSaveAll()}
-                    disabled={submitting}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white transition cursor-pointer"
+                    disabled={items.length === 0 || submitting}
+                    className={`w-full rounded-2xl py-3 px-4 text-sm font-extrabold inline-flex items-center justify-center gap-2 transition ${
+                      items.length > 0 && !submitting
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 cursor-pointer'
+                        : darkMode
+                        ? 'bg-emerald-950/40 text-emerald-500/60 cursor-not-allowed'
+                        : 'bg-emerald-100/80 text-emerald-700/50 cursor-not-allowed'
+                    }`}
                   >
-                    <Save size={14} />
-                    <span>บันทึกรายการทั้งหมด</span>
+                    <Save size={16} />
+                    <span>
+                      {submitting
+                        ? 'กำลังบันทึกรายการ...'
+                        : `บันทึกรายการทั้งหมด (${items.length} รายการ · รวม ${totalQty} QTY)`}
+                    </span>
                   </button>
-                )}
+                </div>
               </div>
-            </div>
+            </section>
 
-            {items.length === 0 ? (
-              <div
-                className={`rounded-2xl border border-dashed py-12 text-center text-xs sm:text-sm font-bold ${
-                  darkMode
-                    ? 'border-slate-800 text-slate-400'
-                    : 'border-slate-200 text-slate-500'
-                }`}
-              >
-                ยังไม่มีรายการที่เพิ่มไว้ในรอบนี้
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead
-                    className={
-                      darkMode
-                        ? 'bg-slate-800/90 text-slate-300'
-                        : 'bg-slate-50 text-slate-700'
-                    }
-                  >
-                    <tr>
-                      <th className="px-3.5 py-3 font-extrabold">เลขที่เอกสาร</th>
-                      <th className="px-3.5 py-3 font-extrabold">Type</th>
-                      <th className="px-3.5 py-3 font-extrabold">Order_Number</th>
-                      <th className="px-3.5 py-3 font-extrabold">Service_Tag</th>
-                      <th className="px-3.5 py-3 font-extrabold">Part Name</th>
-                      <th className="px-3.5 py-3 font-extrabold">Type Carton</th>
-                      <th className="px-3.5 py-3 font-extrabold text-center">QTY</th>
-                      <th className="px-3.5 py-3 font-extrabold">Remark</th>
-                      <th className="px-3.5 py-3 font-extrabold text-center">ลบ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
-                    {items.map((row) => (
-                      <tr key={row.id}>
-                        <td className="px-3.5 py-3 font-mono text-xs font-bold">
-                          {row.docNo}
-                        </td>
-                        <td className="px-3.5 py-3">
-                          <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
-                            {row.damageType}
-                          </span>
-                        </td>
-                        <td className="px-3.5 py-3">{row.orderNumber || '-'}</td>
-                        <td className="px-3.5 py-3">{row.serviceTag || '-'}</td>
-                        <td className="px-3.5 py-3 font-bold">{row.partName}</td>
-                        <td className="px-3.5 py-3">{row.typeCarton || '-'}</td>
-                        <td className="px-3.5 py-3 text-center font-extrabold">
-                          {row.qty}
-                        </td>
-                        <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                        <td className="px-3.5 py-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(row.id)}
-                            aria-label="ลบรายการ"
-                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+            {/* กล่องสีแดงด้านล่าง: แสดง "รายการรอส่ง" ทันที */}
+            {renderPendingListSection(false)}
+          </>
+        ) : (
+          renderPendingListSection(true)
         )}
       </main>
     </div>

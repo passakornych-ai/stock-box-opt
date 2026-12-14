@@ -57,6 +57,20 @@ interface DamageItemRow {
   createdAt: string
 }
 
+interface SavedDamageRow {
+  id: string
+  doc_no: string | null
+  order_number: string | null
+  service_tag: string | null
+  part_name: string | null
+  type_carton: string | null
+  qty: number | null
+  remark: string | null
+  status: string | null
+  created_by: string | null
+  created_at: string | null
+}
+
 function generateUuidV4(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -138,6 +152,7 @@ export default function ClassDamagePage() {
 
   const [products, setProducts] = useState<ProductOption[]>([])
   const [items, setItems] = useState<DamageItemRow[]>([])
+  const [savedRows, setSavedRows] = useState<SavedDamageRow[]>([])
   const [editingItem, setEditingItem] = useState<DamageItemRow | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -255,8 +270,22 @@ export default function ClassDamagePage() {
     }
   }
 
+  // ดึงรายการที่บันทึกลง class_damage แล้ว (ไม่ต้องรอ Admin ตรวจสอบ)
+  const loadSavedDamageRows = async () => {
+    const { data, error } = await supabase
+      .from('class_damage')
+      .select('id, doc_no, order_number, service_tag, part_name, type_carton, qty, remark, status, created_by, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+
+    if (!error && Array.isArray(data)) {
+      setSavedRows(data as SavedDamageRow[])
+    }
+  }
+
   useEffect(() => {
     void loadMasterProducts()
+    void loadSavedDamageRows()
   }, [])
 
   const handleDocCodeChange = (val: string) => {
@@ -501,19 +530,26 @@ export default function ClassDamagePage() {
 
     try {
       const nowIso = new Date().toISOString()
-      const payload = items.map((row) => ({
-        id: row.id || generateUuidV4(),
-        doc_no: row.docNo,
-        order_number: row.orderNumber || null,
-        service_tag: row.serviceTag ? row.serviceTag.toUpperCase() : null,
-        part_name: row.partName,
-        type_carton: row.type || resolveTypeFromPartName(row.partName) || null,
-        qty: 1,
-        remark: row.remark || null,
-        status: row.damageType || 'PENDING',
-        created_by: sessionUser?.username || 'system',
-        created_at: nowIso,
-      }))
+      const payload = items.map((row) => {
+        const cleanRemark = row.remark ? row.remark.trim() : ''
+        const combinedRemark = cleanRemark
+          ? `[${row.damageType}] ${cleanRemark}`
+          : `[${row.damageType}]`
+
+        return {
+          id: row.id || generateUuidV4(),
+          doc_no: row.docNo,
+          order_number: row.orderNumber || null,
+          service_tag: row.serviceTag ? row.serviceTag.toUpperCase() : null,
+          part_name: row.partName,
+          type_carton: row.type || resolveTypeFromPartName(row.partName) || null,
+          qty: 1,
+          remark: combinedRemark,
+          status: 'COMPLETED',
+          created_by: sessionUser?.username || 'system',
+          created_at: nowIso,
+        }
+      })
 
       const { error } = await supabase.from('class_damage').insert(payload)
 
@@ -532,7 +568,7 @@ export default function ClassDamagePage() {
 
       setFeedback({
         type: 'success',
-        message: `บันทึกข้อมูล Class Damage สำเร็จทั้งหมด ${items.length} รายการ`,
+        message: `บันทึกข้อมูล Class Damage สำเร็จทั้งหมด ${items.length} รายการ (บันทึกเรียบร้อย ไม่ต้องรอ Admin ตรวจสอบ)`,
       })
       setItems([])
       setDocCustomCode('')
@@ -542,6 +578,7 @@ export default function ClassDamagePage() {
       setPartName('')
       setRemark('')
       lastAutoSignatureRef.current = ''
+      await loadSavedDamageRows()
       setActiveTab('list')
     } catch {
       setFeedback({
@@ -574,212 +611,343 @@ export default function ClassDamagePage() {
         : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
     }`
 
-  // ส่วน "รายการรอส่ง" จัดวางให้สอดคล้องกับฟอร์ม receive / issue / move และตรึงคอลัมน์ "จัดการ" ด้านขวา
-  const renderPendingListSection = (standaloneView = false) => (
-    <section
-      className={`rounded-3xl border p-5 sm:p-7 transition-colors ${
-        darkMode
-          ? 'bg-slate-900/95 border-slate-800 shadow-xl'
-          : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
-      }`}
-    >
-      <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
-            <Layers size={18} />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-black tracking-tight">
-                รายการรอส่ง
-              </h2>
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                  darkMode
-                    ? 'bg-slate-800 text-slate-200'
-                    : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                {items.length} รายการ
-              </span>
-              <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                รวม {totalQty} QTY
-              </span>
+  // ส่วน "รายการรอส่ง" (ใช้ในแท็บทำรายการ) และ "รายการที่บันทึกแล้ว" (ใช้ในแท็บรายการ — ไม่ต้องรอ Admin ตรวจสอบ)
+  const renderPendingListSection = (standaloneView = false) => {
+    if (standaloneView) {
+      const savedTotalQty = savedRows.reduce((acc, r) => acc + (r.qty || 1), 0)
+      return (
+        <section
+          className={`rounded-3xl border p-5 sm:p-7 transition-colors ${
+            darkMode
+              ? 'bg-slate-900/95 border-slate-800 shadow-xl'
+              : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
+          }`}
+        >
+          <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                <CheckCircle2 size={18} />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-black tracking-tight">
+                    รายการที่บันทึกแล้ว (ไม่ต้องรอ Admin ตรวจสอบ)
+                  </h2>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                      darkMode
+                        ? 'bg-slate-800 text-slate-200'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {savedRows.length} รายการ
+                  </span>
+                  <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                    รวม {savedTotalQty} QTY
+                  </span>
+                </div>
+                <p
+                  className={`text-xs mt-0.5 ${
+                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  ข้อมูลถูกบันทึกลงฐานข้อมูล class_damage เรียบร้อยแล้ว สามารถทำรายการใหม่ได้ทันที
+                </p>
+              </div>
             </div>
-            <p
-              className={`text-xs mt-0.5 ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
-              ตรวจสอบข้อมูลก่อนบันทึกลงฐานข้อมูล · Service Tag ตัวพิมพ์ใหญ่ · Type อ้างอิงจาก products
-            </p>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {standaloneView && (
             <button
               type="button"
               onClick={() => setActiveTab('form')}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
-                darkMode
-                  ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-              }`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
             >
               <ArrowLeft size={14} />
               <span>กลับไปทำรายการ</span>
             </button>
-          )}
+          </div>
 
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => void handleSaveAll()}
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
-            >
-              <Save size={14} />
-              <span>
-                {submitting
-                  ? 'กำลังบันทึก...'
-                  : `บันทึกรายการทั้งหมด (${items.length})`}
-              </span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {items.length === 0 ? (
-        <div
-          className={`mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold ${
-            darkMode
-              ? 'border-slate-800 bg-slate-950/40 text-slate-400'
-              : 'border-slate-200 bg-slate-50/60 text-slate-500'
-          }`}
-        >
-          ยังไม่มีรายการรอส่ง — กรอก 1. เลขที่เอกสาร แล้วเลือก 2. Class และกรอก 3. Order_Number → 4. Service_Tag → 5. Part Name
-        </div>
-      ) : (
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead
-              className={
+          {savedRows.length === 0 ? (
+            <div
+              className={`mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold ${
                 darkMode
-                  ? 'bg-slate-800/95 text-slate-300'
-                  : 'bg-slate-50 text-slate-700'
-              }
+                  ? 'border-slate-800 bg-slate-950/40 text-slate-400'
+                  : 'border-slate-200 bg-slate-50/60 text-slate-500'
+              }`}
             >
-              <tr>
-                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                  1. เลขที่เอกสาร
-                </th>
-                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                  2. Class
-                </th>
-                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                  3. Order_Number
-                </th>
-                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                  4. Service_Tag
-                </th>
-                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                  5. Part Name
-                </th>
-                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                  Type
-                </th>
-                <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
-                  QTY
-                </th>
-                <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                  Remark
-                </th>
-                <th
-                  className={`sticky right-0 z-10 px-3.5 py-3 font-extrabold text-center whitespace-nowrap border-l ${
+              ยังไม่มีประวัติการบันทึกในระบบ
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead
+                  className={
                     darkMode
-                      ? 'bg-slate-800 text-slate-200 border-slate-700 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
-                      : 'bg-slate-50 text-slate-700 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+                      ? 'bg-slate-800/95 text-slate-300'
+                      : 'bg-slate-50 text-slate-700'
+                  }
+                >
+                  <tr>
+                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      เลขที่เอกสาร
+                    </th>
+                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      Order_Number
+                    </th>
+                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      Service_Tag
+                    </th>
+                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      Part Name
+                    </th>
+                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      Type
+                    </th>
+                    <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
+                      QTY
+                    </th>
+                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      Remark
+                    </th>
+                    <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      สถานะ
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                  {savedRows.map((row) => (
+                    <tr
+                      key={row.id}
+                      className={
+                        darkMode
+                          ? 'bg-slate-900/95 hover:bg-slate-800/60 transition-colors'
+                          : 'bg-white hover:bg-slate-50/90 transition-colors'
+                      }
+                    >
+                      <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
+                        {row.doc_no || '-'}
+                      </td>
+                      <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                        {row.order_number || '-'}
+                      </td>
+                      <td className="px-3.5 py-3 font-semibold uppercase whitespace-nowrap">
+                        {row.service_tag ? row.service_tag.toUpperCase() : '-'}
+                      </td>
+                      <td className="px-3.5 py-3 font-bold whitespace-nowrap">
+                        {row.part_name || '-'}
+                      </td>
+                      <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                        {row.type_carton || '-'}
+                      </td>
+                      <td className="px-3.5 py-3 text-center font-extrabold whitespace-nowrap">
+                        {row.qty ?? 1}
+                      </td>
+                      <td className="px-3.5 py-3">{row.remark || '-'}</td>
+                      <td className="px-3.5 py-3 whitespace-nowrap">
+                        <span className="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                          {row.status || 'COMPLETED'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )
+    }
+
+    return (
+      <section
+        className={`rounded-3xl border p-5 sm:p-7 transition-colors ${
+          darkMode
+            ? 'bg-slate-900/95 border-slate-800 shadow-xl'
+            : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
+        }`}
+      >
+        <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
+              <Layers size={18} />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black tracking-tight">
+                  รายการรอส่ง
+                </h2>
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                    darkMode
+                      ? 'bg-slate-800 text-slate-200'
+                      : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  จัดการ
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
-              {items.map((row) => {
-                const displayType =
-                  row.type || resolveTypeFromPartName(row.partName) || '-'
-                return (
-                  <tr
-                    key={row.id}
-                    className={`group ${
+                  {items.length} รายการ
+                </span>
+                <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                  รวม {totalQty} QTY
+                </span>
+              </div>
+              <p
+                className={`text-xs mt-0.5 ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                กดบันทึกรายการแล้วใช้งานต่อได้ทันที (ไม่ต้องรอ Admin ตรวจสอบ) · Service Tag ตัวพิมพ์ใหญ่
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleSaveAll()}
+                disabled={submitting}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
+              >
+                <Save size={14} />
+                <span>
+                  {submitting
+                    ? 'กำลังบันทึก...'
+                    : `บันทึกรายการทั้งหมด (${items.length})`}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {items.length === 0 ? (
+          <div
+            className={`mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold ${
+              darkMode
+                ? 'border-slate-800 bg-slate-950/40 text-slate-400'
+                : 'border-slate-200 bg-slate-50/60 text-slate-500'
+            }`}
+          >
+            ยังไม่มีรายการรอส่ง — กรอก 1. เลขที่เอกสาร แล้วเลือก 2. Class และกรอก 3. Order_Number → 4. Service_Tag → 5. Part Name
+          </div>
+        ) : (
+          <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead
+                className={
+                  darkMode
+                    ? 'bg-slate-800/95 text-slate-300'
+                    : 'bg-slate-50 text-slate-700'
+                }
+              >
+                <tr>
+                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                    1. เลขที่เอกสาร
+                  </th>
+                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                    2. Class
+                  </th>
+                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                    3. Order_Number
+                  </th>
+                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                    4. Service_Tag
+                  </th>
+                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                    5. Part Name
+                  </th>
+                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                    Type
+                  </th>
+                  <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
+                    QTY
+                  </th>
+                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                    Remark
+                  </th>
+                  <th
+                    className={`sticky right-0 z-10 px-3.5 py-3 font-extrabold text-center whitespace-nowrap border-l ${
                       darkMode
-                        ? 'bg-slate-900/95 hover:bg-slate-800/60 transition-colors'
-                        : 'bg-white hover:bg-slate-50/90 transition-colors'
+                        ? 'bg-slate-800 text-slate-200 border-slate-700 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
+                        : 'bg-slate-50 text-slate-700 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
                     }`}
                   >
-                    <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
-                      {row.docNo}
-                    </td>
-                    <td className="px-3.5 py-3 whitespace-nowrap">
-                      <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
-                        {row.damageType}
-                      </span>
-                    </td>
-                    <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
-                      {row.orderNumber || '-'}
-                    </td>
-                    <td className="px-3.5 py-3 font-semibold uppercase whitespace-nowrap">
-                      {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
-                    </td>
-                    <td className="px-3.5 py-3 font-bold whitespace-nowrap">
-                      {row.partName}
-                    </td>
-                    <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
-                      {displayType}
-                    </td>
-                    <td className="px-3.5 py-3 text-center font-extrabold whitespace-nowrap">
-                      {row.qty}
-                    </td>
-                    <td className="px-3.5 py-3">{row.remark || '-'}</td>
-                    <td
-                      className={`sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l transition-colors ${
+                    จัดการ
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                {items.map((row) => {
+                  const displayType =
+                    row.type || resolveTypeFromPartName(row.partName) || '-'
+                  return (
+                    <tr
+                      key={row.id}
+                      className={`group ${
                         darkMode
-                          ? 'bg-slate-900 group-hover:bg-slate-800 border-slate-800 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
-                          : 'bg-white group-hover:bg-slate-50 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+                          ? 'bg-slate-900/95 hover:bg-slate-800/60 transition-colors'
+                          : 'bg-white hover:bg-slate-50/90 transition-colors'
                       }`}
                     >
-                      <div className="inline-flex items-center justify-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditItem(row)}
-                          aria-label="แก้ไขรายการ"
-                          title="แก้ไขรายการ"
-                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(row.id)}
-                          aria-label="ลบรายการ"
-                          title="ลบรายการ"
-                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  )
+                      <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
+                        {row.docNo}
+                      </td>
+                      <td className="px-3.5 py-3 whitespace-nowrap">
+                        <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
+                          {row.damageType}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                        {row.orderNumber || '-'}
+                      </td>
+                      <td className="px-3.5 py-3 font-semibold uppercase whitespace-nowrap">
+                        {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
+                      </td>
+                      <td className="px-3.5 py-3 font-bold whitespace-nowrap">
+                        {row.partName}
+                      </td>
+                      <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                        {displayType}
+                      </td>
+                      <td className="px-3.5 py-3 text-center font-extrabold whitespace-nowrap">
+                        {row.qty}
+                      </td>
+                      <td className="px-3.5 py-3">{row.remark || '-'}</td>
+                      <td
+                        className={`sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l transition-colors ${
+                          darkMode
+                            ? 'bg-slate-900 group-hover:bg-slate-800 border-slate-800 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
+                            : 'bg-white group-hover:bg-slate-50 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
+                        }`}
+                      >
+                        <div className="inline-flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditItem(row)}
+                            aria-label="แก้ไขรายการ"
+                            title="แก้ไขรายการ"
+                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(row.id)}
+                            aria-label="ลบรายการ"
+                            title="ลบรายการ"
+                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    )
+  }
 
   return (
     <div
@@ -1029,7 +1197,10 @@ export default function ClassDamagePage() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab('list')}
+                onClick={() => {
+                  void loadSavedDamageRows()
+                  setActiveTab('list')
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   activeTab === 'list'
                     ? 'border-rose-500 bg-rose-600 text-white shadow-xs'
@@ -1070,6 +1241,7 @@ export default function ClassDamagePage() {
                 setTodaySuffix(getCompactDateString(now))
                 setDocTimestamp(formatDateTimeDisplay(now))
                 void loadMasterProducts()
+                void loadSavedDamageRows()
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition cursor-pointer"
             >

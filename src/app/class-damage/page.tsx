@@ -31,8 +31,10 @@ const DOC_PREFIX = 'DM-PN-'
 type DamageClassType = '' | 'Class1' | 'Class2'
 
 interface ProductOption {
+  product_id: string
   part_name: string
   type_carton: string
+  product_type: string
 }
 
 interface DamageItemRow {
@@ -113,9 +115,7 @@ export default function ClassDamagePage() {
     message: string
   } | null>(null)
 
-  // Step 1 ต้องกรอกเลขที่เอกสารก่อน
   const isDocReady = docCustomCode.trim().length > 0
-  // Step 2 ต้องเลือก Class ต่อจาก Step 1
   const isClassReady = isDocReady && (damageType === 'Class1' || damageType === 'Class2')
 
   const fullDocNumber = useMemo(() => {
@@ -150,7 +150,7 @@ export default function ClassDamagePage() {
     const matched = products.find(
       (p) => p.part_name && p.part_name.trim().toLowerCase() === target
     )
-    return matched?.type_carton?.trim() || ''
+    return matched?.type_carton?.trim() || matched?.product_type?.trim() || ''
   }
 
   useEffect(() => {
@@ -178,65 +178,103 @@ export default function ClassDamagePage() {
   const loadMasterProducts = async () => {
     setRefreshing(true)
     try {
-      const mergedMap = new Map<string, ProductOption>()
+      const mergedByPart = new Map<string, ProductOption>()
+      const cartonByProductId = new Map<string, string>()
+      const cartonByPartName = new Map<string, string>()
 
-      const registerOption = (name: string, carton: string) => {
-        const cleanName = name.trim()
-        const cleanCarton = carton.trim()
-        if (!cleanName && !cleanCarton) return
-        const key = `${cleanName.toLowerCase()}||${cleanCarton.toLowerCase()}`
-        if (!mergedMap.has(key)) {
-          mergedMap.set(key, {
-            part_name: cleanName,
-            type_carton: cleanCarton,
-          })
-        }
-      }
+      // 1. ดึงข้อมูลกล่องจาก stock_box และ types_cartons ก่อน เพื่อนำไปจับคู่กับ Part_Name
+      const { data: stockBoxRows } = await supabase
+        .from('stock_box')
+        .select('*')
+        .limit(1000)
 
-      const candidateSources: Array<{
-        table: string
-        partKeys: string[]
-        cartonKeys: string[]
-      }> = [
-        {
-          table: 'products',
-          partKeys: ['part_name', 'part', 'product_name', 'name', 'sku'],
-          cartonKeys: ['type_carton', 'carton_type', 'type', 'box_type'],
-        },
-        {
-          table: 'stock_box',
-          partKeys: ['part_name', 'part', 'product_name', 'name'],
-          cartonKeys: ['type_carton', 'carton_type', 'type', 'box_type'],
-        },
-        {
-          table: 'stock_receive_detail',
-          partKeys: ['part_name', 'part', 'product_name', 'name'],
-          cartonKeys: ['type_carton', 'carton_type', 'type', 'box_type'],
-        },
-        {
-          table: 'types_cartons',
-          partKeys: ['part_name', 'part', 'name'],
-          cartonKeys: ['type_carton', 'carton_type', 'type', 'name'],
-        },
-        {
-          table: 'types',
-          partKeys: ['part_name', 'part'],
-          cartonKeys: ['type_carton', 'type', 'name'],
-        },
-      ]
-
-      for (const src of candidateSources) {
-        const { data, error } = await supabase.from(src.table).select('*').limit(500)
-        if (!error && Array.isArray(data) && data.length > 0) {
-          for (const rawRow of data as Array<Record<string, unknown>>) {
-            const pName = pickStringField(rawRow, src.partKeys)
-            const cType = pickStringField(rawRow, src.cartonKeys)
-            registerOption(pName, cType)
+      if (Array.isArray(stockBoxRows)) {
+        for (const raw of stockBoxRows as Array<Record<string, unknown>>) {
+          const pId = pickStringField(raw, ['ProductID', 'product_id', 'productId'])
+          const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part'])
+          const cType = pickStringField(raw, [
+            'Type_Carton',
+            'type_carton',
+            'carton_type',
+            'Carton_Type',
+            'Type',
+            'type',
+          ])
+          if (pId && cType && !cartonByProductId.has(pId.toLowerCase())) {
+            cartonByProductId.set(pId.toLowerCase(), cType)
+          }
+          if (pName && cType && !cartonByPartName.has(pName.toLowerCase())) {
+            cartonByPartName.set(pName.toLowerCase(), cType)
           }
         }
       }
 
-      setProducts(Array.from(mergedMap.values()))
+      const { data: typesCartonsRows } = await supabase
+        .from('types_cartons')
+        .select('*')
+        .limit(1000)
+
+      if (Array.isArray(typesCartonsRows)) {
+        for (const raw of typesCartonsRows as Array<Record<string, unknown>>) {
+          const pId = pickStringField(raw, ['ProductID', 'product_id', 'productId'])
+          const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part', 'Name', 'name'])
+          const cType = pickStringField(raw, [
+            'Type_Carton',
+            'type_carton',
+            'carton_type',
+            'Carton_Type',
+            'Type',
+            'type',
+            'Name',
+            'name',
+          ])
+          if (pId && cType && !cartonByProductId.has(pId.toLowerCase())) {
+            cartonByProductId.set(pId.toLowerCase(), cType)
+          }
+          if (pName && cType && !cartonByPartName.has(pName.toLowerCase())) {
+            cartonByPartName.set(pName.toLowerCase(), cType)
+          }
+        }
+      }
+
+      // 2. ดึงตารางหลัก products (Part_Name, ProductID, Type)
+      const { data: productRows } = await supabase
+        .from('products')
+        .select('*')
+        .limit(1000)
+
+      if (Array.isArray(productRows)) {
+        for (const raw of productRows as Array<Record<string, unknown>>) {
+          const pId = pickStringField(raw, ['ProductID', 'product_id', 'productId', 'id'])
+          const pName = pickStringField(raw, ['Part_Name', 'part_name', 'part', 'name'])
+          const pType = pickStringField(raw, ['Type', 'type', 'category'])
+          const directCarton = pickStringField(raw, [
+            'Type_Carton',
+            'type_carton',
+            'carton_type',
+            'Carton_Type',
+          ])
+
+          const matchedCarton =
+            directCarton ||
+            (pName ? cartonByPartName.get(pName.toLowerCase()) : '') ||
+            (pId ? cartonByProductId.get(pId.toLowerCase()) : '') ||
+            pType
+
+          if (pName) {
+            const key = pName.toLowerCase()
+            const existing = mergedByPart.get(key)
+            mergedByPart.set(key, {
+              product_id: pId || existing?.product_id || '',
+              part_name: pName,
+              type_carton: matchedCarton || existing?.type_carton || '',
+              product_type: pType || existing?.product_type || '',
+            })
+          }
+        }
+      }
+
+      setProducts(Array.from(mergedByPart.values()))
     } finally {
       setRefreshing(false)
     }
@@ -298,7 +336,6 @@ export default function ClassDamagePage() {
     }, 30)
   }
 
-  // เพิ่มเข้า "รายการรอส่ง" อัตโนมัติเมื่อครบ Step 1-5 แล้วเริ่มกรอกรายการถัดไปทันที
   const commitCompletedStepRow = (overrides?: {
     orderNumber?: string
     serviceTag?: string
@@ -322,7 +359,7 @@ export default function ClassDamagePage() {
     }
 
     const nextOrder = (overrides?.orderNumber ?? orderNumber).trim()
-    const nextTag = (overrides?.serviceTag ?? serviceTag).trim()
+    const nextTag = (overrides?.serviceTag ?? serviceTag).trim().toUpperCase()
     const nextPart = (overrides?.partName ?? partName).trim()
     const nextRemark = (overrides?.remark ?? remark).trim()
 
@@ -425,7 +462,10 @@ export default function ClassDamagePage() {
   }
 
   const handleOpenEditItem = (row: DamageItemRow) => {
-    setEditingItem({ ...row })
+    setEditingItem({
+      ...row,
+      serviceTag: row.serviceTag.toUpperCase(),
+    })
   }
 
   const handleSaveEditItem = (e: React.FormEvent) => {
@@ -450,7 +490,7 @@ export default function ClassDamagePage() {
           ? {
               ...editingItem,
               orderNumber: editingItem.orderNumber.trim(),
-              serviceTag: editingItem.serviceTag.trim(),
+              serviceTag: editingItem.serviceTag.trim().toUpperCase(),
               partName: cleanPart,
               typeCarton: syncedCarton,
               remark: editingItem.remark.trim(),
@@ -476,7 +516,7 @@ export default function ClassDamagePage() {
         doc_no: row.docNo,
         damage_type: row.damageType,
         order_number: row.orderNumber || null,
-        service_tag: row.serviceTag || null,
+        service_tag: row.serviceTag ? row.serviceTag.toUpperCase() : null,
         part_name: row.partName,
         type_carton: row.typeCarton || resolveCartonFromPartName(row.partName) || null,
         qty: 1,
@@ -530,8 +570,10 @@ export default function ClassDamagePage() {
 
   const totalQty = useMemo(() => items.length, [items])
 
-  const inputClass = (locked = false) =>
+  const inputClass = (locked = false, uppercase = false) =>
     `w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition ${
+      uppercase ? 'uppercase' : ''
+    } ${
       locked
         ? darkMode
           ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
@@ -563,7 +605,7 @@ export default function ClassDamagePage() {
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}
           >
-            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Type Carton ดึงจาก Part Name)
+            กรอก Step 1 → 2 → 3 → 4 → 5 ครบแล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ (Service Tag ตัวใหญ่ · Type Carton จาก Part Name)
           </p>
         </div>
 
@@ -641,7 +683,9 @@ export default function ClassDamagePage() {
                     </span>
                   </td>
                   <td className="px-3.5 py-3 font-semibold">{row.orderNumber || '-'}</td>
-                  <td className="px-3.5 py-3 font-semibold">{row.serviceTag || '-'}</td>
+                  <td className="px-3.5 py-3 font-semibold uppercase">
+                    {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
+                  </td>
                   <td className="px-3.5 py-3 font-bold">{row.partName}</td>
                   <td className="px-3.5 py-3 font-semibold">
                     {row.typeCarton || resolveCartonFromPartName(row.partName) || '-'}
@@ -749,15 +793,18 @@ export default function ClassDamagePage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Service_Tag
+                    Service_Tag (ตัวพิมพ์ใหญ่)
                   </label>
                   <input
                     type="text"
                     value={editingItem.serviceTag}
                     onChange={(e) =>
-                      setEditingItem({ ...editingItem, serviceTag: e.target.value })
+                      setEditingItem({
+                        ...editingItem,
+                        serviceTag: e.target.value.toUpperCase(),
+                      })
                     }
-                    className={inputClass(false)}
+                    className={inputClass(false, true)}
                   />
                 </div>
 
@@ -1055,7 +1102,7 @@ export default function ClassDamagePage() {
               </div>
 
               <div className="mt-6 space-y-5">
-                {/* Step 2: เลือก Class (ปลดล็อกเมื่อกรอก Step 1 แล้ว) */}
+                {/* Step 2: เลือก Class */}
                 <div
                   className={`rounded-2xl border p-4 ${
                     !isDocReady
@@ -1148,7 +1195,7 @@ export default function ClassDamagePage() {
                       htmlFor="damage-service-tag"
                       className="block text-xs font-extrabold mb-1.5"
                     >
-                      4. Service_Tag <span className="text-rose-500">*</span>
+                      4. Service_Tag (ตัวพิมพ์ใหญ่) <span className="text-rose-500">*</span>
                     </label>
                     <input
                       ref={serviceTagInputRef}
@@ -1156,19 +1203,19 @@ export default function ClassDamagePage() {
                       type="text"
                       disabled={!isClassReady}
                       value={serviceTag}
-                      onChange={(e) => setServiceTag(e.target.value)}
+                      onChange={(e) => setServiceTag(e.target.value.toUpperCase())}
                       onKeyDown={handleServiceTagKeyDown}
                       placeholder={
                         isClassReady
-                          ? 'ระบุ Service Tag แล้วกด Enter'
+                          ? 'ระบุ Service Tag (ตัวใหญ่) แล้วกด Enter'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={inputClass(!isClassReady)}
+                      className={inputClass(!isClassReady, true)}
                     />
                   </div>
                 </div>
 
-                {/* Step 5: Part Name (เอาช่อง Type Carton ออก เพราะดึงไปแสดงที่รายการรอส่งจาก Part Name) */}
+                {/* Step 5: Part Name */}
                 <div>
                   <label
                     htmlFor="damage-part-name"

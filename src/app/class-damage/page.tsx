@@ -47,16 +47,15 @@ interface DamageItemRow {
   createdAt: string
 }
 
-function getTodayCompactDate(): string {
-  const now = new Date()
-  const yyyy = String(now.getFullYear())
-  const mm = String(now.getMonth() + 1).padStart(2, '0')
-  const dd = String(now.getDate()).padStart(2, '0')
+function getCompactDateString(date = new Date()): string {
+  const yyyy = String(date.getFullYear())
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
   return `${yyyy}${mm}${dd}`
 }
 
-function formatNowDisplay(): string {
-  return new Date().toLocaleString('th-TH', {
+function formatDateTimeDisplay(date = new Date()): string {
+  return date.toLocaleString('th-TH', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -73,11 +72,11 @@ export default function ClassDamagePage() {
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null)
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
 
-  const todaySuffix = useMemo(() => getTodayCompactDate(), [])
+  const [todaySuffix, setTodaySuffix] = useState('')
   const [docCustomCode, setDocCustomCode] = useState('')
   const [docTimestamp, setDocTimestamp] = useState('')
 
-  // ข้อ 4: Type dropdown แทนที่ Import และต้องเลือกก่อนจึงจะทำช่องถัดไปได้
+  // Type dropdown แทนที่ Import และต้องเลือกก่อนจึงจะทำช่องถัดไปได้
   const [damageType, setDamageType] = useState<DamageClassType>('')
   const [orderNumber, setOrderNumber] = useState('')
   const [serviceTag, setServiceTag] = useState('')
@@ -98,6 +97,9 @@ export default function ClassDamagePage() {
 
   const fullDocNumber = useMemo(() => {
     const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-')
+    if (!todaySuffix) {
+      return cleanedMiddle ? `${DOC_PREFIX}${cleanedMiddle}` : DOC_PREFIX
+    }
     return cleanedMiddle
       ? `${DOC_PREFIX}${cleanedMiddle}-${todaySuffix}`
       : `${DOC_PREFIX}-${todaySuffix}`
@@ -122,7 +124,10 @@ export default function ClassDamagePage() {
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
-    setDocTimestamp(formatNowDisplay())
+
+    const now = new Date()
+    setTodaySuffix(getCompactDateString(now))
+    setDocTimestamp(formatDateTimeDisplay(now))
 
     try {
       const raw =
@@ -184,6 +189,12 @@ export default function ClassDamagePage() {
     e.preventDefault()
     setFeedback(null)
 
+    const now = new Date()
+    const currentSuffix = getCompactDateString(now)
+    const currentDisplay = formatDateTimeDisplay(now)
+    setTodaySuffix(currentSuffix)
+    setDocTimestamp(currentDisplay)
+
     if (!isTypeSelected) {
       setFeedback({
         type: 'error',
@@ -195,7 +206,7 @@ export default function ClassDamagePage() {
     if (!docCustomCode.trim()) {
       setFeedback({
         type: 'error',
-        message: `กรุณากรอกส่วนกลางของเลขที่เอกสาร (${DOC_PREFIX}กรอกเอง-${todaySuffix})`,
+        message: `กรุณากรอกส่วนกลางของเลขที่เอกสาร (${DOC_PREFIX}กรอกเอง-${currentSuffix})`,
       })
       return
     }
@@ -208,17 +219,20 @@ export default function ClassDamagePage() {
       return
     }
 
+    const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-')
+    const resolvedDocNo = `${DOC_PREFIX}${cleanedMiddle}-${currentSuffix}`
+
     const newRow: DamageItemRow = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      docNo: fullDocNumber,
+      docNo: resolvedDocNo,
       damageType,
       orderNumber: orderNumber.trim(),
       serviceTag: serviceTag.trim(),
       partName: partName.trim(),
       typeCarton: typeCarton.trim(),
-      qty: 1, // ข้อ 3: กรอกเสร็จแล้ว +เพิ่มรายการ = 1 QTY อัตโนมัติ
+      qty: 1,
       remark: remark.trim(),
-      createdAt: formatNowDisplay(),
+      createdAt: currentDisplay,
     }
 
     setItems((prev) => [newRow, ...prev])
@@ -227,7 +241,6 @@ export default function ClassDamagePage() {
     setPartName('')
     setTypeCarton('')
     setRemark('')
-    setDocTimestamp(formatNowDisplay())
     setFeedback({
       type: 'success',
       message: `เพิ่มรายการ ${newRow.damageType} (1 QTY) เข้าสู่รายการแล้ว`,
@@ -267,6 +280,10 @@ export default function ClassDamagePage() {
         return
       }
 
+      const now = new Date()
+      setTodaySuffix(getCompactDateString(now))
+      setDocTimestamp(formatDateTimeDisplay(now))
+
       setFeedback({
         type: 'success',
         message: `บันทึกข้อมูล Class Damage สำเร็จทั้งหมด ${items.length} รายการ`,
@@ -279,7 +296,6 @@ export default function ClassDamagePage() {
       setPartName('')
       setTypeCarton('')
       setRemark('')
-      setDocTimestamp(formatNowDisplay())
       setActiveTab('list')
     } catch {
       setFeedback({
@@ -446,7 +462,9 @@ export default function ClassDamagePage() {
             <button
               type="button"
               onClick={() => {
-                setDocTimestamp(formatNowDisplay())
+                const now = new Date()
+                setTodaySuffix(getCompactDateString(now))
+                setDocTimestamp(formatDateTimeDisplay(now))
                 void loadMasterProducts()
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition cursor-pointer"
@@ -505,7 +523,7 @@ export default function ClassDamagePage() {
                     บันทึกกล่องเสียหาย (Class Damage)
                   </h1>
 
-                  {/* กรอบสีม่วง: ขึ้นต้นด้วย DM-PN-กรอกเอง-20261214 */}
+                  {/* กรอบสีม่วง: ขึ้นต้นด้วย DM-PN-กรอกเอง-วันที่ปัจจุบัน */}
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-bold text-slate-500 dark:text-slate-400">
                       เลขที่เอกสาร:
@@ -520,9 +538,11 @@ export default function ClassDamagePage() {
                         aria-label="กรอกส่วนกลางเลขที่เอกสาร"
                         className="w-24 bg-transparent px-1 text-center font-mono text-xs font-extrabold text-purple-700 placeholder:text-purple-400 outline-none dark:text-purple-300"
                       />
-                      <span>-{todaySuffix}</span>
+                      <span>-{todaySuffix || 'YYYYMMDD'}</span>
                     </div>
-                    <span className="text-[11px] text-slate-400">{docTimestamp}</span>
+                    <span className="text-[11px] text-slate-400">
+                      {docTimestamp} · {fullDocNumber}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -533,7 +553,7 @@ export default function ClassDamagePage() {
             </div>
 
             <form onSubmit={handleAddItem} className="mt-6 space-y-5">
-              {/* ข้อ 4: เพิ่ม Type เป็น dropdown แทนที่ Import และต้องเลือกก่อนถึงทำช่องถัดไปได้ */}
+              {/* Type dropdown แทนที่ Import และต้องเลือกก่อนจึงจะทำช่องถัดไปได้ */}
               <div
                 className={`rounded-2xl border p-4 ${
                   isTypeSelected
@@ -685,7 +705,7 @@ export default function ClassDamagePage() {
                 </div>
               </div>
 
-              {/* ข้อ 3: เอาช่อง QTY ออก เหลือ Remark เต็มแถว */}
+              {/* Remark เต็มแถว (ไม่มีช่อง QTY) */}
               <div>
                 <label
                   htmlFor="damage-remark"

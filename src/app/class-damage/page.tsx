@@ -57,6 +57,17 @@ interface DamageItemRow {
   createdAt: string
 }
 
+function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
 function getCompactDateString(date = new Date()): string {
   const yyyy = String(date.getFullYear())
   const mm = String(date.getMonth() + 1).padStart(2, '0')
@@ -350,7 +361,7 @@ export default function ClassDamagePage() {
     lastAutoSignatureRef.current = signature
 
     const newRow: DamageItemRow = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: generateUuidV4(),
       docNo: resolvedDocNo,
       damageType,
       orderNumber: nextOrder,
@@ -491,7 +502,7 @@ export default function ClassDamagePage() {
     try {
       const nowIso = new Date().toISOString()
       const payload = items.map((row) => ({
-        id: row.id,
+        id: row.id || generateUuidV4(),
         doc_no: row.docNo,
         order_number: row.orderNumber || null,
         service_tag: row.serviceTag ? row.serviceTag.toUpperCase() : null,

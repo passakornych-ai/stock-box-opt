@@ -915,7 +915,7 @@ export default function ClassDamageHubPage() {
                                 : 'hover:bg-slate-50/80 transition-colors'
                             }
                           >
-                            <td className="px-3.5 py-2.5 font-mono text-xs font-extrabold whitespace-nowrap !text-slate-900 dark:!text-white">
+                            <td className="px-3.5 py-2.5 font-mono text-xs font-semibold whitespace-nowrap">
                               {row.doc_no || '-'}
                             </td>
                             <td className="px-3.5 py-2.5 font-mono text-xs font-semibold whitespace-nowrap">

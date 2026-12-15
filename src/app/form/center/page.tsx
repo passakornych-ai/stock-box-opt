@@ -75,7 +75,7 @@ export default function FormCenterPage() {
       localStorage.getItem('fifo_session_user') ||
       localStorage.getItem('form_center_session_user')
     if (!raw) {
-      router.push('/login')
+      router.push('/form/center/login')
       return unsubscribe
     }
     setUser(JSON.parse(raw) as SessionUser)
@@ -86,14 +86,14 @@ export default function FormCenterPage() {
   const handleLogout = () => {
     localStorage.removeItem('fifo_session_user')
     localStorage.removeItem('form_center_session_user')
-    router.push('/login')
+    router.push('/form/center/login')
   }
 
   const boxForms = [
     {
       title: '1. รับกล่องเข้าคลัง (Receive)',
       desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
-      href: '/receive',
+      href: '/form/receive',
       icon: ArrowDownToLine,
       badge: 'RECEIVE',
       accent: 'sky',
@@ -101,7 +101,7 @@ export default function FormCenterPage() {
     {
       title: '2. เบิกใช้กล่อง (Issue)',
       desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
-      href: '/issue',
+      href: '/form/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',
       accent: 'amber',
@@ -109,7 +109,7 @@ export default function FormCenterPage() {
     {
       title: '3. ย้ายตำแหน่ง (Move)',
       desc: 'ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง',
-      href: '/move',
+      href: '/form/move',
       icon: ArrowLeftRight,
       badge: 'MOVE',
       accent: 'indigo',

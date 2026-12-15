@@ -10,6 +10,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -155,6 +156,23 @@ function normalizeLookupKey(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+function sanitizeDigitsOnly(value: string, maxLen = 20): string {
+  return value.replace(/\D+/g, '').slice(0, maxLen)
+}
+
+function sanitizeServiceTag7(value: string): string {
+  return value.replace(/\s+/g, '').toUpperCase().slice(0, 7)
+}
+
+function isValidOrderNumberLength(value: string): boolean {
+  const digits = value.replace(/\D+/g, '')
+  return digits.length === 16 || digits.length === 20
+}
+
+function isValidServiceTagLength(value: string): boolean {
+  return value.trim().length === 7
+}
+
 function normalizeClassLabel(
   status?: string | null,
   remark?: string | null
@@ -285,7 +303,6 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
   const draftStorageKey = `class_damage_pending_draft_v1_${category}`
 
   const docCodeInputRef = useRef<HTMLInputElement | null>(null)
-  const damageTypeSelectRef = useRef<HTMLSelectElement | null>(null)
   const orderInputRef = useRef<HTMLInputElement | null>(null)
   const serviceTagInputRef = useRef<HTMLInputElement | null>(null)
   const partNameInputRef = useRef<HTMLInputElement | null>(null)
@@ -541,10 +558,10 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           setDamageType(parsed.damageType)
         }
         if (typeof parsed.orderNumber === 'string') {
-          setOrderNumber(parsed.orderNumber)
+          setOrderNumber(sanitizeDigitsOnly(parsed.orderNumber, 20))
         }
         if (typeof parsed.serviceTag === 'string') {
-          setServiceTag(parsed.serviceTag)
+          setServiceTag(sanitizeServiceTag7(parsed.serviceTag))
         }
         if (typeof parsed.partName === 'string') {
           setPartName(parsed.partName)
@@ -780,8 +797,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
       id: row.id,
       docNo: (row.doc_no || '-').trim(),
       damageType: classLabel,
-      orderNumber: (row.order_number || '').trim(),
-      serviceTag: (row.service_tag || '').trim().toUpperCase(),
+      orderNumber: sanitizeDigitsOnly(row.order_number || '', 20),
+      serviceTag: sanitizeServiceTag7(row.service_tag || ''),
       partName: cleanPart,
       type: (row.type_carton || '').trim() || resolveTypeFromPartName(cleanPart),
       remark: formatRemarkDash(row.remark),
@@ -792,7 +809,26 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     e.preventDefault()
     if (!editingSavedRow || updatingSaved) return
 
+    const cleanOrder = sanitizeDigitsOnly(editingSavedRow.orderNumber, 20)
+    const cleanTag = sanitizeServiceTag7(editingSavedRow.serviceTag)
     const cleanPart = editingSavedRow.partName.trim()
+
+    if (!isValidOrderNumberLength(cleanOrder)) {
+      setFeedback({
+        type: 'error',
+        message: 'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+      })
+      return
+    }
+
+    if (!isValidServiceTagLength(cleanTag)) {
+      setFeedback({
+        type: 'error',
+        message: 'Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
+      })
+      return
+    }
+
     if (!cleanPart) {
       setFeedback({
         type: 'error',
@@ -810,8 +846,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
       const { error } = await supabase
         .from('class_damage')
         .update({
-          order_number: editingSavedRow.orderNumber.trim() || null,
-          service_tag: editingSavedRow.serviceTag.trim().toUpperCase() || null,
+          order_number: cleanOrder,
+          service_tag: cleanTag,
           part_name: cleanPart,
           type_carton: syncedType,
           remark: cleanRemark,
@@ -888,13 +924,11 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           type: 'error',
           message: 'Step 1: กรุณากรอกเลขที่เอกสารก่อน',
         })
-        return
       }
-      damageTypeSelectRef.current?.focus()
     }
   }
 
-  const handleDamageTypeChange = (nextType: DamageClassType) => {
+  const handleDamageTypeSelect = (nextType: DamageClassType) => {
     if (!isDocReady) {
       setFeedback({
         type: 'error',
@@ -943,12 +977,28 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
       return false
     }
 
-    const nextOrder = (overrides?.orderNumber ?? orderNumber).trim()
-    const nextTag = (overrides?.serviceTag ?? serviceTag).trim().toUpperCase()
+    const nextOrder = sanitizeDigitsOnly(overrides?.orderNumber ?? orderNumber, 20)
+    const nextTag = sanitizeServiceTag7(overrides?.serviceTag ?? serviceTag)
     const nextPart = (overrides?.partName ?? partName).trim()
     const nextRemark = (overrides?.remark ?? remark).trim()
 
-    if (!nextOrder || !nextTag || !nextPart) {
+    if (!isValidOrderNumberLength(nextOrder)) {
+      setFeedback({
+        type: 'error',
+        message: '3. Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+      })
+      return false
+    }
+
+    if (!isValidServiceTagLength(nextTag)) {
+      setFeedback({
+        type: 'error',
+        message: '4. Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
+      })
+      return false
+    }
+
+    if (!nextPart) {
       return false
     }
 
@@ -1038,6 +1088,16 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
   const handleOrderKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      const cleanOrder = sanitizeDigitsOnly(orderNumber, 20)
+      if (!isValidOrderNumberLength(cleanOrder)) {
+        setFeedback({
+          type: 'error',
+          message:
+            '3. Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+        })
+        return
+      }
+      setFeedback(null)
       dismissKeyboard(e.currentTarget)
       serviceTagInputRef.current?.focus()
       scrollFieldIntoView(serviceTagInputRef.current)
@@ -1047,6 +1107,15 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
   const handleServiceTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      const cleanTag = sanitizeServiceTag7(serviceTag)
+      if (!isValidServiceTagLength(cleanTag)) {
+        setFeedback({
+          type: 'error',
+          message: '4. Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
+        })
+        return
+      }
+      setFeedback(null)
       dismissKeyboard(e.currentTarget)
       partNameInputRef.current?.focus()
       scrollFieldIntoView(partNameInputRef.current)
@@ -1057,14 +1126,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     if (e.key === 'Enter') {
       e.preventDefault()
       dismissKeyboard(e.currentTarget)
-      const added = commitCompletedStepRow({ partName })
-      if (!added && isClassReady) {
-        setFeedback({
-          type: 'error',
-          message:
-            'กรุณากรอกให้ครบ Step 3 (Order_Number), Step 4 (Service_Tag) และ Step 5 (Part Name)',
-        })
-      }
+      commitCompletedStepRow({ partName })
     }
   }
 
@@ -1078,7 +1140,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
   const handleOpenEditItem = (row: DamageItemRow) => {
     setEditingItem({
       ...row,
-      serviceTag: row.serviceTag.toUpperCase(),
+      orderNumber: sanitizeDigitsOnly(row.orderNumber, 20),
+      serviceTag: sanitizeServiceTag7(row.serviceTag),
       type: resolveTypeFromPartName(row.partName) || row.type,
     })
   }
@@ -1087,7 +1150,26 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     e.preventDefault()
     if (!editingItem) return
 
+    const cleanOrder = sanitizeDigitsOnly(editingItem.orderNumber, 20)
+    const cleanTag = sanitizeServiceTag7(editingItem.serviceTag)
     const cleanPart = editingItem.partName.trim()
+
+    if (!isValidOrderNumberLength(cleanOrder)) {
+      setFeedback({
+        type: 'error',
+        message: 'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+      })
+      return
+    }
+
+    if (!isValidServiceTagLength(cleanTag)) {
+      setFeedback({
+        type: 'error',
+        message: 'Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
+      })
+      return
+    }
+
     if (!cleanPart) {
       setFeedback({
         type: 'error',
@@ -1103,8 +1185,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         row.id === editingItem.id
           ? {
               ...editingItem,
-              orderNumber: editingItem.orderNumber.trim(),
-              serviceTag: editingItem.serviceTag.trim().toUpperCase(),
+              orderNumber: cleanOrder,
+              serviceTag: cleanTag,
               partName: cleanPart,
               type: syncedType,
               remark: editingItem.remark.trim() || '-',
@@ -1136,8 +1218,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         return {
           id: row.id || generateUuidV4(),
           doc_no: row.docNo,
-          order_number: row.orderNumber || null,
-          service_tag: row.serviceTag ? row.serviceTag.toUpperCase() : null,
+          order_number: sanitizeDigitsOnly(row.orderNumber, 20) || null,
+          service_tag: sanitizeServiceTag7(row.serviceTag) || null,
           part_name: row.partName,
           type_carton: row.type || resolveTypeFromPartName(row.partName) || null,
           qty: 1,
@@ -1214,6 +1296,101 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         ? 'bg-slate-900/80 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
         : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
     }`
+
+  const renderClassSelectorBox = () => {
+    const options: Array<{ value: DamageClassType; label: string }> = [
+      { value: '', label: '-- เลือก Class --' },
+      { value: 'Class1', label: 'Class1' },
+      { value: 'Class2', label: 'Class2' },
+    ]
+
+    return (
+      <div
+        className={`rounded-2xl border p-4 ${
+          !isDocReady
+            ? darkMode
+              ? 'border-slate-800 bg-slate-900/40 opacity-75'
+              : 'border-slate-200 bg-slate-50/80 opacity-75'
+            : isClassReady
+            ? darkMode
+              ? 'border-emerald-700/60 bg-emerald-950/20'
+              : 'border-emerald-200 bg-emerald-50/40'
+            : darkMode
+            ? 'border-amber-700/60 bg-amber-950/20'
+            : 'border-amber-200 bg-amber-50/50'
+        }`}
+      >
+        <div className="mb-3">
+          <div className="block text-xs font-extrabold">
+            2. Class (ประเภทความเสียหาย) <span className="text-rose-500">*</span>
+          </div>
+          <p
+            className={`mt-0.5 text-[11px] ${
+              darkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            {!isDocReady
+              ? 'กรุณากรอก 1. เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
+              : isClassReady
+              ? `เลือก ${damageType} แล้ว · Order_Number เฉพาะตัวเลข (16 หรือ 20 หลัก) · Service_Tag (7 หลัก)`
+              : 'เลือก Class1 หรือ Class2 เพื่อทำ Step 3, 4, 5 ตามลำดับ'}
+          </p>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="2. Class ประเภทความเสียหาย"
+          className={`grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl border p-2 ${
+            darkMode
+              ? 'border-slate-800 bg-slate-950/60'
+              : 'border-slate-200/90 bg-white'
+          }`}
+        >
+          {options.map((opt) => {
+            const selected = damageType === opt.value
+            return (
+              <button
+                key={opt.value || 'empty'}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={!isDocReady}
+                onClick={() => handleDamageTypeSelect(opt.value)}
+                className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold transition ${
+                  !isDocReady
+                    ? 'text-slate-400 cursor-not-allowed opacity-60'
+                    : selected
+                    ? opt.value === ''
+                      ? darkMode
+                        ? 'bg-slate-800 text-slate-100 ring-2 ring-slate-500 cursor-pointer'
+                        : 'bg-slate-100 text-slate-800 ring-2 ring-slate-400 cursor-pointer'
+                      : 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-500/30 cursor-pointer'
+                    : darkMode
+                    ? 'bg-slate-900/70 text-slate-300 hover:bg-slate-800 cursor-pointer'
+                    : 'bg-slate-50/70 text-slate-700 hover:bg-slate-100 cursor-pointer'
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span
+                  className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                    selected
+                      ? opt.value === ''
+                        ? 'border-slate-600 bg-slate-600 text-white'
+                        : 'border-white bg-white text-emerald-700'
+                      : darkMode
+                      ? 'border-slate-600'
+                      : 'border-slate-300'
+                  }`}
+                >
+                  {selected && <Check size={11} strokeWidth={3} />}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
 
   const renderPendingListSection = (standaloneView = false) => {
     if (standaloneView) {
@@ -1579,10 +1756,10 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                                       : 'bg-white hover:bg-slate-50/80 transition-colors'
                                   }`}
                                 >
-                                  <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
+                                  <td className="px-3.5 py-2.5 font-mono font-semibold whitespace-nowrap">
                                     {row.order_number || '-'}
                                   </td>
-                                  <td className="px-3.5 py-2.5 font-semibold uppercase whitespace-nowrap">
+                                  <td className="px-3.5 py-2.5 font-mono font-semibold uppercase whitespace-nowrap">
                                     {row.service_tag ? row.service_tag.toUpperCase() : '-'}
                                   </td>
                                   <td className="px-3.5 py-2.5 font-bold whitespace-nowrap">
@@ -1720,7 +1897,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 : 'border-slate-200 bg-slate-50/60 text-slate-500'
             }`}
           >
-            ยังไม่มีรายการรอส่ง ({category}) — กรอก 1. เลขที่เอกสาร แล้วเลือก 2. Class และกรอก 3. Order_Number → 4. Service_Tag → 5. Part Name
+            ยังไม่มีรายการรอส่ง ({category}) — กรอก 1. เลขที่เอกสาร แล้วเลือก 2. Class และกรอก 3. Order_Number (16 หรือ 20 หลัก) → 4. Service_Tag (7 หลัก) → 5. Part Name
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
@@ -1789,10 +1966,10 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                           {row.damageType}
                         </span>
                       </td>
-                      <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-mono font-semibold whitespace-nowrap">
                         {row.orderNumber || '-'}
                       </td>
-                      <td className="px-3.5 py-3 font-semibold uppercase whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-mono font-semibold uppercase whitespace-nowrap">
                         {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
                       </td>
                       <td className="px-3.5 py-3 font-bold whitespace-nowrap">
@@ -1903,13 +2080,19 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Order_Number
+                    Order_Number (ตัวเลข 16 หรือ 20 หลัก)
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={20}
                     value={editingItem.orderNumber}
                     onChange={(e) =>
-                      setEditingItem({ ...editingItem, orderNumber: e.target.value })
+                      setEditingItem({
+                        ...editingItem,
+                        orderNumber: sanitizeDigitsOnly(e.target.value, 20),
+                      })
                     }
                     className={inputClass(false)}
                   />
@@ -1919,15 +2102,16 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Service_Tag (ตัวพิมพ์ใหญ่)
+                    Service_Tag (7 หลัก ตัวพิมพ์ใหญ่)
                   </label>
                   <input
                     type="text"
+                    maxLength={7}
                     value={editingItem.serviceTag}
                     onChange={(e) =>
                       setEditingItem({
                         ...editingItem,
-                        serviceTag: e.target.value.toUpperCase(),
+                        serviceTag: sanitizeServiceTag7(e.target.value),
                       })
                     }
                     className={inputClass(false, true)}
@@ -2062,15 +2246,18 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Order_Number
+                    Order_Number (ตัวเลข 16 หรือ 20 หลัก)
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={20}
                     value={editingSavedRow.orderNumber}
                     onChange={(e) =>
                       setEditingSavedRow({
                         ...editingSavedRow,
-                        orderNumber: e.target.value,
+                        orderNumber: sanitizeDigitsOnly(e.target.value, 20),
                       })
                     }
                     className={inputClass(false)}
@@ -2081,15 +2268,16 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Service_Tag (ตัวพิมพ์ใหญ่)
+                    Service_Tag (7 หลัก ตัวพิมพ์ใหญ่)
                   </label>
                   <input
                     type="text"
+                    maxLength={7}
                     value={editingSavedRow.serviceTag}
                     onChange={(e) =>
                       setEditingSavedRow({
                         ...editingSavedRow,
-                        serviceTag: e.target.value.toUpperCase(),
+                        serviceTag: sanitizeServiceTag7(e.target.value),
                       })
                     }
                     className={inputClass(false, true)}
@@ -2389,117 +2577,89 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               </div>
 
               <div className="mt-6 space-y-5">
-                <div
-                  className={`rounded-2xl border p-4 ${
-                    !isDocReady
-                      ? darkMode
-                        ? 'border-slate-800 bg-slate-900/40 opacity-75'
-                        : 'border-slate-200 bg-slate-50/80 opacity-75'
-                      : isClassReady
-                      ? darkMode
-                        ? 'border-emerald-700/60 bg-emerald-950/20'
-                        : 'border-emerald-200 bg-emerald-50/40'
-                      : darkMode
-                      ? 'border-amber-700/60 bg-amber-950/20'
-                      : 'border-amber-200 bg-amber-50/50'
-                  }`}
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <label
-                        htmlFor="damage-type-select"
-                        className="block text-xs font-extrabold"
-                      >
-                        2. Class (ประเภทความเสียหาย){' '}
-                        <span className="text-rose-500">*</span>
-                      </label>
-                      <p
-                        className={`mt-0.5 text-[11px] ${
-                          darkMode ? 'text-slate-400' : 'text-slate-500'
-                        }`}
-                      >
-                        {!isDocReady
-                          ? 'กรุณากรอก 1. เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
-                          : isClassReady
-                          ? `เลือก ${damageType} แล้ว → กรอก 3. Order_Number → 4. Service_Tag → 5. Part Name ระบบจะเพิ่มเข้ารายการรอส่ง (1 QTY) อัตโนมัติ`
-                          : 'เลือก Class1 หรือ Class2 เพื่อทำ Step 3, 4, 5 ตามลำดับ'}
-                      </p>
-                    </div>
-
-                    <select
-                      ref={damageTypeSelectRef}
-                      id="damage-type-select"
-                      disabled={!isDocReady}
-                      value={damageType}
-                      onChange={(e) =>
-                        handleDamageTypeChange(e.target.value as DamageClassType)
-                      }
-                      className={`w-full sm:w-56 rounded-xl border px-3.5 py-2.5 text-sm font-extrabold outline-none transition ${
-                        !isDocReady
-                          ? darkMode
-                            ? 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
-                            : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                          : darkMode
-                          ? 'bg-slate-900 border-slate-700 text-slate-100 focus:border-emerald-500 cursor-pointer'
-                          : 'bg-white border-slate-300 text-slate-800 focus:border-emerald-500 cursor-pointer'
-                      }`}
-                    >
-                      <option value="">-- เลือก Class --</option>
-                      <option value="Class1">Class1</option>
-                      <option value="Class2">Class2</option>
-                    </select>
-                  </div>
-                </div>
+                {renderClassSelectorBox()}
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label
-                      htmlFor="damage-order-number"
-                      className="block text-xs font-extrabold mb-1.5"
-                    >
-                      3. Order_Number <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="damage-order-number"
+                        className="block text-xs font-extrabold"
+                      >
+                        3. Order_Number <span className="text-rose-500">*</span>
+                      </label>
+                      <span
+                        className={`text-[11px] font-mono font-bold ${
+                          isValidOrderNumberLength(orderNumber)
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        ตัวเลข {orderNumber.length} หลัก (16 หรือ 20)
+                      </span>
+                    </div>
                     <input
                       ref={orderInputRef}
                       id="damage-order-number"
                       type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={20}
                       disabled={!isClassReady}
                       value={orderNumber}
-                      onChange={(e) => setOrderNumber(e.target.value)}
+                      onChange={(e) => {
+                        setOrderNumber(sanitizeDigitsOnly(e.target.value, 20))
+                        if (feedback?.type === 'error') setFeedback(null)
+                      }}
                       onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                       onKeyDown={handleOrderKeyDown}
                       placeholder={
                         isClassReady
-                          ? 'ระบุ Order Number แล้วกด Enter'
+                          ? 'ตัวเลข 16 หรือ 20 หลัก แล้วกด Enter'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={`${inputClass(!isClassReady)} scroll-mt-28`}
+                      className={`${inputClass(!isClassReady)} font-mono scroll-mt-28`}
                     />
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="damage-service-tag"
-                      className="block text-xs font-extrabold mb-1.5"
-                    >
-                      4. Service_Tag (ตัวพิมพ์ใหญ่){' '}
-                      <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="damage-service-tag"
+                        className="block text-xs font-extrabold"
+                      >
+                        4. Service_Tag (ตัวพิมพ์ใหญ่){' '}
+                        <span className="text-rose-500">*</span>
+                      </label>
+                      <span
+                        className={`text-[11px] font-mono font-bold ${
+                          isValidServiceTagLength(serviceTag)
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {serviceTag.length}/7 หลัก
+                      </span>
+                    </div>
                     <input
                       ref={serviceTagInputRef}
                       id="damage-service-tag"
                       type="text"
+                      maxLength={7}
                       disabled={!isClassReady}
                       value={serviceTag}
-                      onChange={(e) => setServiceTag(e.target.value.toUpperCase())}
+                      onChange={(e) => {
+                        setServiceTag(sanitizeServiceTag7(e.target.value))
+                        if (feedback?.type === 'error') setFeedback(null)
+                      }}
                       onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                       onKeyDown={handleServiceTagKeyDown}
                       placeholder={
                         isClassReady
-                          ? 'ระบุ Service Tag (ตัวใหญ่) แล้วกด Enter'
+                          ? 'SERVICE TAG 7 หลัก แล้วกด ENTER'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={`${inputClass(!isClassReady, true)} scroll-mt-28`}
+                      className={`${inputClass(!isClassReady, true)} font-mono scroll-mt-28`}
                     />
                   </div>
                 </div>

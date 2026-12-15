@@ -19,6 +19,7 @@ import {
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
+import { RouteLoadingPopup, useRouteNavigationPopup } from '@/components/RouteLoadingPopup'
 
 const supabase = createClient()
 type MainMode = 'BOX' | 'CLASS'
@@ -64,6 +65,14 @@ function resolveDisplayRole(u: SessionUser | null): string {
 
 export default function FormCenterPage() {
   const router = useRouter()
+  const {
+    isNavigating,
+    popupLabel,
+    popupSublabel,
+    startNavigation,
+    setIsNavigating,
+  } = useRouteNavigationPopup()
+
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -71,11 +80,14 @@ export default function FormCenterPage() {
 
   const refreshStatus = async () => {
     setLoading(true)
-    await supabase
-      .from('pending_transactions')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'PENDING')
-    setLoading(false)
+    try {
+      await supabase
+        .from('pending_transactions')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'PENDING')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -86,18 +98,24 @@ export default function FormCenterPage() {
       localStorage.getItem('fifo_session_user') ||
       localStorage.getItem('form_center_session_user')
     if (!raw) {
-      router.push('/login')
+      startNavigation('/login', (target) => router.push(target), {
+        label: 'กำลังเข้าสู่ระบบ...',
+        sublabel: 'กำลังพาไปยังหน้าเข้าสู่ระบบ',
+      })
       return unsubscribe
     }
     setUser(JSON.parse(raw) as SessionUser)
     void refreshStatus()
     return unsubscribe
-  }, [router])
+  }, [router, startNavigation])
 
   const handleLogout = () => {
     localStorage.removeItem('fifo_session_user')
     localStorage.removeItem('form_center_session_user')
-    router.push('/login')
+    startNavigation('/login', (target) => router.push(target), {
+      label: 'กำลังออกจากระบบ...',
+      sublabel: 'กำลังกลับไปยังหน้าเข้าสู่ระบบ',
+    })
   }
 
   const boxForms: FormCardItem[] = [
@@ -147,6 +165,13 @@ export default function FormCenterPage() {
         darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
       }`}
     >
+      <RouteLoadingPopup
+        visible={isNavigating}
+        label={popupLabel}
+        sublabel={popupSublabel}
+        onCancel={() => setIsNavigating(false)}
+      />
+
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
         <header className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-2.5">
@@ -175,7 +200,7 @@ export default function FormCenterPage() {
             <button
               type="button"
               onClick={() => void refreshStatus()}
-              disabled={loading}
+              disabled={loading || isNavigating}
               className="inline-flex items-center gap-2 rounded-full bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer disabled:opacity-70"
             >
               <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
@@ -198,8 +223,9 @@ export default function FormCenterPage() {
 
             <button
               type="button"
+              disabled={isNavigating}
               onClick={handleLogout}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-70 ${
                 darkMode
                   ? 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'
                   : 'bg-rose-50/90 border-rose-200/80 text-rose-600 hover:bg-rose-100'
@@ -355,7 +381,12 @@ export default function FormCenterPage() {
             return (
               <div
                 key={item.href}
-                onClick={() => router.push(item.href)}
+                onClick={() =>
+                  startNavigation(item.href, (target) => router.push(target), {
+                    label: 'กำลังเปิดแบบฟอร์ม...',
+                    sublabel: `กำลังเปิด ${item.title}`,
+                  })
+                }
                 className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
                   darkMode
                     ? 'bg-slate-800/90 border-slate-700/80 hover:border-slate-500'
@@ -385,7 +416,15 @@ export default function FormCenterPage() {
 
                 <button
                   type="button"
-                  className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer ${btnColor}`}
+                  disabled={isNavigating}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    startNavigation(item.href, (target) => router.push(target), {
+                      label: 'กำลังเปิดแบบฟอร์ม...',
+                      sublabel: `กำลังเปิด ${item.title}`,
+                    })
+                  }}
+                  className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-70 ${btnColor}`}
                 >
                   เปิดแบบฟอร์ม{' '}
                   <ArrowRight

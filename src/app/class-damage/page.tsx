@@ -117,8 +117,13 @@ function detectCategoryFromDocNo(docNo?: string | null): string {
 
 export default function ClassDamageHubPage() {
   const router = useRouter()
-  const { isNavigating, popupLabel, popupSublabel, startNavigation } =
-    useRouteNavigationPopup()
+  const {
+    isNavigating,
+    popupLabel,
+    popupSublabel,
+    startNavigation,
+    setIsNavigating,
+  } = useRouteNavigationPopup()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
@@ -377,6 +382,7 @@ export default function ClassDamageHubPage() {
         visible={isNavigating}
         label={popupLabel}
         sublabel={popupSublabel}
+        onCancel={() => setIsNavigating(false)}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
@@ -842,7 +848,7 @@ export default function ClassDamageHubPage() {
                                 : 'hover:bg-slate-50/80 transition-colors'
                             }
                           >
-                            <td className="px-3.5 py-2.5 font-mono text-xs font-bold whitespace-nowrap text-purple-600 dark:text-purple-300">
+                            <td className="px-3.5 py-2.5 font-mono text-xs font-bold whitespace-nowrap text-slate-800 dark:text-slate-100">
                               {row.doc_no || '-'}
                             </td>
                             <td className="px-3.5 py-2.5 font-mono text-xs font-semibold whitespace-nowrap">
@@ -862,10 +868,10 @@ export default function ClassDamageHubPage() {
                             </td>
                             <td className="px-3.5 py-2.5 whitespace-nowrap">
                               <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                                className={`inline-flex rounded-full px-3 py-0.5 text-xs font-black tracking-wide shadow-2xs ${
                                   cls === 'Class1'
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                    : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                    ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+                                    : 'bg-sky-700 text-white dark:bg-sky-600'
                                 }`}
                               >
                                 {cls}

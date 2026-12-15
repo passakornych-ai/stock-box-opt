@@ -23,6 +23,7 @@ import {
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
+import { RouteLoadingPopup, useRouteNavigationPopup } from '@/components/RouteLoadingPopup'
 
 const supabase = createClient()
 const MAIN_SESSION_KEY = 'fifo_session_user'
@@ -116,6 +117,8 @@ function detectCategoryFromDocNo(docNo?: string | null): string {
 
 export default function ClassDamageHubPage() {
   const router = useRouter()
+  const { isNavigating, popupLabel, popupSublabel, startNavigation } =
+    useRouteNavigationPopup()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
@@ -170,7 +173,10 @@ export default function ClassDamageHubPage() {
   const handleLogout = () => {
     localStorage.removeItem(MAIN_SESSION_KEY)
     localStorage.removeItem(CENTER_SESSION_KEY)
-    router.push('/login')
+    startNavigation('/login', (target) => router.push(target), {
+      label: 'กำลังออกจากระบบ...',
+      sublabel: 'กำลังกลับไปยังหน้าเข้าสู่ระบบ',
+    })
   }
 
   const stats = useMemo(() => {
@@ -367,8 +373,13 @@ export default function ClassDamageHubPage() {
         darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
       }`}
     >
+      <RouteLoadingPopup
+        visible={isNavigating}
+        label={popupLabel}
+        sublabel={popupSublabel}
+      />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* Top Header Card (สไตล์ STOCK BOX OS) */}
         <header
           className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
             darkMode
@@ -415,7 +426,12 @@ export default function ClassDamageHubPage() {
 
               <button
                 type="button"
-                onClick={() => router.push('/form/center')}
+                onClick={() =>
+                  startNavigation('/form/center', (target) => router.push(target), {
+                    label: 'กำลังกลับหน้าหลัก...',
+                    sublabel: 'กำลังเปิด Form Center',
+                  })
+                }
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                   darkMode
                     ? 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-700'
@@ -441,7 +457,6 @@ export default function ClassDamageHubPage() {
             </div>
           </div>
 
-          {/* Action Strip: มีเฉพาะ Dashboard กับ ทำรายการ + โหมดมืด + รีเฟรช */}
           <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -511,7 +526,6 @@ export default function ClassDamageHubPage() {
 
         {activeView === 'dashboard' ? (
           <>
-            {/* KPI Cards Grid (สไตล์ STOCK BOX OS) */}
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div
                 className={`rounded-2xl border p-5 ${
@@ -639,7 +653,6 @@ export default function ClassDamageHubPage() {
               </div>
             </section>
 
-            {/* Filter + Table Card */}
             <section
               className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${
                 darkMode
@@ -871,7 +884,6 @@ export default function ClassDamageHubPage() {
             </section>
           </>
         ) : (
-          /* ทำรายการ View: เลือก 1 ใน 5 ฟอร์มเหมือน /form/center */
           <section
             className={`rounded-2xl border p-5 sm:p-6 ${
               darkMode
@@ -902,7 +914,12 @@ export default function ClassDamageHubPage() {
               {formCards.map((item) => (
                 <div
                   key={item.href}
-                  onClick={() => router.push(item.href)}
+                  onClick={() =>
+                    startNavigation(item.href, (target) => router.push(target), {
+                      label: `กำลังเปิดฟอร์ม ${item.code}...`,
+                      sublabel: `เตรียมหน้าบันทึกกล่องเสียหายหมวด ${item.code}`,
+                    })
+                  }
                   className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
                     darkMode
                       ? 'bg-slate-900/60 border-slate-700/80 hover:border-slate-500'
@@ -930,6 +947,13 @@ export default function ClassDamageHubPage() {
 
                   <button
                     type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      startNavigation(item.href, (target) => router.push(target), {
+                        label: `กำลังเปิดฟอร์ม ${item.code}...`,
+                        sublabel: `เตรียมหน้าบันทึกกล่องเสียหายหมวด ${item.code}`,
+                      })
+                    }}
                     className="mt-6 w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     เปิดแบบฟอร์ม{' '}

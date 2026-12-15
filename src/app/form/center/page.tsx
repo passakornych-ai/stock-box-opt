@@ -92,7 +92,7 @@ export default function FormCenterPage() {
   const boxForms = [
     {
       title: '1. รับกล่องเข้าคลัง (Receive)',
-      desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
+      // desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
       href: '/form/center/receive',
       icon: ArrowDownToLine,
       badge: 'RECEIVE',
@@ -100,7 +100,7 @@ export default function FormCenterPage() {
     },
     {
       title: '2. เบิกใช้กล่อง (Issue)',
-      desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
+      // desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
       href: '/form/center/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',
@@ -108,7 +108,7 @@ export default function FormCenterPage() {
     },
     {
       title: '3. ย้ายตำแหน่ง (Move)',
-      desc: 'ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง',
+      // desc: 'ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง',
       href: '/form/center/move',
       icon: ArrowLeftRight,
       badge: 'MOVE',
@@ -244,7 +244,7 @@ export default function FormCenterPage() {
                 </div>
                 <div>
                   <div className="text-base sm:text-lg font-extrabold">
-                    1. ทำรายการกล่อง
+                    ทำรายการกล่อง
                   </div>
                   <div
                     className={`text-xs mt-0.5 ${
@@ -255,7 +255,7 @@ export default function FormCenterPage() {
                         : 'text-slate-500'
                     }`}
                   >
-                    แบบฟอร์มรับเข้าคลัง • เบิกใช้กล่อง • ย้ายตำแหน่ง (3 แบบฟอร์ม)
+                    แบบฟอร์ม • รับเข้าคลัง • เบิกใช้กล่อง • ย้ายตำแหน่ง 
                   </div>
                 </div>
               </div>
@@ -293,7 +293,7 @@ export default function FormCenterPage() {
                 </div>
                 <div>
                   <div className="text-base sm:text-lg font-extrabold">
-                    2. ทำรายการ CLASS
+                    ทำรายการ CLASS
                   </div>
                   <div
                     className={`text-xs mt-0.5 ${
@@ -304,7 +304,7 @@ export default function FormCenterPage() {
                         : 'text-slate-500'
                     }`}
                   >
-                    PN • DSV • DHL • EMC • SNP (5 แบบฟอร์ม)
+                   • PN • DSV • DHL • EMC • SNP 
                   </div>
                 </div>
               </div>

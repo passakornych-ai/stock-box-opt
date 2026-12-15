@@ -24,6 +24,33 @@ type MainMode = 'BOX' | 'CLASS'
 
 const CLASS_CATEGORIES = ['PN', 'DSV', 'DHL', 'EMC', 'SNP'] as const
 
+function resolveDisplayName(u: SessionUser | null): string {
+  if (!u) return 'User'
+  const record = u as unknown as Record<string, unknown>
+  const candidates = [
+    record.full_name,
+    record.display_name,
+    record.username,
+    record.email,
+  ]
+  for (const val of candidates) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim()
+    }
+  }
+  return 'User'
+}
+
+function resolveDisplayRole(u: SessionUser | null): string {
+  if (!u) return 'USER'
+  const record = u as unknown as Record<string, unknown>
+  const roleVal = record.role
+  if (typeof roleVal === 'string' && roleVal.trim().length > 0) {
+    return roleVal.trim().toUpperCase()
+  }
+  return 'USER'
+}
+
 export default function FormCenterPage() {
   const router = useRouter()
   const [user, setUser] = useState<SessionUser | null>(null)
@@ -100,8 +127,8 @@ export default function FormCenterPage() {
 
   const activeCards = activeMode === 'BOX' ? boxForms : classForms
 
-  const displayName = user?.name || user?.username || 'User'
-  const displayRole = (user?.role || 'USER').toUpperCase()
+  const displayName = resolveDisplayName(user)
+  const displayRole = resolveDisplayRole(user)
 
   return (
     <div
@@ -110,9 +137,7 @@ export default function FormCenterPage() {
       }`}
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
-        {/* Top Compact App Bar (เหมือนรูปที่ 2) */}
         <header className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          {/* Left: โหมดมืด + รีเฟรช */}
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -147,7 +172,6 @@ export default function FormCenterPage() {
             </button>
           </div>
 
-          {/* Right: ชื่อผู้ใช้ • ROLE + ออกจากระบบ */}
           <div className="flex items-center gap-2.5">
             <div
               className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs sm:text-sm font-extrabold ${
@@ -176,7 +200,6 @@ export default function FormCenterPage() {
           </div>
         </header>
 
-        {/* Form Center Mode Card */}
         <div
           className={`rounded-2xl border p-5 sm:p-6 mb-6 ${
             darkMode
@@ -298,7 +321,6 @@ export default function FormCenterPage() {
           </div>
         </div>
 
-        {/* Forms Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {activeCards.map((item) => {
             const Icon = item.icon

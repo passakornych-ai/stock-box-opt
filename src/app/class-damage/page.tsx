@@ -426,7 +426,7 @@ export default function ClassDamageHubPage() {
     code,
     title: `${idx + 1}. บันทึกกล่องเสียหาย (${code})`,
     desc: `เลขที่เอกสาร DM-${code}-YYYYMMDD · ระบุ Order_Number, Service_Tag, Part Name, Type และ Remark`,
-    href: `/form/center/class-damage/${code}`,
+    href: `/class-damage/form/${code}`,
   }))
 
   const displayName = resolveDisplayName(user)

@@ -932,7 +932,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     if (!isDocReady) {
       setFeedback({
         type: 'error',
-        message: 'Step 1: กรุณากรอกเลขที่เอกสารก่อนเลือก Class',
+        message: 'กรุณากรอกเลขที่เอกสารก่อนเลือก Class',
       })
       return
     }
@@ -964,7 +964,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     if (!isDocReady) {
       setFeedback({
         type: 'error',
-        message: 'Step 1: กรุณากรอกเลขที่เอกสารก่อน',
+        message: 'กรุณากรอกเลขที่เอกสารก่อน',
       })
       return false
     }
@@ -972,7 +972,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     if (!isClassReady || !damageType) {
       setFeedback({
         type: 'error',
-        message: 'Step 2: กรุณาเลือก Class1 หรือ Class2 ก่อน',
+        message: 'กรุณาเลือก Class1 หรือ Class2 ก่อน',
       })
       return false
     }
@@ -985,7 +985,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     if (!isValidOrderNumberLength(nextOrder)) {
       setFeedback({
         type: 'error',
-        message: '3. Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+        message: 'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
       })
       return false
     }
@@ -993,7 +993,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     if (!isValidServiceTagLength(nextTag)) {
       setFeedback({
         type: 'error',
-        message: '4. Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
+        message: 'Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
       })
       return false
     }
@@ -1093,7 +1093,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         setFeedback({
           type: 'error',
           message:
-            '3. Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+            'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
         })
         return
       }
@@ -1111,7 +1111,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
       if (!isValidServiceTagLength(cleanTag)) {
         setFeedback({
           type: 'error',
-          message: '4. Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
+          message: 'Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
         })
         return
       }
@@ -1330,7 +1330,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
             }`}
           >
             {!isDocReady
-              ? 'กรุณากรอก 1. เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
+              ? 'กรุณากรอก เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
               : isClassReady
               ? `เลือก ${damageType} แล้ว · Order_Number เฉพาะตัวเลข (16 หรือ 20 หลัก) · Service_Tag (7 หลัก)`
               : 'เลือก Class1 หรือ Class2 เพื่อทำ Step 3, 4, 5 ตามลำดับ'}
@@ -1411,7 +1411,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-base sm:text-lg font-black tracking-tight">
-                    รายการที่บันทึกแล้ว · {category} (ไม่ต้องรอ Admin ตรวจสอบ)
+                    รายการที่บันทึกแล้ว · {category} ()
                   </h2>
                   <span
                     className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
@@ -1897,7 +1897,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 : 'border-slate-200 bg-slate-50/60 text-slate-500'
             }`}
           >
-            ยังไม่มีรายการรอส่ง ({category}) — กรอก 1. เลขที่เอกสาร แล้วเลือก 2. Class และกรอก 3. Order_Number (16 หรือ 20 หลัก) → 4. Service_Tag (7 หลัก) → 5. Part Name
+            ยังไม่มีรายการรอส่ง ({category}) — กรอก เลขที่เอกสาร แล้วเลือก Class และกรอก Order_Number → Service_Tag → Part Name
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
@@ -1911,19 +1911,19 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               >
                 <tr>
                   <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    1. เลขที่เอกสาร
+                    เลขที่เอกสาร
                   </th>
                   <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    2. Class
+                    Class
                   </th>
                   <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    3. Order_Number
+                    Order_Number
                   </th>
                   <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    4. Service_Tag
+                    Service_Tag
                   </th>
                   <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    5. Part Name
+                    Part Name
                   </th>
                   <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
                     Type
@@ -2102,7 +2102,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Service_Tag (7 หลัก ตัวพิมพ์ใหญ่)
+                    Service_Tag
                   </label>
                   <input
                     type="text"
@@ -2548,7 +2548,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-extrabold text-purple-700 dark:text-purple-300">
-                        1. เลขที่เอกสาร *:
+                        เลขที่เอกสาร *:
                       </span>
                       <div className="inline-flex items-center rounded-xl border-2 border-purple-500 bg-purple-50/70 px-2.5 py-1 font-mono text-xs font-extrabold text-purple-900 dark:bg-purple-950/50 dark:text-purple-200">
                         <span>{docPrefix}</span>
@@ -2595,7 +2595,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                             : 'text-slate-400'
                         }`}
                       >
-                        ตัวเลข {orderNumber.length} หลัก (16 หรือ 20)
+                        ตัวเลข {orderNumber.length} 
                       </span>
                     </div>
                     <input
@@ -2615,7 +2615,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                       onKeyDown={handleOrderKeyDown}
                       placeholder={
                         isClassReady
-                          ? 'ตัวเลข 16 หรือ 20 หลัก แล้วกด Enter'
+                          ? 'ตัวเลข แล้วกด Enter'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
                       className={`${inputClass(!isClassReady)} font-mono scroll-mt-28`}
@@ -2628,7 +2628,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         htmlFor="damage-service-tag"
                         className="block text-xs font-extrabold"
                       >
-                        4. Service_Tag (ตัวพิมพ์ใหญ่){' '}
+                        4. Service_Tag {' '}
                         <span className="text-rose-500">*</span>
                       </label>
                       <span
@@ -2656,7 +2656,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                       onKeyDown={handleServiceTagKeyDown}
                       placeholder={
                         isClassReady
-                          ? 'SERVICE TAG 7 หลัก แล้วกด ENTER'
+                          ? 'SERVICE TAG แล้วกด ENTER'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
                       className={`${inputClass(!isClassReady, true)} font-mono scroll-mt-28`}
@@ -2669,7 +2669,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                     htmlFor="damage-part-name"
                     className="block text-xs font-extrabold mb-1.5"
                   >
-                    5. Part Name (จบ Step แล้วเพิ่มเข้ารายการรอส่งอัตโนมัติ){' '}
+                    5. Part Name {' '}
                     <span className="text-rose-500">*</span>
                   </label>
                   <input

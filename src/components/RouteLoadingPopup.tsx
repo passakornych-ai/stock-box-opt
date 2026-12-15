@@ -2,22 +2,27 @@
 
 import React, { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import { getSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 
 interface RouteLoadingPopupProps {
   visible: boolean
   label?: string
   sublabel?: string
+  onCancel?: () => void
+  maxDurationMs?: number
 }
 
 export function RouteLoadingPopup({
   visible,
   label = 'กำลังเปิดหน้า...',
   sublabel = 'กรุณารอสักครู่',
+  onCancel,
+  maxDurationMs = 6000,
 }: RouteLoadingPopupProps) {
   const pathname = usePathname()
   const [darkMode, setDarkMode] = useState(false)
+  const [timedOut, setTimedOut] = useState(false)
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -25,10 +30,16 @@ export function RouteLoadingPopup({
     return unsubscribe
   }, [])
 
-  // ซ่อน popup อัตโนมัติเมื่อ route เปลี่ยนสำเร็จหรือกลับมาหน้าเดิม
   useEffect(() => {
-    void pathname
-  }, [pathname])
+    setTimedOut(false)
+    if (!visible) return
+
+    const timer = window.setTimeout(() => {
+      setTimedOut(true)
+    }, maxDurationMs)
+
+    return () => window.clearTimeout(timer)
+  }, [visible, pathname, maxDurationMs])
 
   if (!visible) return null
 
@@ -59,12 +70,27 @@ export function RouteLoadingPopup({
             darkMode ? 'text-slate-400' : 'text-slate-500'
           }`}
         >
-          {sublabel}
+          {timedOut ? 'การเปลี่ยนหน้าใช้เวลานานกว่าปกติ สามารถกดปิดหน้าต่างได้' : sublabel}
         </p>
 
         <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
           <div className="h-full w-1/2 animate-pulse rounded-full bg-sky-600" />
         </div>
+
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className={`mt-5 inline-flex items-center justify-center gap-1 rounded-full border px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+              darkMode
+                ? 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <X size={13} />
+            <span>ปิดหน้าต่าง</span>
+          </button>
+        )}
       </div>
     </div>
   )
@@ -80,6 +106,14 @@ export function useRouteNavigationPopup() {
     setIsNavigating(false)
   }, [pathname])
 
+  useEffect(() => {
+    if (!isNavigating) return
+    const fallbackTimer = window.setTimeout(() => {
+      setIsNavigating(false)
+    }, 8000)
+    return () => window.clearTimeout(fallbackTimer)
+  }, [isNavigating])
+
   const startNavigation = (
     href: string,
     pushFn: (target: string) => void,
@@ -87,6 +121,7 @@ export function useRouteNavigationPopup() {
   ) => {
     if (!href) return
     if (href === pathname) {
+      setIsNavigating(false)
       pushFn(href)
       return
     }

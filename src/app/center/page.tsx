@@ -50,8 +50,11 @@ export default function CenterHubPage() {
 
   const checkData = async () => {
     setRefreshing(true)
-    await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
-    setRefreshing(false)
+    try {
+      await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
+    } finally {
+      setRefreshing(false)
+    }
   }
 
   useEffect(() => {
@@ -116,29 +119,16 @@ export default function CenterHubPage() {
     })
   }
 
-  const handleNavigateWithPopup = async (
+  const handleNavigateWithPopup = (
     targetHref: string,
     title: string,
-    subtitle: string,
-    prefetchTable: 'stock_box' | 'class_damage'
+    subtitle: string
   ) => {
     if (isNavigating) return
-
-    startNavigation(targetHref, () => {}, {
+    startNavigation(targetHref, (target) => router.push(target), {
       label: title,
       sublabel: subtitle,
     })
-
-    try {
-      await Promise.all([
-        supabase.from(prefetchTable).select('*', { count: 'exact', head: true }),
-        new Promise((resolve) => setTimeout(resolve, 250)),
-      ])
-    } catch {
-      // หากเช็กข้อมูลไม่สำเร็จ ยังสามารถนำทางไปยังหน้าปลายทางได้ตามปกติ
-    }
-
-    router.push(targetHref)
   }
 
   const surfaceCls = darkMode
@@ -155,10 +145,10 @@ export default function CenterHubPage() {
         visible={isNavigating}
         label={popupLabel}
         sublabel={popupSublabel}
+        onCancel={() => setIsNavigating(false)}
       />
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* แถบเครื่องมือด้านบน */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <button
@@ -208,7 +198,6 @@ export default function CenterHubPage() {
           )}
         </div>
 
-        {/* Center หลัก */}
         <div className={`rounded-3xl border p-5 sm:p-6 ${surfaceCls}`}>
           <h1 className="text-lg sm:text-xl font-extrabold">Center หลัก</h1>
           <p
@@ -224,11 +213,10 @@ export default function CenterHubPage() {
               type="button"
               disabled={isNavigating}
               onClick={() =>
-                void handleNavigateWithPopup(
+                handleNavigateWithPopup(
                   '/dashboard',
                   'กำลังโหลดข้อมูล Stock Box',
-                  'กำลังเตรียมข้อมูลสต็อกสินค้า (Dashboard / FIFO)...',
-                  'stock_box'
+                  'กำลังเตรียมข้อมูลสต็อกสินค้า (Dashboard / FIFO)...'
                 )
               }
               className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${
@@ -267,11 +255,10 @@ export default function CenterHubPage() {
               type="button"
               disabled={isNavigating}
               onClick={() =>
-                void handleNavigateWithPopup(
+                handleNavigateWithPopup(
                   '/class-damage',
                   'กำลังโหลดข้อมูล Class Damage',
-                  'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
-                  'class_damage'
+                  'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...'
                 )
               }
               className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${

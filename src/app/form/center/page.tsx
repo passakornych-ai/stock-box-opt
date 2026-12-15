@@ -93,7 +93,7 @@ export default function FormCenterPage() {
     {
       title: '1. รับกล่องเข้าคลัง (Receive)',
       desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
-      href: '/form/receive',
+      href: '/form/center/receive',
       icon: ArrowDownToLine,
       badge: 'RECEIVE',
       accent: 'sky',
@@ -101,7 +101,7 @@ export default function FormCenterPage() {
     {
       title: '2. เบิกใช้กล่อง (Issue)',
       desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
-      href: '/form/issue',
+      href: '/form/center/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',
       accent: 'amber',
@@ -109,7 +109,7 @@ export default function FormCenterPage() {
     {
       title: '3. ย้ายตำแหน่ง (Move)',
       desc: 'ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง',
-      href: '/form/move',
+      href: '/form/center/move',
       icon: ArrowLeftRight,
       badge: 'MOVE',
       accent: 'indigo',

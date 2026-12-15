@@ -13,6 +13,7 @@ import {
   FileText,
   Home,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Moon,
   Plus,
@@ -23,7 +24,6 @@ import {
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
-import { RouteLoadingPopup, useRouteNavigationPopup } from '@/components/RouteLoadingPopup'
 
 const supabase = createClient()
 const MAIN_SESSION_KEY = 'fifo_session_user'
@@ -32,6 +32,7 @@ const CENTER_SESSION_KEY = 'form_center_session_user'
 const CLASS_CATEGORIES = ['PN', 'DSV', 'DHL', 'EMC', 'SNP'] as const
 type ClassCategory = (typeof CLASS_CATEGORIES)[number]
 type ActiveView = 'dashboard' | 'form'
+type PopupAccent = 'emerald' | 'rose' | 'sky' | 'indigo'
 
 type SortKey =
   | 'doc_no'
@@ -55,6 +56,13 @@ interface SavedDamageRow {
   status: string | null
   created_by: string | null
   created_at: string | null
+}
+
+interface LoadingPopupState {
+  open: boolean
+  title: string
+  subtitle: string
+  accent: PopupAccent
 }
 
 function resolveDisplayName(u: SessionUser | null): string {
@@ -117,25 +125,28 @@ function detectCategoryFromDocNo(docNo?: string | null): string {
 
 export default function ClassDamageHubPage() {
   const router = useRouter()
-  const {
-    isNavigating,
-    popupLabel,
-    popupSublabel,
-    startNavigation,
-    setIsNavigating,
-  } = useRouteNavigationPopup()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [activeView, setActiveView] = useState<ActiveView>('dashboard')
   const [rows, setRows] = useState<SavedDamageRow[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadingPopup, setLoadingPopup] = useState<LoadingPopupState>({
+    open: false,
+    title: '',
+    subtitle: '',
+    accent: 'rose',
+  })
 
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL')
   const [classFilter, setClassFilter] = useState<string>('ALL')
   const [sortKey, setSortKey] = useState<SortKey | null>(null)
   const [sortDir, setSortDir] = useState<SortDir>('none')
+
+  const resetLoadingPopup = () => {
+    setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
+  }
 
   const loadDamageRows = useCallback(async () => {
     setLoading(true)
@@ -160,6 +171,18 @@ export default function ClassDamageHubPage() {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
+    const handlePageShow = () => {
+      resetLoadingPopup()
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        resetLoadingPopup()
+      }
+    }
+
+    window.addEventListener('pageshow', handlePageShow)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     try {
       const raw =
         localStorage.getItem(MAIN_SESSION_KEY) ||
@@ -172,16 +195,53 @@ export default function ClassDamageHubPage() {
     }
 
     void loadDamageRows()
-    return unsubscribe
+
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      unsubscribe()
+    }
   }, [loadDamageRows])
+
+  const handleNavigateWithPopup = async (
+    targetHref: string,
+    title: string,
+    subtitle: string,
+    accent: PopupAccent,
+    prefetchTable?: 'stock_box' | 'class_damage'
+  ) => {
+    if (loadingPopup.open) return
+    setLoadingPopup({ open: true, title, subtitle, accent })
+
+    try {
+      const tasks: Array<Promise<unknown>> = [
+        new Promise((resolve) => setTimeout(resolve, 250)),
+      ]
+      if (prefetchTable) {
+        tasks.unshift(
+          supabase.from(prefetchTable).select('*', { count: 'exact', head: true })
+        )
+      }
+      await Promise.all(tasks)
+    } catch {
+      // หากเช็กข้อมูลไม่สำเร็จ ยังสามารถนำทางไปยังหน้าปลายทางได้ตามปกติ
+    }
+
+    router.push(targetHref)
+    setTimeout(() => {
+      resetLoadingPopup()
+    }, 1500)
+  }
 
   const handleLogout = () => {
     localStorage.removeItem(MAIN_SESSION_KEY)
     localStorage.removeItem(CENTER_SESSION_KEY)
-    startNavigation('/login', (target) => router.push(target), {
-      label: 'กำลังออกจากระบบ...',
-      sublabel: 'กำลังกลับไปยังหน้าเข้าสู่ระบบ',
-    })
+    void handleNavigateWithPopup(
+      '/login',
+      'กำลังออกจากระบบ...',
+      'กำลังกลับไปยังหน้าเข้าสู่ระบบ...',
+      'rose'
+    )
   }
 
   const stats = useMemo(() => {
@@ -372,19 +432,21 @@ export default function ClassDamageHubPage() {
   const displayName = resolveDisplayName(user)
   const displayRole = resolveDisplayRole(user)
 
+  const popupIconCls =
+    loadingPopup.accent === 'emerald'
+      ? 'bg-emerald-100 text-emerald-600'
+      : loadingPopup.accent === 'sky'
+      ? 'bg-sky-100 text-sky-600'
+      : loadingPopup.accent === 'indigo'
+      ? 'bg-indigo-100 text-indigo-600'
+      : 'bg-rose-100 text-rose-600'
+
   return (
     <div
       className={`min-h-screen transition-colors ${
         darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
       }`}
     >
-      <RouteLoadingPopup
-        visible={isNavigating}
-        label={popupLabel}
-        sublabel={popupSublabel}
-        onCancel={() => setIsNavigating(false)}
-      />
-
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
         <header
           className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
@@ -432,13 +494,16 @@ export default function ClassDamageHubPage() {
 
               <button
                 type="button"
+                disabled={loadingPopup.open}
                 onClick={() =>
-                  startNavigation('/form/center', (target) => router.push(target), {
-                    label: 'กำลังกลับหน้าหลัก...',
-                    sublabel: 'กำลังเปิด Form Center',
-                  })
+                  void handleNavigateWithPopup(
+                    '/form/center',
+                    'กำลังกลับหน้าหลัก...',
+                    'กำลังเตรียมหน้า Form Center...',
+                    'sky'
+                  )
                 }
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-70 ${
                   darkMode
                     ? 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-700'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -450,8 +515,9 @@ export default function ClassDamageHubPage() {
 
               <button
                 type="button"
+                disabled={loadingPopup.open}
                 onClick={handleLogout}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-70 ${
                   darkMode
                     ? 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'
                     : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
@@ -521,7 +587,7 @@ export default function ClassDamageHubPage() {
             <button
               type="button"
               onClick={() => void loadDamageRows()}
-              disabled={loading}
+              disabled={loading || loadingPopup.open}
               className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 hover:bg-sky-700 px-4 py-1.5 text-xs font-bold text-white shadow-xs transition cursor-pointer disabled:opacity-70"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
@@ -921,12 +987,17 @@ export default function ClassDamageHubPage() {
                 <div
                   key={item.href}
                   onClick={() =>
-                    startNavigation(item.href, (target) => router.push(target), {
-                      label: `กำลังเปิดฟอร์ม ${item.code}...`,
-                      sublabel: `เตรียมหน้าบันทึกกล่องเสียหายหมวด ${item.code}`,
-                    })
+                    void handleNavigateWithPopup(
+                      item.href,
+                      `กำลังโหลดข้อมูล Class Damage (${item.code})`,
+                      'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
+                      'rose',
+                      'class_damage'
+                    )
                   }
                   className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
+                    loadingPopup.open ? 'pointer-events-none opacity-75' : ''
+                  } ${
                     darkMode
                       ? 'bg-slate-900/60 border-slate-700/80 hover:border-slate-500'
                       : 'bg-slate-50/40 border-slate-200/90 hover:bg-white hover:shadow-md'
@@ -953,14 +1024,18 @@ export default function ClassDamageHubPage() {
 
                   <button
                     type="button"
+                    disabled={loadingPopup.open}
                     onClick={(e) => {
                       e.stopPropagation()
-                      startNavigation(item.href, (target) => router.push(target), {
-                        label: `กำลังเปิดฟอร์ม ${item.code}...`,
-                        sublabel: `เตรียมหน้าบันทึกกล่องเสียหายหมวด ${item.code}`,
-                      })
+                      void handleNavigateWithPopup(
+                        item.href,
+                        `กำลังโหลดข้อมูล Class Damage (${item.code})`,
+                        'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
+                        'rose',
+                        'class_damage'
+                      )
                     }}
-                    className="mt-6 w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                    className="mt-6 w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-70"
                   >
                     เปิดแบบฟอร์ม{' '}
                     <ArrowRight
@@ -974,6 +1049,37 @@ export default function ClassDamageHubPage() {
           </section>
         )}
       </div>
+
+      {/* Popup โหลดข้อมูลดีไซน์เดียวกับหน้า Center */}
+      {loadingPopup.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs px-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-live="polite"
+            className={`w-full max-w-sm rounded-3xl border p-6 text-center transition-colors ${
+              darkMode
+                ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-2xl'
+                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
+            }`}
+          >
+            <div
+              className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${popupIconCls}`}
+            >
+              <Loader2 size={28} className="animate-spin" />
+            </div>
+
+            <h2 className="text-base font-extrabold">{loadingPopup.title}</h2>
+            <p
+              className={`text-xs mt-1.5 leading-relaxed ${
+                darkMode ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              {loadingPopup.subtitle}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

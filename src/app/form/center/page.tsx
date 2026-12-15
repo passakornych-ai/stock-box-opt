@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import type { LucideIcon } from 'lucide-react'
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -21,6 +22,16 @@ import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/the
 
 const supabase = createClient()
 type MainMode = 'BOX' | 'CLASS'
+type CardAccent = 'sky' | 'amber' | 'indigo' | 'rose'
+
+interface FormCardItem {
+  title: string
+  desc: string
+  href: string
+  icon: LucideIcon
+  badge: string
+  accent: CardAccent
+}
 
 const CLASS_CATEGORIES = ['PN', 'DSV', 'DHL', 'EMC', 'SNP'] as const
 
@@ -75,7 +86,7 @@ export default function FormCenterPage() {
       localStorage.getItem('fifo_session_user') ||
       localStorage.getItem('form_center_session_user')
     if (!raw) {
-      router.push('/form/center/login')
+      router.push('/login')
       return unsubscribe
     }
     setUser(JSON.parse(raw) as SessionUser)
@@ -86,37 +97,37 @@ export default function FormCenterPage() {
   const handleLogout = () => {
     localStorage.removeItem('fifo_session_user')
     localStorage.removeItem('form_center_session_user')
-    router.push('/form/center/login')
+    router.push('/login')
   }
 
-  const boxForms = [
+  const boxForms: FormCardItem[] = [
     {
       title: '1. รับกล่องเข้าคลัง (Receive)',
-      // desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
-      href: '/form/center/receive',
+      desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
+      href: '/receive',
       icon: ArrowDownToLine,
       badge: 'RECEIVE',
       accent: 'sky',
     },
     {
       title: '2. เบิกใช้กล่อง (Issue)',
-      // desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
-      href: '/form/center/issue',
+      desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
+      href: '/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',
       accent: 'amber',
     },
     {
       title: '3. ย้ายตำแหน่ง (Move)',
-      // desc: 'ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง',
-      href: '/form/center/move',
+      desc: 'ย้ายตำแหน่งจัดเก็บกล่องระหว่าง Location ต้นทางไปยัง Location ปลายทาง',
+      href: '/move',
       icon: ArrowLeftRight,
       badge: 'MOVE',
       accent: 'indigo',
     },
   ]
 
-  const classForms = CLASS_CATEGORIES.map((code, index) => ({
+  const classForms: FormCardItem[] = CLASS_CATEGORIES.map((code, index) => ({
     title: `${index + 1}. บันทึกกล่องเสียหาย (${code})`,
     desc: `เลขที่เอกสาร DM-${code}-YYYYMMDD · ระบุ Order_Number, Service_Tag, Part Name, Type และ Remark`,
     href: `/form/center/class-damage/${code}`,
@@ -125,7 +136,7 @@ export default function FormCenterPage() {
     accent: 'rose',
   }))
 
-  const activeCards = activeMode === 'BOX' ? boxForms : classForms
+  const activeCards: FormCardItem[] = activeMode === 'BOX' ? boxForms : classForms
 
   const displayName = resolveDisplayName(user)
   const displayRole = resolveDisplayRole(user)
@@ -244,7 +255,7 @@ export default function FormCenterPage() {
                 </div>
                 <div>
                   <div className="text-base sm:text-lg font-extrabold">
-                    ทำรายการกล่อง
+                    1. ทำรายการกล่อง
                   </div>
                   <div
                     className={`text-xs mt-0.5 ${
@@ -255,7 +266,7 @@ export default function FormCenterPage() {
                         : 'text-slate-500'
                     }`}
                   >
-                    แบบฟอร์ม • รับเข้าคลัง • เบิกใช้กล่อง • ย้ายตำแหน่ง 
+                    แบบฟอร์มรับเข้าคลัง • เบิกใช้กล่อง • ย้ายตำแหน่ง (3 แบบฟอร์ม)
                   </div>
                 </div>
               </div>
@@ -293,7 +304,7 @@ export default function FormCenterPage() {
                 </div>
                 <div>
                   <div className="text-base sm:text-lg font-extrabold">
-                    ทำรายการ CLASS
+                    2. ทำรายการ CLASS
                   </div>
                   <div
                     className={`text-xs mt-0.5 ${
@@ -304,7 +315,7 @@ export default function FormCenterPage() {
                         : 'text-slate-500'
                     }`}
                   >
-                   • PN • DSV • DHL • EMC • SNP 
+                    PN • DSV • DHL • EMC • SNP (5 แบบฟอร์ม)
                   </div>
                 </div>
               </div>

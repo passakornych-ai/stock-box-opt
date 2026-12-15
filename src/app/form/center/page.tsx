@@ -9,12 +9,15 @@ import {
   ArrowRight,
   ArrowUpFromLine,
   Layers,
+  LogOut,
+  Moon,
   Package,
+  RefreshCw,
+  Sun,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
-import Navbar from '@/components/Navbar'
 
 const supabase = createClient()
 type MainMode = 'BOX' | 'CLASS'
@@ -25,17 +28,15 @@ export default function FormCenterPage() {
   const router = useRouter()
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
-  const [pendingCount, setPendingCount] = useState(0)
   const [loading, setLoading] = useState(false)
   const [activeMode, setActiveMode] = useState<MainMode>('BOX')
 
-  const loadPendingCount = async () => {
+  const refreshStatus = async () => {
     setLoading(true)
-    const { count } = await supabase
+    await supabase
       .from('pending_transactions')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('status', 'PENDING')
-    setPendingCount(count || 0)
     setLoading(false)
   }
 
@@ -51,9 +52,15 @@ export default function FormCenterPage() {
       return unsubscribe
     }
     setUser(JSON.parse(raw) as SessionUser)
-    void loadPendingCount()
+    void refreshStatus()
     return unsubscribe
   }, [router])
+
+  const handleLogout = () => {
+    localStorage.removeItem('fifo_session_user')
+    localStorage.removeItem('form_center_session_user')
+    router.push('/login')
+  }
 
   const boxForms = [
     {
@@ -93,22 +100,83 @@ export default function FormCenterPage() {
 
   const activeCards = activeMode === 'BOX' ? boxForms : classForms
 
+  const displayName = user?.name || user?.username || 'User'
+  const displayRole = (user?.role || 'USER').toUpperCase()
+
   return (
     <div
       className={`min-h-screen transition-colors ${
         darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-        <Navbar
-          user={user}
-          pendingCount={pendingCount}
-          darkMode={darkMode}
-          onToggleDark={() => setSavedDarkMode(!darkMode)}
-          onRefresh={() => void loadPendingCount()}
-          refreshing={loading}
-        />
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
+        {/* Top Compact App Bar (เหมือนรูปที่ 2) */}
+        <header className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          {/* Left: โหมดมืด + รีเฟรช */}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSavedDarkMode(!darkMode)}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
+                  : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50 shadow-2xs'
+              }`}
+            >
+              {darkMode ? (
+                <>
+                  <Sun size={15} className="text-amber-400" />
+                  <span>โหมดสว่าง</span>
+                </>
+              ) : (
+                <>
+                  <Moon size={15} className="text-slate-600" />
+                  <span>โหมดมืด</span>
+                </>
+              )}
+            </button>
 
+            <button
+              type="button"
+              onClick={() => void refreshStatus()}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-full bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer disabled:opacity-70"
+            >
+              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              <span>รีเฟรช</span>
+            </button>
+          </div>
+
+          {/* Right: ชื่อผู้ใช้ • ROLE + ออกจากระบบ */}
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs sm:text-sm font-extrabold ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-200/90 text-slate-700 shadow-2xs'
+              }`}
+            >
+              <span>{displayName}</span>
+              <span className="text-slate-400">•</span>
+              <span>{displayRole}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                darkMode
+                  ? 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'
+                  : 'bg-rose-50/90 border-rose-200/80 text-rose-600 hover:bg-rose-100'
+              }`}
+            >
+              <LogOut size={15} />
+              <span>ออกจากระบบ</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Form Center Mode Card */}
         <div
           className={`rounded-2xl border p-5 sm:p-6 mb-6 ${
             darkMode
@@ -125,7 +193,7 @@ export default function FormCenterPage() {
                 darkMode ? 'text-slate-400' : 'text-slate-500'
               }`}
             >
-              เลือกหมวดหมู่รายการที่ต้องการบันทึกข้อมูลเข้าสู่ระบบ
+              เลือกหมวดหมู่รายการที่ต้องการบันทึกข้อมูลเข้าสู่ระบบ (โหมดเฉพาะ App)
             </p>
           </div>
 
@@ -230,6 +298,7 @@ export default function FormCenterPage() {
           </div>
         </div>
 
+        {/* Forms Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {activeCards.map((item) => {
             const Icon = item.icon

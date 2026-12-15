@@ -10,6 +10,7 @@ import {
   ArrowRight,
   ArrowUpFromLine,
   Layers,
+  Loader2,
   LogOut,
   Moon,
   Package,
@@ -30,6 +31,16 @@ interface FormCardItem {
   href: string
   icon: LucideIcon
   badge: string
+  accent: CardAccent
+  loadingTitle: string
+  loadingSubtitle: string
+  prefetchTable: 'stock_box' | 'class_damage'
+}
+
+interface LoadingPopupState {
+  open: boolean
+  title: string
+  subtitle: string
   accent: CardAccent
 }
 
@@ -68,6 +79,16 @@ export default function FormCenterPage() {
   const [darkMode, setDarkMode] = useState(false)
   const [loading, setLoading] = useState(false)
   const [activeMode, setActiveMode] = useState<MainMode>('BOX')
+  const [loadingPopup, setLoadingPopup] = useState<LoadingPopupState>({
+    open: false,
+    title: '',
+    subtitle: '',
+    accent: 'sky',
+  })
+
+  const resetLoadingPopup = () => {
+    setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
+  }
 
   const refreshStatus = async () => {
     setLoading(true)
@@ -82,22 +103,68 @@ export default function FormCenterPage() {
     setDarkMode(getSavedDarkMode())
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
+    const handlePageShow = () => {
+      resetLoadingPopup()
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        resetLoadingPopup()
+      }
+    }
+
+    window.addEventListener('pageshow', handlePageShow)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     const raw =
       localStorage.getItem('fifo_session_user') ||
       localStorage.getItem('form_center_session_user')
     if (!raw) {
       router.push('/login')
-      return unsubscribe
+      return () => {
+        window.removeEventListener('pageshow', handlePageShow)
+        document.removeEventListener('visibilitychange', handleVisibilityChange)
+        unsubscribe()
+      }
     }
     setUser(JSON.parse(raw) as SessionUser)
     void refreshStatus()
-    return unsubscribe
+
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      unsubscribe()
+    }
   }, [router])
 
   const handleLogout = () => {
+    resetLoadingPopup()
     localStorage.removeItem('fifo_session_user')
     localStorage.removeItem('form_center_session_user')
     router.push('/login')
+  }
+
+  const handleOpenFormWithPopup = async (item: FormCardItem) => {
+    if (loadingPopup.open) return
+    setLoadingPopup({
+      open: true,
+      title: item.loadingTitle,
+      subtitle: item.loadingSubtitle,
+      accent: item.accent,
+    })
+
+    try {
+      await Promise.all([
+        supabase.from(item.prefetchTable).select('*', { count: 'exact', head: true }),
+        new Promise((resolve) => setTimeout(resolve, 250)),
+      ])
+    } catch {
+      // หากเช็กข้อมูลไม่สำเร็จ ยังสามารถนำทางไปยังหน้าแบบฟอร์มได้ตามปกติ
+    }
+
+    router.push(item.href)
+    setTimeout(() => {
+      resetLoadingPopup()
+    }, 1500)
   }
 
   const boxForms: FormCardItem[] = [
@@ -108,6 +175,9 @@ export default function FormCenterPage() {
       icon: ArrowDownToLine,
       badge: 'RECEIVE',
       accent: 'sky',
+      loadingTitle: 'กำลังโหลดแบบฟอร์ม Receive',
+      loadingSubtitle: 'กำลังเตรียมแบบฟอร์มรับกล่องเปล่าเข้าคลัง...',
+      prefetchTable: 'stock_box',
     },
     {
       title: '2. เบิกใช้กล่อง (Issue)',
@@ -116,6 +186,9 @@ export default function FormCenterPage() {
       icon: ArrowUpFromLine,
       badge: 'ISSUE',
       accent: 'amber',
+      loadingTitle: 'กำลังโหลดแบบฟอร์ม Issue',
+      loadingSubtitle: 'กำลังเตรียมข้อมูลสต็อกสำหรับเบิกใช้กล่อง (FIFO)...',
+      prefetchTable: 'stock_box',
     },
     {
       title: '3. ย้ายตำแหน่ง (Move)',
@@ -124,6 +197,9 @@ export default function FormCenterPage() {
       icon: ArrowLeftRight,
       badge: 'MOVE',
       accent: 'indigo',
+      loadingTitle: 'กำลังโหลดแบบฟอร์ม Move',
+      loadingSubtitle: 'กำลังเตรียมข้อมูลตำแหน่งจัดเก็บกล่องในคลัง...',
+      prefetchTable: 'stock_box',
     },
   ]
 
@@ -134,12 +210,24 @@ export default function FormCenterPage() {
     icon: AlertTriangle,
     badge: `CLASS · ${code}`,
     accent: 'rose',
+    loadingTitle: `กำลังโหลดข้อมูล Class Damage (${code})`,
+    loadingSubtitle: 'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
+    prefetchTable: 'class_damage',
   }))
 
   const activeCards: FormCardItem[] = activeMode === 'BOX' ? boxForms : classForms
 
   const displayName = resolveDisplayName(user)
   const displayRole = resolveDisplayRole(user)
+
+  const popupIconCls =
+    loadingPopup.accent === 'rose'
+      ? 'bg-rose-100 text-rose-600'
+      : loadingPopup.accent === 'amber'
+      ? 'bg-amber-100 text-amber-600'
+      : loadingPopup.accent === 'indigo'
+      ? 'bg-indigo-100 text-indigo-600'
+      : 'bg-sky-100 text-sky-600'
 
   return (
     <div
@@ -355,8 +443,10 @@ export default function FormCenterPage() {
             return (
               <div
                 key={item.href}
-                onClick={() => router.push(item.href)}
+                onClick={() => void handleOpenFormWithPopup(item)}
                 className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
+                  loadingPopup.open ? 'pointer-events-none opacity-75' : ''
+                } ${
                   darkMode
                     ? 'bg-slate-800/90 border-slate-700/80 hover:border-slate-500'
                     : 'bg-white border-slate-200/80 shadow-2xs hover:shadow-md'
@@ -385,7 +475,12 @@ export default function FormCenterPage() {
 
                 <button
                   type="button"
-                  className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer ${btnColor}`}
+                  disabled={loadingPopup.open}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void handleOpenFormWithPopup(item)
+                  }}
+                  className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-70 ${btnColor}`}
                 >
                   เปิดแบบฟอร์ม{' '}
                   <ArrowRight
@@ -398,6 +493,37 @@ export default function FormCenterPage() {
           })}
         </div>
       </div>
+
+      {/* Popup โหลดข้อมูลเมื่อกดเปิดแบบฟอร์ม */}
+      {loadingPopup.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs px-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-live="polite"
+            className={`w-full max-w-sm rounded-3xl border p-6 text-center transition-colors ${
+              darkMode
+                ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-2xl'
+                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
+            }`}
+          >
+            <div
+              className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${popupIconCls}`}
+            >
+              <Loader2 size={28} className="animate-spin" />
+            </div>
+
+            <h2 className="text-base font-extrabold">{loadingPopup.title}</h2>
+            <p
+              className={`text-xs mt-1.5 leading-relaxed ${
+                darkMode ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              {loadingPopup.subtitle}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

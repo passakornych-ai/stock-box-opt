@@ -1,5 +1,4 @@
 'use client'
-
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -10,51 +9,44 @@ import {
   Sun,
   RotateCw,
   LogOut,
+  Loader2,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
-import { RouteLoadingPopup, useRouteNavigationPopup } from '@/components/RouteLoadingPopup'
 
 const supabase = createClient()
 const CENTER_SESSION_KEY = 'form_center_session_user'
 const MAIN_SESSION_KEY = 'fifo_session_user'
 
-function resolveUserLabel(u: SessionUser | null): string {
-  if (!u) return 'User • USER'
-  const record = u as unknown as Record<string, unknown>
-  const nameCandidates = [
-    record.username,
-    record.full_name,
-    record.display_name,
-    record.email,
-  ]
-  const name =
-    nameCandidates.find((v): v is string => typeof v === 'string' && v.trim().length > 0)?.trim() ||
-    'User'
-  const role =
-    typeof record.role === 'string' && record.role.trim().length > 0
-      ? record.role.trim().toUpperCase()
-      : 'USER'
-  return `${name} • ${role}`
+interface LoadingPopupState {
+  open: boolean
+  title: string
+  subtitle: string
+  accent: 'emerald' | 'rose'
 }
 
 export default function CenterHubPage() {
   const router = useRouter()
-  const { isNavigating, popupLabel, popupSublabel, startNavigation, setIsNavigating } =
-    useRouteNavigationPopup()
 
   const [user, setUser] = useState<SessionUser | null>(null)
   const [darkMode, setDarkMode] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [loadingPopup, setLoadingPopup] = useState<LoadingPopupState>({
+    open: false,
+    title: '',
+    subtitle: '',
+    accent: 'emerald',
+  })
+
+  const resetLoadingPopup = () => {
+    setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
+  }
 
   const checkData = async () => {
     setRefreshing(true)
-    try {
-      await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
-    } finally {
-      setRefreshing(false)
-    }
+    await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
+    setRefreshing(false)
   }
 
   useEffect(() => {
@@ -62,11 +54,11 @@ export default function CenterHubPage() {
     const unsubscribe = subscribeDarkMode(setDarkMode)
 
     const handlePageShow = () => {
-      setIsNavigating(false)
+      resetLoadingPopup()
     }
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        setIsNavigating(false)
+        resetLoadingPopup()
       }
     }
 
@@ -76,10 +68,7 @@ export default function CenterHubPage() {
     const raw =
       localStorage.getItem(CENTER_SESSION_KEY) || localStorage.getItem(MAIN_SESSION_KEY)
     if (!raw) {
-      startNavigation('/form/center/login', (target) => router.replace(target), {
-        label: 'กำลังเข้าสู่ระบบ...',
-        sublabel: 'ไม่พบเซสชันผู้ใช้งาน กำลังพาไปยังหน้าเข้าสู่ระบบ',
-      })
+      router.replace('/form/center/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -88,13 +77,10 @@ export default function CenterHubPage() {
     }
 
     try {
-      setUser(JSON.parse(raw) as SessionUser)
+      setUser(JSON.parse(raw))
     } catch {
       localStorage.removeItem(CENTER_SESSION_KEY)
-      startNavigation('/form/center/login', (target) => router.replace(target), {
-        label: 'กำลังเข้าสู่ระบบ...',
-        sublabel: 'เซสชันไม่ถูกต้อง กำลังพาไปยังหน้าเข้าสู่ระบบ',
-      })
+      router.replace('/form/center/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -102,33 +88,44 @@ export default function CenterHubPage() {
       }
     }
 
-    void checkData()
+    checkData()
     return () => {
       window.removeEventListener('pageshow', handlePageShow)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       unsubscribe()
     }
-  }, [router, setIsNavigating, startNavigation])
+  }, [router])
 
   const handleLogout = () => {
+    resetLoadingPopup()
     localStorage.removeItem(CENTER_SESSION_KEY)
     localStorage.removeItem(MAIN_SESSION_KEY)
-    startNavigation('/login', (target) => router.replace(target), {
-      label: 'กำลังออกจากระบบ...',
-      sublabel: 'กำลังกลับไปยังหน้าเข้าสู่ระบบ',
-    })
+    router.replace('/login')
   }
 
-  const handleNavigateWithPopup = (
+  const handleNavigateWithPopup = async (
     targetHref: string,
     title: string,
-    subtitle: string
+    subtitle: string,
+    accent: 'emerald' | 'rose',
+    prefetchTable: 'stock_box' | 'class_damage'
   ) => {
-    if (isNavigating) return
-    startNavigation(targetHref, (target) => router.push(target), {
-      label: title,
-      sublabel: subtitle,
-    })
+    if (loadingPopup.open) return
+    setLoadingPopup({ open: true, title, subtitle, accent })
+
+    try {
+      await Promise.all([
+        supabase.from(prefetchTable).select('*', { count: 'exact', head: true }),
+        new Promise((resolve) => setTimeout(resolve, 250)),
+      ])
+    } catch {
+      // หากเช็กข้อมูลไม่สำเร็จ ยังสามารถนำทางไปยังหน้าปลายทางได้ตามปกติ
+    }
+
+    router.push(targetHref)
+    setTimeout(() => {
+      resetLoadingPopup()
+    }, 1500)
   }
 
   const surfaceCls = darkMode
@@ -141,14 +138,8 @@ export default function CenterHubPage() {
         darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
       }`}
     >
-      <RouteLoadingPopup
-        visible={isNavigating}
-        label={popupLabel}
-        sublabel={popupSublabel}
-        onCancel={() => setIsNavigating(false)}
-      />
-
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+        {/* แถบเครื่องมือด้านบน */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <button
@@ -166,9 +157,8 @@ export default function CenterHubPage() {
 
             <button
               type="button"
-              onClick={() => void checkData()}
-              disabled={refreshing || isNavigating}
-              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-70"
+              onClick={checkData}
+              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <RotateCw size={14} className={refreshing ? 'animate-spin' : ''} /> รีเฟรช
             </button>
@@ -183,14 +173,13 @@ export default function CenterHubPage() {
                     : 'bg-white border-slate-200 text-slate-600'
                 }`}
               >
-                {resolveUserLabel(user)}
+                {user.username} • {user.role}
               </span>
 
               <button
                 type="button"
-                disabled={isNavigating}
                 onClick={handleLogout}
-                className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-70"
+                className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <LogOut size={13} /> ออกจากระบบ
               </button>
@@ -198,6 +187,7 @@ export default function CenterHubPage() {
           )}
         </div>
 
+        {/* Center หลัก */}
         <div className={`rounded-3xl border p-5 sm:p-6 ${surfaceCls}`}>
           <h1 className="text-lg sm:text-xl font-extrabold">Center หลัก</h1>
           <p
@@ -211,12 +201,14 @@ export default function CenterHubPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <button
               type="button"
-              disabled={isNavigating}
+              disabled={loadingPopup.open}
               onClick={() =>
                 handleNavigateWithPopup(
                   '/dashboard',
                   'กำลังโหลดข้อมูล Stock Box',
-                  'กำลังเตรียมข้อมูลสต็อกสินค้า (Dashboard / FIFO)...'
+                  'กำลังเตรียมข้อมูลสต็อกสินค้า (Dashboard / FIFO)...',
+                  'emerald',
+                  'stock_box'
                 )
               }
               className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${
@@ -253,12 +245,14 @@ export default function CenterHubPage() {
 
             <button
               type="button"
-              disabled={isNavigating}
+              disabled={loadingPopup.open}
               onClick={() =>
                 handleNavigateWithPopup(
                   '/class-damage',
                   'กำลังโหลดข้อมูล Class Damage',
-                  'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...'
+                  'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
+                  'rose',
+                  'class_damage'
                 )
               }
               className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${
@@ -295,6 +289,41 @@ export default function CenterHubPage() {
           </div>
         </div>
       </div>
+
+      {/* Popup โหลดข้อมูลเมื่อกดปุ่ม Stock Box หรือ Class Damage */}
+      {loadingPopup.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs px-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-live="polite"
+            className={`w-full max-w-sm rounded-3xl border p-6 text-center transition-colors ${
+              darkMode
+                ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-2xl'
+                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
+            }`}
+          >
+            <div
+              className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${
+                loadingPopup.accent === 'rose'
+                  ? 'bg-rose-100 text-rose-600'
+                  : 'bg-emerald-100 text-emerald-600'
+              }`}
+            >
+              <Loader2 size={28} className="animate-spin" />
+            </div>
+
+            <h2 className="text-base font-extrabold">{loadingPopup.title}</h2>
+            <p
+              className={`text-xs mt-1.5 leading-relaxed ${
+                darkMode ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              {loadingPopup.subtitle}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

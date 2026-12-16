@@ -861,7 +861,7 @@ export default function ClassDamageHubPage() {
                 disabled={loadingPopup.open}
                 onClick={() =>
                   void handleNavigateWithPopup(
-                    '/form/center',
+                    '/center',
                     'กำลังกลับหน้าหลัก...',
                     'กำลังเตรียมหน้า Form Center...',
                     'sky'

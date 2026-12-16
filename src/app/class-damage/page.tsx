@@ -19,6 +19,7 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Sun,
   X,
@@ -76,6 +77,27 @@ interface LoadingPopupState {
   title: string
   subtitle: string
   accent: PopupAccent
+}
+
+interface ParsedDateParts {
+  year: string | null
+  month: string | null
+  day: string | null
+}
+
+const THAI_MONTH_NAMES: Record<string, string> = {
+  '01': 'ม.ค.',
+  '02': 'ก.พ.',
+  '03': 'มี.ค.',
+  '04': 'เม.ย.',
+  '05': 'พ.ค.',
+  '06': 'มิ.ย.',
+  '07': 'ก.ค.',
+  '08': 'ส.ค.',
+  '09': 'ก.ย.',
+  '10': 'ต.ค.',
+  '11': 'พ.ย.',
+  '12': 'ธ.ค.',
 }
 
 function resolveDisplayName(u: SessionUser | null): string {
@@ -141,10 +163,34 @@ function detectCategoryFromDocNo(docNo?: string | null): string {
   return '-'
 }
 
+// แยก วัน / เดือน / ปี จาก created_at หรือรหัส YYYYMMDD ในเลขที่เอกสาร
+function extractDateParts(row: SavedDamageRow): ParsedDateParts {
+  if (row.created_at) {
+    const parsed = new Date(row.created_at)
+    if (!Number.isNaN(parsed.getTime())) {
+      const year = String(parsed.getFullYear())
+      const month = String(parsed.getMonth() + 1).padStart(2, '0')
+      const day = String(parsed.getDate()).padStart(2, '0')
+      return { year, month, day }
+    }
+  }
+
+  const docNo = row.doc_no || ''
+  const match8Digits = docNo.match(/(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/)
+  if (match8Digits) {
+    return {
+      year: match8Digits[1],
+      month: match8Digits[2],
+      day: match8Digits[3],
+    }
+  }
+
+  return { year: null, month: null, day: null }
+}
+
 function buildStyledSheet(targetRows: SavedDamageRow[]) {
   const headers = ['order', "s'tag", 'box', 'type_carton', 'remark']
 
-  // จัดเรียงข้อมูลให้เป็นระเบียบตามมาตรฐาน (Doc No -> Part Name/Box -> Order -> Service Tag)
   const sorted = [...targetRows].sort((a, b) => {
     const docCmp = (a.doc_no || '').localeCompare(b.doc_no || '', undefined, {
       numeric: true,
@@ -158,10 +204,14 @@ function buildStyledSheet(targetRows: SavedDamageRow[]) {
     })
     if (boxCmp !== 0) return boxCmp
 
-    const orderCmp = (a.order_number || '').localeCompare(b.order_number || '', undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    })
+    const orderCmp = (a.order_number || '').localeCompare(
+      b.order_number || '',
+      undefined,
+      {
+        numeric: true,
+        sensitivity: 'base',
+      }
+    )
     if (orderCmp !== 0) return orderCmp
 
     return (a.service_tag || '').localeCompare(b.service_tag || '', undefined, {
@@ -183,7 +233,6 @@ function buildStyledSheet(targetRows: SavedDamageRow[]) {
 
   const ws = XLSX.utils.aoa_to_sheet(aoa)
 
-  // สไตล์หัวข้อแถวที่ 1 ไฮไลท์สี #c9daf8
   const headerStyle = {
     fill: {
       patternType: 'solid',
@@ -238,14 +287,12 @@ function buildStyledSheet(targetRows: SavedDamageRow[]) {
   }
 
   ws['!rows'] = [{ hpt: 24 }]
-
-  // กำหนดความกว้างของแต่ละ column ให้เหมาะสมและพอดีกับข้อมูล
   ws['!cols'] = [
-    { wch: 24 }, // order
-    { wch: 16 }, // s'tag
-    { wch: 22 }, // box
-    { wch: 18 }, // type_carton
-    { wch: 30 }, // remark
+    { wch: 24 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 30 },
   ]
 
   return ws
@@ -269,6 +316,11 @@ export default function ClassDamageHubPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL')
   const [classFilter, setClassFilter] = useState<string>('ALL')
+
+  // ตัวกรอง วัน / เดือน / ปี
+  const [dayFilter, setDayFilter] = useState<string>('ALL')
+  const [monthFilter, setMonthFilter] = useState<string>('ALL')
+  const [yearFilter, setYearFilter] = useState<string>('ALL')
 
   // Sort สำหรับตารางหลัก (เลขที่เอกสาร)
   const [docSortKey, setDocSortKey] = useState<DocSortKey | null>(null)
@@ -381,6 +433,26 @@ export default function ClassDamageHubPage() {
     )
   }
 
+  // สร้างตัวเลือก วัน / เดือน / ปี ที่มีอยู่จริงในข้อมูล
+  const dateOptions = useMemo(() => {
+    const days = new Set<string>()
+    const months = new Set<string>()
+    const years = new Set<string>()
+
+    for (const r of rows) {
+      const parts = extractDateParts(r)
+      if (parts.day) days.add(parts.day)
+      if (parts.month) months.add(parts.month)
+      if (parts.year) years.add(parts.year)
+    }
+
+    return {
+      days: Array.from(days).sort((a, b) => a.localeCompare(b)),
+      months: Array.from(months).sort((a, b) => a.localeCompare(b)),
+      years: Array.from(years).sort((a, b) => b.localeCompare(a)),
+    }
+  }, [rows])
+
   const stats = useMemo(() => {
     let totalQty = 0
     let class1Qty = 0
@@ -415,7 +487,6 @@ export default function ClassDamageHubPage() {
     }
   }, [rows])
 
-  // กรองรายการตามช่องค้นหา หมวด และ Class ก่อนจัดกลุ่มตามเลขที่เอกสาร
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
 
@@ -427,6 +498,17 @@ export default function ClassDamageHubPage() {
 
       const cls = normalizeClassLabel(r.status, r.remark)
       if (classFilter !== 'ALL' && cls !== classFilter) {
+        return false
+      }
+
+      const dateParts = extractDateParts(r)
+      if (yearFilter !== 'ALL' && dateParts.year !== yearFilter) {
+        return false
+      }
+      if (monthFilter !== 'ALL' && dateParts.month !== monthFilter) {
+        return false
+      }
+      if (dayFilter !== 'ALL' && dateParts.day !== dayFilter) {
         return false
       }
 
@@ -446,9 +528,25 @@ export default function ClassDamageHubPage() {
 
       return haystack.includes(q)
     })
-  }, [rows, searchQuery, categoryFilter, classFilter])
+  }, [
+    rows,
+    searchQuery,
+    categoryFilter,
+    classFilter,
+    yearFilter,
+    monthFilter,
+    dayFilter,
+  ])
 
-  // จัดกลุ่มรายการเป็นแถวสรุปตาม "เลขที่เอกสาร" (DOC NO.)
+  const hasDateFilter =
+    dayFilter !== 'ALL' || monthFilter !== 'ALL' || yearFilter !== 'ALL'
+
+  const resetDateFilters = () => {
+    setDayFilter('ALL')
+    setMonthFilter('ALL')
+    setYearFilter('ALL')
+  }
+
   const groupedDocuments = useMemo(() => {
     const map = new Map<string, GroupedDocument>()
 
@@ -507,7 +605,6 @@ export default function ClassDamageHubPage() {
     })
   }, [filteredRows, docSortKey, docSortDir])
 
-  // ข้อมูลภายใน Modal ของเลขที่เอกสารที่กดดู
   const selectedDocument = useMemo(() => {
     if (!selectedDocNo) return null
     const docItems = rows.filter(
@@ -615,7 +712,7 @@ export default function ClassDamageHubPage() {
 
   const renderDocSortIcon = (col: DocSortKey) => {
     if (docSortKey !== col || docSortDir === 'none') {
-      return <ArrowUpDown size={13} className="opacity-45 shrink-0" />
+      return <ArrowUpDown size={13} className="opacity-50 shrink-0" />
     }
     if (docSortDir === 'asc') {
       return <ArrowUp size={13} className="text-sky-600 dark:text-sky-400 shrink-0" />
@@ -641,7 +738,7 @@ export default function ClassDamageHubPage() {
 
   const renderDetailSortIcon = (col: DetailSortKey) => {
     if (detailSortKey !== col || detailSortDir === 'none') {
-      return <ArrowUpDown size={13} className="opacity-45 shrink-0" />
+      return <ArrowUpDown size={13} className="opacity-50 shrink-0" />
     }
     if (detailSortDir === 'asc') {
       return <ArrowUp size={13} className="text-sky-600 dark:text-sky-400 shrink-0" />
@@ -657,8 +754,10 @@ export default function ClassDamageHubPage() {
     setDetailSortDir('none')
   }
 
-  // Export .xlsx แบ่งเป็น 2 sheet (Class1 และ Class2) พร้อมไฮไลท์หัวข้อสี #c9daf8
-  const handleExportExcel = (sourceRows: SavedDamageRow[], filenameBase?: string) => {
+  const handleExportExcel = (
+    sourceRows: SavedDamageRow[],
+    filenameBase?: string
+  ) => {
     const class1Rows = sourceRows.filter(
       (r) => normalizeClassLabel(r.status, r.remark) === 'Class1'
     )
@@ -703,10 +802,16 @@ export default function ClassDamageHubPage() {
       ? 'bg-indigo-100 text-indigo-600'
       : 'bg-rose-100 text-rose-600'
 
+  const selectInputCls = `rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none cursor-pointer transition ${
+    darkMode
+      ? 'bg-slate-900/90 border-slate-700 text-slate-100! focus:border-sky-500'
+      : 'bg-slate-50/80 border-slate-200 text-slate-900! focus:bg-white focus:border-sky-500'
+  }`
+
   return (
     <div
       className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
+        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-900'
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
@@ -724,7 +829,7 @@ export default function ClassDamageHubPage() {
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-base sm:text-lg font-black tracking-tight">
+                  <span className="text-base sm:text-lg font-black tracking-tight text-slate-900! dark:text-white!">
                     CLASS DAMAGE OS
                   </span>
                   <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
@@ -733,7 +838,7 @@ export default function ClassDamageHubPage() {
                 </div>
                 <p
                   className={`text-xs mt-0.5 ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   ระบบติดตาม & บันทึกกล่องเสียหายแยกหมวด PN • DSV • DHL • EMC • SNP
@@ -745,8 +850,8 @@ export default function ClassDamageHubPage() {
               <div
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-extrabold ${
                   darkMode
-                    ? 'bg-slate-900/70 border-slate-700 text-slate-100'
-                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                    ? 'bg-slate-900/70 border-slate-700 text-slate-100!'
+                    : 'bg-slate-50 border-slate-200 text-slate-900!'
                 }`}
               >
                 <span>{displayName}</span>
@@ -767,8 +872,8 @@ export default function ClassDamageHubPage() {
                 }
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-70 ${
                   darkMode
-                    ? 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    ? 'bg-slate-900/70 border-slate-700 text-slate-100! hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-slate-900! hover:bg-slate-50'
                 }`}
               >
                 <Home size={14} />
@@ -781,8 +886,8 @@ export default function ClassDamageHubPage() {
                 onClick={handleLogout}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-70 ${
                   darkMode
-                    ? 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'
-                    : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                    ? 'bg-rose-950/60 border-rose-800/70 text-rose-300! hover:bg-rose-900/60'
+                    : 'bg-rose-50 border-rose-200 text-rose-700! hover:bg-rose-100'
                 }`}
               >
                 <LogOut size={14} />
@@ -798,8 +903,8 @@ export default function ClassDamageHubPage() {
                 onClick={() => setSavedDarkMode(!darkMode)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
                   darkMode
-                    ? 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    ? 'bg-slate-900/70 border-slate-700 text-slate-100! hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-slate-900! hover:bg-slate-50'
                 }`}
               >
                 {darkMode ? (
@@ -809,7 +914,7 @@ export default function ClassDamageHubPage() {
                   </>
                 ) : (
                   <>
-                    <Moon size={14} className="text-slate-600" />
+                    <Moon size={14} className="text-slate-700" />
                     <span>โหมดมืด</span>
                   </>
                 )}
@@ -820,10 +925,10 @@ export default function ClassDamageHubPage() {
                 onClick={() => setActiveView('dashboard')}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   activeView === 'dashboard'
-                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                    ? 'bg-emerald-600 border-emerald-600 text-white! shadow-xs'
                     : darkMode
-                    ? 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    ? 'bg-slate-900/70 border-slate-700 text-slate-100! hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-slate-900! hover:bg-slate-50'
                 }`}
               >
                 <LayoutDashboard size={14} />
@@ -835,10 +940,10 @@ export default function ClassDamageHubPage() {
                 onClick={() => setActiveView('form')}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-extrabold transition cursor-pointer ${
                   activeView === 'form'
-                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                    ? 'bg-emerald-600 border-emerald-600 text-white! shadow-xs'
                     : darkMode
-                    ? 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    ? 'bg-slate-900/70 border-slate-700 text-slate-100! hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-slate-900! hover:bg-slate-50'
                 }`}
               >
                 <Plus size={14} />
@@ -850,7 +955,7 @@ export default function ClassDamageHubPage() {
               type="button"
               onClick={() => void loadDamageRows()}
               disabled={loading || loadingPopup.open}
-              className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 hover:bg-sky-700 px-4 py-1.5 text-xs font-bold text-white shadow-xs transition cursor-pointer disabled:opacity-70"
+              className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 hover:bg-sky-700 px-4 py-1.5 text-xs font-bold text-white! shadow-xs transition cursor-pointer disabled:opacity-70"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               <span>รีเฟรช</span>
@@ -869,17 +974,17 @@ export default function ClassDamageHubPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     TOTAL DAMAGE QTY
                   </span>
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                 </div>
-                <div className="mt-2 text-3xl font-black text-emerald-600 dark:text-emerald-400">
+                <div className="mt-2 text-3xl font-black text-emerald-600! dark:text-emerald-400!">
                   {stats.totalQty}
                 </div>
                 <p
                   className={`mt-1 text-xs ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   ยอดรวมกล่องเสียหายทั้งหมด ({stats.totalRecords} รายการ)
@@ -894,17 +999,17 @@ export default function ClassDamageHubPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     CLASS 1 QTY
                   </span>
                   <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
                 </div>
-                <div className="mt-2 text-3xl font-black text-sky-600 dark:text-sky-400">
+                <div className="mt-2 text-3xl font-black text-sky-600! dark:text-sky-400!">
                   {stats.class1Qty}
                 </div>
                 <p
                   className={`mt-1 text-xs ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   จำนวนกล่องเสียหายสถานะ Class1
@@ -919,17 +1024,17 @@ export default function ClassDamageHubPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     CLASS 2 QTY
                   </span>
                   <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
                 </div>
-                <div className="mt-2 text-3xl font-black text-rose-600 dark:text-rose-400">
+                <div className="mt-2 text-3xl font-black text-rose-600! dark:text-rose-400!">
                   {stats.class2Qty}
                 </div>
                 <p
                   className={`mt-1 text-xs ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   จำนวนกล่องเสียหายสถานะ Class2
@@ -944,17 +1049,17 @@ export default function ClassDamageHubPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     ACTIVE DOCUMENTS
                   </span>
                   <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
                 </div>
-                <div className="mt-2 text-3xl font-black text-indigo-600 dark:text-indigo-400">
+                <div className="mt-2 text-3xl font-black text-indigo-600! dark:text-indigo-400!">
                   {stats.activeDocs}
                 </div>
                 <p
                   className={`mt-1 text-xs ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   เลขที่เอกสารที่มีรายการบันทึก
@@ -969,17 +1074,17 @@ export default function ClassDamageHubPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     ACTIVE TYPES
                   </span>
                   <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
                 </div>
-                <div className="mt-2 text-3xl font-black text-amber-600 dark:text-amber-400">
+                <div className="mt-2 text-3xl font-black text-amber-600! dark:text-amber-400!">
                   {stats.activeTypes}
                 </div>
                 <p
                   className={`mt-1 text-xs ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   ประเภทกล่อง (Type) ที่พบในรายการ
@@ -994,11 +1099,12 @@ export default function ClassDamageHubPage() {
                   : 'bg-white border-slate-200/80 shadow-2xs'
               }`}
             >
+              {/* แถวตัวกรองหลัก: ค้นหา, หมวด, Class */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="relative">
                   <Search
                     size={16}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
                   />
                   <input
                     type="text"
@@ -1007,8 +1113,8 @@ export default function ClassDamageHubPage() {
                     placeholder="ค้นหาเลขที่เอกสาร, Order, Service Tag, Part Name..."
                     className={`w-full rounded-xl border pl-10 pr-3.5 py-2.5 text-xs sm:text-sm font-medium outline-none transition ${
                       darkMode
-                        ? 'bg-slate-900/80 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-sky-500'
-                        : 'bg-slate-50/70 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-sky-500'
+                        ? 'bg-slate-900/90 border-slate-700 text-slate-100! placeholder:text-slate-500 focus:border-sky-500'
+                        : 'bg-slate-50/80 border-slate-200 text-slate-900! placeholder:text-slate-500 focus:bg-white focus:border-sky-500'
                     }`}
                   />
                 </div>
@@ -1017,11 +1123,7 @@ export default function ClassDamageHubPage() {
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
                   aria-label="กรองตามหมวด"
-                  className={`rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none cursor-pointer ${
-                    darkMode
-                      ? 'bg-slate-900/80 border-slate-700 text-slate-100'
-                      : 'bg-slate-50/70 border-slate-200 text-slate-800'
-                  }`}
+                  className={selectInputCls}
                 >
                   <option value="ALL">หมวดทั้งหมด (PN, DSV, DHL, EMC, SNP)</option>
                   {CLASS_CATEGORIES.map((code) => (
@@ -1035,11 +1137,7 @@ export default function ClassDamageHubPage() {
                   value={classFilter}
                   onChange={(e) => setClassFilter(e.target.value)}
                   aria-label="กรองตาม Class"
-                  className={`rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none cursor-pointer ${
-                    darkMode
-                      ? 'bg-slate-900/80 border-slate-700 text-slate-100'
-                      : 'bg-slate-50/70 border-slate-200 text-slate-800'
-                  }`}
+                  className={selectInputCls}
                 >
                   <option value="ALL">Class: ทั้งหมด</option>
                   <option value="Class1">Class1</option>
@@ -1047,15 +1145,71 @@ export default function ClassDamageHubPage() {
                 </select>
               </div>
 
+              {/* แถวตัวกรอง วัน / เดือน / ปี */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <select
+                  value={dayFilter}
+                  onChange={(e) => setDayFilter(e.target.value)}
+                  aria-label="กรองตามวัน"
+                  className={selectInputCls}
+                >
+                  <option value="ALL">วัน: ทั้งหมด</option>
+                  {dateOptions.days.map((d) => (
+                    <option key={d} value={d}>
+                      วันที่ {d}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={monthFilter}
+                  onChange={(e) => setMonthFilter(e.target.value)}
+                  aria-label="กรองตามเดือน"
+                  className={selectInputCls}
+                >
+                  <option value="ALL">เดือน: ทั้งหมด</option>
+                  {dateOptions.months.map((m) => (
+                    <option key={m} value={m}>
+                      {THAI_MONTH_NAMES[m] ? `${m} (${THAI_MONTH_NAMES[m]})` : `เดือน ${m}`}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={yearFilter}
+                  onChange={(e) => setYearFilter(e.target.value)}
+                  aria-label="กรองตามปี"
+                  className={selectInputCls}
+                >
+                  <option value="ALL">ปี: ทั้งหมด</option>
+                  {dateOptions.years.map((y) => (
+                    <option key={y} value={y}>
+                      ปี {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                  SHOWING DOCUMENTS:{' '}
-                  <span className="inline-flex items-center justify-center rounded-full bg-sky-500/15 px-2.5 py-0.5 text-sky-700 dark:text-sky-300 font-extrabold">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700! dark:text-slate-300!">
+                  <span>SHOWING DOCUMENTS:</span>
+                  <span className="inline-flex items-center justify-center rounded-full bg-sky-600/15 px-2.5 py-0.5 text-sky-800! dark:text-sky-300! font-extrabold">
                     {groupedDocuments.length}
-                  </span>{' '}
-                  <span className="text-[11px] font-medium">
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-600! dark:text-slate-400!">
                     ({filteredRows.length} case id)
                   </span>
+
+                  {hasDateFilter && (
+                    <button
+                      type="button"
+                      onClick={resetDateFilters}
+                      className="inline-flex items-center gap-1 rounded-full border border-slate-300 dark:border-slate-600 px-2.5 py-0.5 text-[11px] font-bold text-slate-800! dark:text-slate-200! hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                    >
+                      <RotateCcw size={11} />
+                      <span>ล้างตัวกรองวันที่</span>
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -1063,8 +1217,8 @@ export default function ClassDamageHubPage() {
                   onClick={() => handleExportExcel(filteredRows)}
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
                     darkMode
-                      ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/50'
-                      : 'border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100'
+                      ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-300! hover:bg-emerald-900/50'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-800! hover:bg-emerald-100'
                   }`}
                 >
                   <Download size={14} />
@@ -1078,42 +1232,42 @@ export default function ClassDamageHubPage() {
                   <thead
                     className={
                       darkMode
-                        ? 'bg-slate-900/80 text-slate-300'
-                        : 'bg-slate-50 text-slate-600'
+                        ? 'bg-slate-900/90 text-slate-200!'
+                        : 'bg-slate-100/90 text-slate-900!'
                     }
                   >
                     <tr>
-                      <th className="px-4 py-3 font-extrabold whitespace-nowrap">
+                      <th className="px-4 py-3 font-extrabold whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDocSort('doc_no')}
-                          className="inline-flex items-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>เลขที่เอกสาร (DOC NO.)</span>
                           {renderDocSortIcon('doc_no')}
                         </button>
                       </th>
-                      <th className="px-4 py-3 font-extrabold text-center whitespace-nowrap">
+                      <th className="px-4 py-3 font-extrabold text-center whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDocSort('case_count')}
-                          className="inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>จำนวน CASE ID</span>
                           {renderDocSortIcon('case_count')}
                         </button>
                       </th>
-                      <th className="px-4 py-3 font-extrabold text-right whitespace-nowrap">
+                      <th className="px-4 py-3 font-extrabold text-right whitespace-nowrap text-slate-900! dark:text-white!">
                         จัดการ / ดูรายละเอียด
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-700/70">
+                  <tbody className="divide-y divide-slate-200/80 dark:divide-slate-700/80">
                     {groupedDocuments.length === 0 ? (
                       <tr>
                         <td
                           colSpan={3}
-                          className="px-4 py-10 text-center text-xs sm:text-sm font-bold text-slate-400"
+                          className="px-4 py-10 text-center text-xs sm:text-sm font-bold text-slate-600! dark:text-slate-400!"
                         >
                           ไม่พบข้อมูลเลขที่เอกสารกล่องเสียหาย
                         </td>
@@ -1126,21 +1280,23 @@ export default function ClassDamageHubPage() {
                           className={`cursor-pointer transition-colors ${
                             darkMode
                               ? 'hover:bg-slate-700/40'
-                              : 'hover:bg-sky-50/60'
+                              : 'hover:bg-sky-50/70'
                           }`}
                         >
-                          <td className="px-4 py-3 font-mono text-xs sm:text-sm font-extrabold whitespace-nowrap !text-slate-900 dark:!text-white">
+                          <td className="px-4 py-3 font-mono text-xs sm:text-sm font-black whitespace-nowrap text-slate-950! dark:text-white!">
                             <div className="flex items-center gap-2.5">
-                              <span>{doc.doc_no}</span>
+                              <span className="text-slate-950! dark:text-white!">
+                                {doc.doc_no}
+                              </span>
                               {doc.category !== '-' && (
-                                <span className="rounded-full bg-slate-200/80 dark:bg-slate-700 px-2 py-0.5 text-[10px] font-extrabold text-slate-700 dark:text-slate-200">
+                                <span className="rounded-full bg-slate-800 dark:bg-slate-200 px-2.5 py-0.5 text-[10px] font-extrabold text-white! dark:text-slate-900!">
                                   {doc.category}
                                 </span>
                               )}
                             </div>
                           </td>
                           <td className="px-4 py-3 text-center whitespace-nowrap">
-                            <span className="inline-flex items-center justify-center rounded-full bg-sky-600/15 px-3 py-1 text-xs font-black text-sky-700 dark:text-sky-300">
+                            <span className="inline-flex items-center justify-center rounded-full bg-sky-700/15 dark:bg-sky-400/20 px-3 py-1 text-xs font-black text-sky-900! dark:text-sky-200!">
                               {doc.caseCount} case
                             </span>
                           </td>
@@ -1151,7 +1307,7 @@ export default function ClassDamageHubPage() {
                                 e.stopPropagation()
                                 openDocumentModal(doc.doc_no)
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-bold text-white! shadow-2xs transition cursor-pointer"
                             >
                               <Eye size={14} />
                               <span>ดูรายการข้างใน</span>
@@ -1175,18 +1331,18 @@ export default function ClassDamageHubPage() {
           >
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h1 className="text-lg sm:text-xl font-extrabold">
+                <h1 className="text-lg sm:text-xl font-extrabold text-slate-950! dark:text-white!">
                   ทำรายการกล่องเสียหาย (Class Damage · 5 ฟอร์ม)
                 </h1>
                 <p
                   className={`text-xs sm:text-sm mt-1 ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   เลือกหมวดหมู่ที่ต้องการบันทึกข้อมูล (PN • DSV • DHL • EMC • SNP)
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-3 py-1 text-xs font-extrabold text-rose-600 dark:text-rose-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-3 py-1 text-xs font-extrabold text-rose-700! dark:text-rose-300!">
                 <FileText size={14} />
                 <span>5 ฟอร์ม</span>
               </span>
@@ -1218,14 +1374,16 @@ export default function ClassDamageHubPage() {
                       <div className="w-11 h-11 rounded-xl flex items-center justify-center bg-rose-100 text-rose-700">
                         <AlertTriangle size={22} />
                       </div>
-                      <span className="text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                      <span className="text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-full bg-slate-200 text-slate-900!">
                         CLASS · {item.code}
                       </span>
                     </div>
-                    <h2 className="text-base font-extrabold mb-2">{item.title}</h2>
+                    <h2 className="text-base font-extrabold mb-2 text-slate-950! dark:text-white!">
+                      {item.title}
+                    </h2>
                     <p
                       className={`text-xs leading-relaxed ${
-                        darkMode ? 'text-slate-400' : 'text-slate-500'
+                        darkMode ? 'text-slate-400' : 'text-slate-600'
                       }`}
                     >
                       {item.desc}
@@ -1245,7 +1403,7 @@ export default function ClassDamageHubPage() {
                         'class_damage'
                       )
                     }}
-                    className="mt-6 w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-70"
+                    className="mt-6 w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white! text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-70"
                   >
                     เปิดแบบฟอร์ม{' '}
                     <ArrowRight
@@ -1273,23 +1431,22 @@ export default function ClassDamageHubPage() {
             className={`w-full max-w-6xl max-h-[90vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
               darkMode
                 ? 'bg-slate-800 border-slate-700 text-slate-100'
-                : 'bg-white border-slate-200 text-slate-800'
+                : 'bg-white border-slate-200 text-slate-900'
             }`}
           >
-            {/* Header Modal */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/80 dark:border-slate-700/80">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-base sm:text-lg font-black text-sky-600 dark:text-sky-400">
+                  <span className="font-mono text-base sm:text-lg font-black text-sky-700! dark:text-sky-300!">
                     {selectedDocument.doc_no}
                   </span>
-                  <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-extrabold text-sky-700 dark:text-sky-300">
+                  <span className="rounded-full bg-sky-600/15 px-2.5 py-0.5 text-xs font-extrabold text-sky-900! dark:text-sky-200!">
                     {selectedDocument.items.length} case id
                   </span>
                 </div>
                 <p
                   className={`text-xs mt-0.5 ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+                    darkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}
                 >
                   รายละเอียดรายการกล่องเสียหายทั้งหมดภายในเอกสารนี้
@@ -1307,8 +1464,8 @@ export default function ClassDamageHubPage() {
                   }
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
                     darkMode
-                      ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/50'
-                      : 'border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100'
+                      ? 'border-emerald-700/70 bg-emerald-950/40 text-emerald-300! hover:bg-emerald-900/50'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-800! hover:bg-emerald-100'
                   }`}
                 >
                   <Download size={14} />
@@ -1320,8 +1477,8 @@ export default function ClassDamageHubPage() {
                   onClick={() => setSelectedDocNo(null)}
                   className={`inline-flex items-center justify-center rounded-xl border p-2 transition cursor-pointer ${
                     darkMode
-                      ? 'border-slate-700 bg-slate-900/70 text-slate-300 hover:bg-slate-700'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      ? 'border-slate-700 bg-slate-900/70 text-slate-200! hover:bg-slate-700'
+                      : 'border-slate-200 bg-slate-50 text-slate-800! hover:bg-slate-100'
                   }`}
                   aria-label="ปิดหน้าต่าง"
                 >
@@ -1330,12 +1487,11 @@ export default function ClassDamageHubPage() {
               </div>
             </div>
 
-            {/* Filter Bar ใน Modal */}
             <div className="px-5 py-3 border-b border-slate-200/80 dark:border-slate-700/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="relative sm:col-span-2">
                 <Search
                   size={15}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
                 />
                 <input
                   type="text"
@@ -1344,8 +1500,8 @@ export default function ClassDamageHubPage() {
                   placeholder="ค้นหา Order Number, Service Tag, Part Name, Remark..."
                   className={`w-full rounded-xl border pl-9 pr-3.5 py-2 text-xs sm:text-sm font-medium outline-none transition ${
                     darkMode
-                      ? 'bg-slate-900/80 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-sky-500'
-                      : 'bg-slate-50/70 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-sky-500'
+                      ? 'bg-slate-900/90 border-slate-700 text-slate-100! placeholder:text-slate-500 focus:border-sky-500'
+                      : 'bg-slate-50/80 border-slate-200 text-slate-900! placeholder:text-slate-500 focus:bg-white focus:border-sky-500'
                   }`}
                 />
               </div>
@@ -1356,99 +1512,100 @@ export default function ClassDamageHubPage() {
                 aria-label="กรองตาม Class ในเอกสาร"
                 className={`rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-bold outline-none cursor-pointer ${
                   darkMode
-                    ? 'bg-slate-900/80 border-slate-700 text-slate-100'
-                    : 'bg-slate-50/70 border-slate-200 text-slate-800'
+                    ? 'bg-slate-900/90 border-slate-700 text-slate-100!'
+                    : 'bg-slate-50/80 border-slate-200 text-slate-900!'
                 }`}
               >
-                <option value="ALL">Class: ทั้งหมด ({selectedDocument.items.length})</option>
+                <option value="ALL">
+                  Class: ทั้งหมด ({selectedDocument.items.length})
+                </option>
                 <option value="Class1">Class1</option>
                 <option value="Class2">Class2</option>
               </select>
             </div>
 
-            {/* ตารางข้อมูลข้างใน: ORDER NUMBER, SERVICE TAG, PART NAME, TYPE, QTY, CLASS, REMARK */}
             <div className="flex-1 overflow-auto p-5">
               <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-700/80">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead
                     className={
                       darkMode
-                        ? 'bg-slate-900/90 text-slate-300'
-                        : 'bg-slate-50 text-slate-600'
+                        ? 'bg-slate-900/90 text-slate-200!'
+                        : 'bg-slate-100/90 text-slate-900!'
                     }
                   >
                     <tr>
-                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDetailSort('order_number')}
-                          className="inline-flex items-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>ORDER NUMBER</span>
                           {renderDetailSortIcon('order_number')}
                         </button>
                       </th>
-                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDetailSort('service_tag')}
-                          className="inline-flex items-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>SERVICE TAG</span>
                           {renderDetailSortIcon('service_tag')}
                         </button>
                       </th>
-                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDetailSort('part_name')}
-                          className="inline-flex items-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>PART NAME</span>
                           {renderDetailSortIcon('part_name')}
                         </button>
                       </th>
-                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDetailSort('type_carton')}
-                          className="inline-flex items-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>TYPE</span>
                           {renderDetailSortIcon('type_carton')}
                         </button>
                       </th>
-                      <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
+                      <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDetailSort('qty')}
-                          className="inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>QTY</span>
                           {renderDetailSortIcon('qty')}
                         </button>
                       </th>
-                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap text-slate-900! dark:text-white!">
                         <button
                           type="button"
                           onClick={() => handleDetailSort('status')}
-                          className="inline-flex items-center gap-1.5 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 cursor-pointer text-slate-900! dark:text-white!"
                         >
                           <span>CLASS</span>
                           {renderDetailSortIcon('status')}
                         </button>
                       </th>
-                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
+                      <th className="px-3.5 py-3 font-extrabold whitespace-nowrap text-slate-900! dark:text-white!">
                         REMARK
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-700/70">
+                  <tbody className="divide-y divide-slate-200/80 dark:divide-slate-700/80">
                     {filteredDetailItems.length === 0 ? (
                       <tr>
                         <td
                           colSpan={7}
-                          className="px-4 py-10 text-center text-xs sm:text-sm font-bold text-slate-400"
+                          className="px-4 py-10 text-center text-xs sm:text-sm font-bold text-slate-600! dark:text-slate-400!"
                         >
                           ไม่พบรายการที่ค้นหาในเอกสารนี้
                         </td>
@@ -1465,33 +1622,33 @@ export default function ClassDamageHubPage() {
                                 : 'hover:bg-slate-50/80 transition-colors'
                             }
                           >
-                            <td className="px-3.5 py-2.5 font-mono text-xs font-bold whitespace-nowrap !text-slate-900 dark:!text-white">
+                            <td className="px-3.5 py-2.5 font-mono text-xs font-bold whitespace-nowrap text-slate-950! dark:text-white!">
                               {row.order_number || '-'}
                             </td>
-                            <td className="px-3.5 py-2.5 font-mono text-xs font-bold uppercase whitespace-nowrap !text-slate-900 dark:!text-white">
+                            <td className="px-3.5 py-2.5 font-mono text-xs font-bold uppercase whitespace-nowrap text-slate-950! dark:text-white!">
                               {row.service_tag ? row.service_tag.toUpperCase() : '-'}
                             </td>
-                            <td className="px-3.5 py-2.5 font-extrabold whitespace-nowrap !text-slate-900 dark:!text-white">
+                            <td className="px-3.5 py-2.5 font-extrabold whitespace-nowrap text-slate-950! dark:text-white!">
                               {row.part_name || '-'}
                             </td>
-                            <td className="px-3.5 py-2.5 whitespace-nowrap">
+                            <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-900! dark:text-slate-100!">
                               {row.type_carton || '-'}
                             </td>
-                            <td className="px-3.5 py-2.5 text-center font-extrabold whitespace-nowrap">
+                            <td className="px-3.5 py-2.5 text-center font-extrabold whitespace-nowrap text-slate-950! dark:text-white!">
                               {row.qty ?? 1}
                             </td>
                             <td className="px-3.5 py-2.5 whitespace-nowrap">
                               <span
-                                className={`inline-flex rounded-full px-3 py-0.5 text-xs font-black tracking-wide shadow-2xs ${
+                                className={`inline-flex rounded-full px-3 py-0.5 text-xs font-black tracking-wide shadow-2xs text-white! ${
                                   cls === 'Class1'
-                                    ? 'bg-emerald-700 text-white dark:bg-emerald-600'
-                                    : 'bg-sky-700 text-white dark:bg-sky-600'
+                                    ? 'bg-emerald-700 dark:bg-emerald-600'
+                                    : 'bg-sky-700 dark:bg-sky-600'
                                 }`}
                               >
                                 {cls}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2.5 whitespace-nowrap">
+                            <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-900! dark:text-slate-100!">
                               {formatRemarkDash(row.remark)}
                             </td>
                           </tr>
@@ -1516,7 +1673,7 @@ export default function ClassDamageHubPage() {
             className={`w-full max-w-sm rounded-3xl border p-6 text-center transition-colors ${
               darkMode
                 ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-2xl'
-                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
+                : 'bg-white border-slate-200 text-slate-900 shadow-2xl'
             }`}
           >
             <div
@@ -1525,10 +1682,12 @@ export default function ClassDamageHubPage() {
               <Loader2 size={28} className="animate-spin" />
             </div>
 
-            <h2 className="text-base font-extrabold">{loadingPopup.title}</h2>
+            <h2 className="text-base font-extrabold text-slate-950! dark:text-white!">
+              {loadingPopup.title}
+            </h2>
             <p
               className={`text-xs mt-1.5 leading-relaxed ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
+                darkMode ? 'text-slate-400' : 'text-slate-600'
               }`}
             >
               {loadingPopup.subtitle}

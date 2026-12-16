@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useState } from 'react'
+
+import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Box,
@@ -36,7 +37,8 @@ export function getIdleTimeoutMinutes(): number {
 
 export function setIdleTimeoutMinutes(minutes: number): void {
   if (typeof window === 'undefined') return
-  const safeMinutes = Number.isFinite(minutes) && minutes > 0 ? minutes : IDLE_TIMEOUT_MINUTES
+  const safeMinutes =
+    Number.isFinite(minutes) && minutes > 0 ? minutes : IDLE_TIMEOUT_MINUTES
   localStorage.setItem(SESSION_TIMEOUT_MIN_KEY, String(safeMinutes))
   localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()))
 }
@@ -97,7 +99,9 @@ export default function LoginPage() {
 
     if (isSessionExpired()) {
       clearLoginSession()
-      setErrorMsg(`ออกจากระบบอัตโนมัติเนื่องจากไม่มีการใช้งานเกิน ${activeTimeoutMinutes} นาที`)
+      setErrorMsg(
+        `ออกจากระบบอัตโนมัติเนื่องจากไม่มีการใช้งานเกิน ${activeTimeoutMinutes} นาที`
+      )
     }
 
     return unsubscribe
@@ -130,7 +134,9 @@ export default function LoginPage() {
       'touchstart',
       'scroll',
     ]
-    events.forEach((evt) => window.addEventListener(evt, onActivity, { passive: true }))
+    events.forEach((evt) =>
+      window.addEventListener(evt, onActivity, { passive: true })
+    )
     document.addEventListener('visibilitychange', onActivity)
 
     const intervalId = window.setInterval(checkIdle, 10000)
@@ -172,7 +178,9 @@ export default function LoginPage() {
         .maybeSingle()
 
       if (error) {
-        setErrorMsg(`ไม่สามารถเชื่อมต่อฐานข้อมูลเพื่อตรวจสอบสิทธิ์ได้ (${error.message})`)
+        setErrorMsg(
+          `ไม่สามารถเชื่อมต่อฐานข้อมูลเพื่อตรวจสอบสิทธิ์ได้ (${error.message})`
+        )
         setSubmitting(false)
         setLoadingPopupText('')
         return
@@ -223,13 +231,50 @@ export default function LoginPage() {
     }
   }
 
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
+
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 20px 44px -14px rgba(2, 6, 23, 0.78), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 18px 40px -14px rgba(15, 23, 42, 0.12), 0 4px 12px -4px rgba(15, 23, 42, 0.05)',
+  }
+
+  const softInputStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(203, 213, 225, 0.88)',
+    boxShadow: darkMode
+      ? 'none'
+      : '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(203, 213, 225, 0.8)',
+  }
+
   return (
     <div
-      className={`min-h-screen flex items-center justify-center px-4 py-8 transition-colors ${
-        darkMode
-          ? 'bg-slate-950 text-slate-100'
-          : 'bg-linear-to-br from-slate-100 via-[#f4f7fb] to-emerald-50/60 text-slate-800'
-      }`}
+      style={{
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.12) 0px, transparent 52%), radial-gradient(at 88% 12%, rgba(16, 185, 129, 0.10) 0px, transparent 50%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.48) 0px, transparent 52%), radial-gradient(at 88% 12%, rgba(209, 250, 229, 0.45) 0px, transparent 50%)',
+        color: primaryTextColor,
+      }}
+      className="min-h-screen flex items-center justify-center px-4 py-8 transition-colors"
     >
       {/* Popup หน้าโหลดระหว่างเข้าสู่ระบบ */}
       {submitting && (
@@ -240,20 +285,24 @@ export default function LoginPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
         >
           <div
-            className={`w-full max-w-xs rounded-3xl border p-6 text-center transition-colors ${
-              darkMode
-                ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-2xl'
-                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
-            }`}
+            style={softCardStyle}
+            className="w-full max-w-xs rounded-3xl border p-6 text-center transition-all"
           >
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+            <div
+              style={{
+                backgroundColor: darkMode ? 'rgba(16, 185, 129, 0.16)' : '#d1fae5',
+                color: darkMode ? '#34d399' : '#059669',
+              }}
+              className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
+            >
               <Loader2 size={28} className="animate-spin" />
             </div>
-            <h2 className="text-base font-black">กำลังเข้าสู่ระบบ</h2>
+            <h2 style={{ color: primaryTextColor }} className="text-base font-black">
+              กำลังเข้าสู่ระบบ
+            </h2>
             <p
-              className={`mt-1.5 text-xs font-medium ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
+              style={{ color: mutedTextColor }}
+              className="mt-1.5 text-xs font-medium"
             >
               {loadingPopupText || 'กรุณารอสักครู่...'}
             </p>
@@ -266,11 +315,11 @@ export default function LoginPage() {
         type="button"
         onClick={() => setSavedDarkMode(!darkMode)}
         title={darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
-        className={`fixed top-4 right-4 z-20 px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-          darkMode
-            ? 'bg-slate-900/90 border-slate-700 text-amber-300 hover:bg-slate-800'
-            : 'bg-white/95 border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs'
-        }`}
+        style={{
+          ...softCardStyle,
+          color: darkMode ? '#fbbf24' : secondaryTextColor,
+        }}
+        className="fixed top-4 right-4 z-20 px-3.5 py-2 rounded-2xl border text-xs font-extrabold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
       >
         {darkMode ? <Sun size={15} /> : <Moon size={15} />}
         <span>{darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}</span>
@@ -278,42 +327,55 @@ export default function LoginPage() {
 
       <div className="w-full max-w-md">
         <div
-          className={`rounded-3xl border p-6 sm:p-8 transition-colors ${
-            darkMode
-              ? 'bg-slate-900/95 border-slate-800 shadow-[0_24px_60px_rgba(0,0,0,0.55)]'
-              : 'bg-white border-slate-200/80 shadow-[0_20px_50px_rgba(15,23,42,0.08)]'
-          }`}
+          style={softCardStyle}
+          className="rounded-3xl border p-6 sm:p-8 transition-all"
         >
           {/* ส่วนหัวแบรนด์ */}
           <div className="flex flex-col items-center text-center">
-            <div className="w-16 h-16 rounded-2xl bg-linear-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/20 mb-4">
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #10b981 0%, #0d9488 100%)',
+                boxShadow: '0 10px 24px -6px rgba(16, 185, 129, 0.45)',
+              }}
+              className="w-16 h-16 rounded-2xl text-white flex items-center justify-center mb-4"
+            >
               <Box size={30} strokeWidth={2.2} />
             </div>
 
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tracking-wide bg-emerald-100 text-emerald-700 mb-2">
+            <div
+              style={{
+                backgroundColor: darkMode ? '#064e3b' : '#d1fae5',
+                color: darkMode ? '#6ee7b7' : '#047857',
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wide mb-2"
+            >
               FIFO INVENTORY
             </div>
 
-            <h1 className="text-2xl font-black tracking-tight">
-              STOCK BOX <span className="text-emerald-600">OS</span>
+            <h1
+              style={{ color: primaryTextColor }}
+              className="text-2xl font-black tracking-tight"
+            >
+              STOCK BOX{' '}
+              <span style={{ color: darkMode ? '#34d399' : '#059669' }}>
+                OS
+              </span>
             </h1>
             <p
-              className={`text-xs sm:text-sm mt-1 ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
+              style={{ color: mutedTextColor }}
+              className="text-xs sm:text-sm mt-1"
             >
               ระบบจัดการสต็อกกล่องเปล่าแบบ Lot / FIFO
             </p>
 
             <div
-              className={`mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
-                darkMode
-                  ? 'bg-slate-800 text-slate-300'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
+              style={softPillStyle}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11px] font-bold"
             >
               <Clock size={12} />
-              <span>ออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน {activeTimeoutMinutes} นาที</span>
+              <span>
+                ออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน {activeTimeoutMinutes} นาที
+              </span>
             </div>
           </div>
 
@@ -321,7 +383,14 @@ export default function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700"
+              style={{
+                backgroundColor: darkMode ? '#3b1118' : '#fff1f2',
+                color: darkMode ? '#fda4af' : '#be123c',
+                borderColor: darkMode
+                  ? 'rgba(244, 63, 94, 0.3)'
+                  : 'rgba(254, 205, 211, 0.95)',
+              }}
+              className="mt-5 rounded-2xl border px-4 py-3 text-xs font-bold"
             >
               {errorMsg}
             </div>
@@ -332,17 +401,15 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="login-username"
-                className={`block text-xs font-extrabold mb-1.5 ${
-                  darkMode ? 'text-slate-300' : 'text-slate-700'
-                }`}
+                style={{ color: secondaryTextColor }}
+                className="block text-xs font-extrabold mb-1.5"
               >
                 ชื่อผู้ใช้งาน (Username)
               </label>
               <div className="relative">
                 <span
-                  className={`pointer-events-none absolute inset-y-0 left-3.5 flex items-center ${
-                    darkMode ? 'text-slate-500' : 'text-slate-400'
-                  }`}
+                  style={{ color: mutedTextColor }}
+                  className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center"
                 >
                   <User size={17} />
                 </span>
@@ -353,11 +420,8 @@ export default function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="กรอกชื่อผู้ใช้งาน"
-                  className={`w-full pl-10 pr-4 py-2.5 rounded-2xl border text-sm font-semibold outline-none transition ${
-                    darkMode
-                      ? 'bg-slate-800/80 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
-                      : 'bg-slate-50/60 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15'
-                  }`}
+                  style={softInputStyle}
+                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold outline-none focus:border-emerald-400 transition"
                 />
               </div>
             </div>
@@ -365,17 +429,15 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="login-password"
-                className={`block text-xs font-extrabold mb-1.5 ${
-                  darkMode ? 'text-slate-300' : 'text-slate-700'
-                }`}
+                style={{ color: secondaryTextColor }}
+                className="block text-xs font-extrabold mb-1.5"
               >
                 รหัสผ่าน (Password / PIN)
               </label>
               <div className="relative">
                 <span
-                  className={`pointer-events-none absolute inset-y-0 left-3.5 flex items-center ${
-                    darkMode ? 'text-slate-500' : 'text-slate-400'
-                  }`}
+                  style={{ color: mutedTextColor }}
+                  className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center"
                 >
                   <Lock size={17} />
                 </span>
@@ -386,21 +448,15 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="กรอกรหัสผ่านหรือ PIN"
-                  className={`w-full pl-10 pr-11 py-2.5 rounded-2xl border text-sm font-semibold outline-none transition ${
-                    darkMode
-                      ? 'bg-slate-800/80 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
-                      : 'bg-slate-50/60 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15'
-                  }`}
+                  style={softInputStyle}
+                  className="w-full pl-10 pr-11 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold outline-none focus:border-emerald-400 transition"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                  className={`absolute inset-y-0 right-3 flex items-center px-1 transition cursor-pointer ${
-                    darkMode
-                      ? 'text-slate-400 hover:text-slate-200'
-                      : 'text-slate-400 hover:text-slate-700'
-                  }`}
+                  style={{ color: mutedTextColor }}
+                  className="absolute inset-y-0 right-3 flex items-center px-1 hover:opacity-80 transition cursor-pointer"
                 >
                   {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
@@ -410,7 +466,12 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full mt-2 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-70 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/20 inline-flex items-center justify-center gap-2 transition cursor-pointer"
+              style={{
+                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                color: '#ffffff',
+                boxShadow: '0 8px 20px -6px rgba(5, 150, 105, 0.5)',
+              }}
+              className="w-full mt-2 py-3 px-4 rounded-2xl active:scale-[0.99] disabled:opacity-70 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:-translate-y-0.5 transition cursor-pointer"
             >
               {submitting ? (
                 <>
@@ -428,14 +489,16 @@ export default function LoginPage() {
 
           {/* บัญชีทดสอบด่วน */}
           <div
-            className={`mt-6 pt-5 border-t ${
-              darkMode ? 'border-slate-800' : 'border-slate-200/80'
-            }`}
+            style={{
+              borderColor: darkMode
+                ? 'rgba(148, 163, 184, 0.16)'
+                : 'rgba(203, 213, 225, 0.75)',
+            }}
+            className="mt-6 pt-5 border-t"
           >
             <p
-              className={`text-[11px] font-bold text-center mb-3 ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
+              style={{ color: mutedTextColor }}
+              className="text-[11px] font-bold text-center mb-3"
             >
               คลิกเพื่อกรอกบัญชีทดสอบอัตโนมัติ
             </p>
@@ -444,11 +507,16 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => fillDemoAccount('Man', '1234')}
-                className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  darkMode
-                    ? 'bg-purple-950/40 border-purple-800/70 text-purple-300 hover:bg-purple-900/50'
-                    : 'bg-purple-50/70 border-purple-200 text-purple-700 hover:bg-purple-100/80'
-                }`}
+                style={{
+                  backgroundColor: darkMode
+                    ? 'rgba(168, 85, 247, 0.14)'
+                    : '#faf5ff',
+                  color: darkMode ? '#d8b4fe' : '#7e22ce',
+                  borderColor: darkMode
+                    ? 'rgba(192, 132, 252, 0.28)'
+                    : 'rgba(233, 213, 255, 0.95)',
+                }}
+                className="py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <ShieldCheck size={15} />
                 <span>Admin (Man)</span>
@@ -457,11 +525,16 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => fillDemoAccount('Rod', '1111')}
-                className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  darkMode
-                    ? 'bg-sky-950/40 border-sky-800/70 text-sky-300 hover:bg-sky-900/50'
-                    : 'bg-sky-50/70 border-sky-200 text-sky-700 hover:bg-sky-100/80'
-                }`}
+                style={{
+                  backgroundColor: darkMode
+                    ? 'rgba(14, 165, 233, 0.14)'
+                    : '#f0f9ff',
+                  color: darkMode ? '#7dd3fc' : '#0369a1',
+                  borderColor: darkMode
+                    ? 'rgba(56, 189, 248, 0.28)'
+                    : 'rgba(186, 230, 253, 0.95)',
+                }}
+                className="py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <UserCheck size={15} />
                 <span>Staff (Rod)</span>

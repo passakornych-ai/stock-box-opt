@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useState } from 'react'
+
+import React, { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Box,
@@ -19,11 +20,40 @@ const supabase = createClient()
 const CENTER_SESSION_KEY = 'form_center_session_user'
 const MAIN_SESSION_KEY = 'fifo_session_user'
 
+type PopupAccent = 'emerald' | 'sky'
+
 interface LoadingPopupState {
   open: boolean
   title: string
   subtitle: string
-  accent: 'emerald' | 'rose'
+  accent: PopupAccent
+}
+
+function resolveDisplayName(u: SessionUser | null): string {
+  if (!u) return 'User'
+  const record = u as unknown as Record<string, unknown>
+  const candidates = [
+    record.full_name,
+    record.display_name,
+    record.username,
+    record.email,
+  ]
+  for (const val of candidates) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim()
+    }
+  }
+  return 'User'
+}
+
+function resolveDisplayRole(u: SessionUser | null): string {
+  if (!u) return 'USER'
+  const record = u as unknown as Record<string, unknown>
+  const roleVal = record.role
+  if (typeof roleVal === 'string' && roleVal.trim().length > 0) {
+    return roleVal.trim().toUpperCase()
+  }
+  return 'USER'
 }
 
 export default function CenterHubPage() {
@@ -43,11 +73,16 @@ export default function CenterHubPage() {
     setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
   }
 
-  const checkData = async () => {
+  const checkData = useCallback(async () => {
     setRefreshing(true)
-    await supabase.from('stock_box').select('stock_box_id', { count: 'exact', head: true })
-    setRefreshing(false)
-  }
+    try {
+      await supabase
+        .from('stock_box')
+        .select('stock_box_id', { count: 'exact', head: true })
+    } finally {
+      setRefreshing(false)
+    }
+  }, [])
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -66,7 +101,8 @@ export default function CenterHubPage() {
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
     const raw =
-      localStorage.getItem(CENTER_SESSION_KEY) || localStorage.getItem(MAIN_SESSION_KEY)
+      localStorage.getItem(CENTER_SESSION_KEY) ||
+      localStorage.getItem(MAIN_SESSION_KEY)
     if (!raw) {
       router.replace('/form/center/login')
       return () => {
@@ -77,7 +113,7 @@ export default function CenterHubPage() {
     }
 
     try {
-      setUser(JSON.parse(raw))
+      setUser(JSON.parse(raw) as SessionUser)
     } catch {
       localStorage.removeItem(CENTER_SESSION_KEY)
       router.replace('/form/center/login')
@@ -88,13 +124,13 @@ export default function CenterHubPage() {
       }
     }
 
-    checkData()
+    void checkData()
     return () => {
       window.removeEventListener('pageshow', handlePageShow)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       unsubscribe()
     }
-  }, [router])
+  }, [router, checkData])
 
   const handleLogout = () => {
     resetLoadingPopup()
@@ -107,7 +143,7 @@ export default function CenterHubPage() {
     targetHref: string,
     title: string,
     subtitle: string,
-    accent: 'emerald' | 'rose',
+    accent: PopupAccent,
     prefetchTable: 'stock_box' | 'class_damage'
   ) => {
     if (loadingPopup.open) return
@@ -128,72 +164,155 @@ export default function CenterHubPage() {
     }, 1500)
   }
 
-  const surfaceCls = darkMode
-    ? 'bg-slate-800/95 border-slate-700/80 text-slate-100'
-    : 'bg-white border-slate-200/80 text-slate-800 shadow-[0_8px_30px_rgb(15,23,42,0.04)]'
+  const displayName = resolveDisplayName(user)
+  const displayRole = resolveDisplayRole(user)
+
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
+
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const solidOverlayCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(203, 213, 225, 0.9)',
+    boxShadow: darkMode
+      ? '0 24px 60px -12px rgba(2, 6, 23, 0.85)'
+      : '0 24px 60px -12px rgba(15, 23, 42, 0.22)',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? 'none'
+      : '0 2px 8px -4px rgba(15, 23, 42, 0.06)',
+  }
+
+  const softSubCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.2)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? 'none'
+      : '0 2px 10px -6px rgba(15, 23, 42, 0.08)',
+  }
+
+  const popupIconCls =
+    loadingPopup.accent === 'sky'
+      ? 'bg-sky-500/12 text-sky-600 dark:text-sky-400'
+      : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
 
   return (
     <div
-      className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
-      }`}
+      style={{
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.11) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(16, 185, 129, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(209, 250, 229, 0.38) 0px, transparent 48%)',
+        color: primaryTextColor,
+      }}
+      className="min-h-screen transition-colors"
     >
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* แถบเครื่องมือด้านบน */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setSavedDarkMode(!darkMode)}
-              className={`px-3 py-1.5 rounded-xl border font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
+              style={softPillStyle}
+              className="px-3.5 py-1.5 rounded-full border font-bold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
             >
-              {darkMode ? <Sun size={14} /> : <Moon size={14} />}
-              {darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}
+              {darkMode ? (
+                <>
+                  <Sun size={14} className="text-amber-400" />
+                  <span>โหมดสว่าง</span>
+                </>
+              ) : (
+                <>
+                  <Moon size={14} className="text-slate-600" />
+                  <span>โหมดมืด</span>
+                </>
+              )}
             </button>
 
             <button
               type="button"
-              onClick={checkData}
-              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+              onClick={() => void checkData()}
+              disabled={refreshing || loadingPopup.open}
+              style={{
+                background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                color: '#ffffff',
+                boxShadow: '0 6px 16px -6px rgba(2, 132, 199, 0.45)',
+              }}
+              className="px-4 py-1.5 rounded-full font-bold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
             >
-              <RotateCw size={14} className={refreshing ? 'animate-spin' : ''} /> รีเฟรช
+              <RotateCw size={14} className={refreshing ? 'animate-spin' : ''} />
+              <span>รีเฟรช</span>
             </button>
           </div>
 
           {user && (
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`px-2.5 py-1 rounded-xl border font-semibold ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-300'
-                    : 'bg-white border-slate-200 text-slate-600'
-                }`}
+                style={softPillStyle}
+                className="px-3.5 py-1.5 rounded-full border font-extrabold inline-flex items-center gap-1.5"
               >
-                {user.username} • {user.role}
+                <span>{displayName}</span>
+                <span style={{ color: mutedTextColor }}>•</span>
+                <span>{displayRole}</span>
               </span>
 
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                style={{
+                  backgroundColor: darkMode ? '#3b1118' : '#fff1f2',
+                  color: darkMode ? '#fda4af' : '#be123c',
+                  borderColor: darkMode
+                    ? 'rgba(244, 63, 94, 0.28)'
+                    : 'rgba(254, 205, 211, 0.9)',
+                }}
+                className="px-3.5 py-1.5 rounded-full border font-bold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
-                <LogOut size={13} /> ออกจากระบบ
+                <LogOut size={13} />
+                <span>ออกจากระบบ</span>
               </button>
             </div>
           )}
         </div>
 
         {/* Center หลัก */}
-        <div className={`rounded-3xl border p-5 sm:p-6 ${surfaceCls}`}>
-          <h1 className="text-lg sm:text-xl font-extrabold">Center หลัก</h1>
+        <div
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-6 transition-all"
+        >
+          <h1
+            style={{ color: primaryTextColor }}
+            className="text-lg sm:text-xl font-extrabold"
+          >
+            Center หลัก
+          </h1>
           <p
-            className={`text-xs sm:text-sm mt-1 mb-5 ${
-              darkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
+            style={{ color: mutedTextColor }}
+            className="text-xs sm:text-sm mt-1 mb-5"
           >
             เลือกหมวดหมู่ที่ต้องการเข้าใช้งานระหว่าง Stock Box และ Class Damage
           </p>
@@ -203,7 +322,7 @@ export default function CenterHubPage() {
               type="button"
               disabled={loadingPopup.open}
               onClick={() =>
-                handleNavigateWithPopup(
+                void handleNavigateWithPopup(
                   '/dashboard',
                   'กำลังโหลดข้อมูล Stock Box',
                   'กำลังเตรียมข้อมูลสต็อกสินค้า (Dashboard / FIFO)...',
@@ -211,35 +330,49 @@ export default function CenterHubPage() {
                   'stock_box'
                 )
               }
-              className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${
-                darkMode
-                  ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-emerald-500'
-                  : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/30'
-              }`}
+              style={softSubCardStyle}
+              className="text-left rounded-3xl border p-5 hover:-translate-y-0.5 hover:border-emerald-400/80 transition-all cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 group"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <Box size={22} />
                   </div>
                   <div>
-                    <div className="text-base font-extrabold">Stock Box</div>
+                    <div
+                      style={{ color: primaryTextColor }}
+                      className="text-base font-extrabold"
+                    >
+                      Stock Box
+                    </div>
                     <p
-                      className={`text-xs mt-1 leading-relaxed ${
-                        darkMode ? 'text-slate-400' : 'text-slate-500'
-                      }`}
+                      style={{ color: mutedTextColor }}
+                      className="text-xs mt-1 leading-relaxed"
                     >
                       เข้าสู่หน้าสต็อกสินค้า (Dashboard / FIFO) สำหรับดูยอดคงเหลือและจัดการคลังกล่อง
                     </p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 shrink-0">
+                <span
+                  style={{
+                    backgroundColor: darkMode ? '#064e3b' : '#d1fae5',
+                    color: darkMode ? '#6ee7b7' : '#047857',
+                  }}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
+                >
                   STOCK BOX
                 </span>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                ไปยัง Stock Box <ArrowRight size={15} />
+              <div
+                style={{ color: darkMode ? '#34d399' : '#059669' }}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold"
+              >
+                <span>ไปยัง Stock Box</span>
+                <ArrowRight
+                  size={15}
+                  className="group-hover:translate-x-0.5 transition-transform"
+                />
               </div>
             </button>
 
@@ -247,43 +380,57 @@ export default function CenterHubPage() {
               type="button"
               disabled={loadingPopup.open}
               onClick={() =>
-                handleNavigateWithPopup(
+                void handleNavigateWithPopup(
                   '/class-damage',
                   'กำลังโหลดข้อมูล Class Damage',
                   'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
-                  'rose',
+                  'sky',
                   'class_damage'
                 )
               }
-              className={`text-left rounded-2xl p-5 border transition cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 ${
-                darkMode
-                  ? 'bg-slate-900/60 border-slate-700 text-slate-100 hover:border-rose-500'
-                  : 'bg-slate-50/70 border-slate-200 text-slate-800 hover:border-rose-400 hover:bg-rose-50/30'
-              }`}
+              style={softSubCardStyle}
+              className="text-left rounded-3xl border p-5 hover:-translate-y-0.5 hover:border-sky-400/80 transition-all cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 group"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-2xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                     <AlertTriangle size={22} />
                   </div>
                   <div>
-                    <div className="text-base font-extrabold">Class Damage</div>
+                    <div
+                      style={{ color: primaryTextColor }}
+                      className="text-base font-extrabold"
+                    >
+                      Class Damage
+                    </div>
                     <p
-                      className={`text-xs mt-1 leading-relaxed ${
-                        darkMode ? 'text-slate-400' : 'text-slate-500'
-                      }`}
+                      style={{ color: mutedTextColor }}
+                      className="text-xs mt-1 leading-relaxed"
                     >
                       บันทึกข้อมูลกล่องเสียหาย (Order_Number, Service_Tag, Part Name, Type Carton, QTY)
                     </p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 shrink-0">
+                <span
+                  style={{
+                    backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                    color: darkMode ? '#7dd3fc' : '#0369a1',
+                  }}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
+                >
                   DAMAGE
                 </span>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-rose-600 dark:text-rose-400">
-                ไปยัง Class Damage <ArrowRight size={15} />
+              <div
+                style={{ color: darkMode ? '#38bdf8' : '#0284c7' }}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold"
+              >
+                <span>ไปยัง Class Damage</span>
+                <ArrowRight
+                  size={15}
+                  className="group-hover:translate-x-0.5 transition-transform"
+                />
               </div>
             </button>
           </div>
@@ -292,32 +439,29 @@ export default function CenterHubPage() {
 
       {/* Popup โหลดข้อมูลเมื่อกดปุ่ม Stock Box หรือ Class Damage */}
       {loadingPopup.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 px-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-live="polite"
-            className={`w-full max-w-sm rounded-3xl border p-6 text-center transition-colors ${
-              darkMode
-                ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-2xl'
-                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
-            }`}
+            style={solidOverlayCardStyle}
+            className="w-full max-w-sm rounded-3xl border p-6 text-center transition-colors"
           >
             <div
-              className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${
-                loadingPopup.accent === 'rose'
-                  ? 'bg-rose-100 text-rose-600'
-                  : 'bg-emerald-100 text-emerald-600'
-              }`}
+              className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${popupIconCls}`}
             >
               <Loader2 size={28} className="animate-spin" />
             </div>
 
-            <h2 className="text-base font-extrabold">{loadingPopup.title}</h2>
+            <h2
+              style={{ color: primaryTextColor }}
+              className="text-base font-extrabold"
+            >
+              {loadingPopup.title}
+            </h2>
             <p
-              className={`text-xs mt-1.5 leading-relaxed ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
+              style={{ color: mutedTextColor }}
+              className="text-xs mt-1.5 leading-relaxed"
             >
               {loadingPopup.subtitle}
             </p>

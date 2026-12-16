@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import XLSX from 'xlsx-js-style'
 import {
@@ -9,6 +9,8 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  Check,
+  ChevronDown,
   Download,
   Eye,
   FileText,
@@ -35,7 +37,7 @@ const CENTER_SESSION_KEY = 'form_center_session_user'
 const CLASS_CATEGORIES = ['PN', 'DSV', 'DHL', 'EMC', 'SNP'] as const
 type ClassCategory = (typeof CLASS_CATEGORIES)[number]
 type ActiveView = 'dashboard' | 'form'
-type PopupAccent = 'emerald' | 'rose' | 'sky' | 'indigo'
+type PopupAccent = 'emerald' | 'rose' | 'sky' | 'indigo' | 'blue'
 
 type DocSortKey = 'doc_no' | 'case_count' | 'total_qty'
 type DetailSortKey =
@@ -46,6 +48,24 @@ type DetailSortKey =
   | 'qty'
   | 'status'
 type SortDir = 'none' | 'asc' | 'desc'
+
+interface DropdownOption {
+  value: string
+  label: string
+}
+
+interface SoftSelectProps {
+  id: string
+  value: string
+  options: DropdownOption[]
+  onChange: (value: string) => void
+  ariaLabel: string
+  darkMode: boolean
+  primaryTextColor: string
+  mutedTextColor: string
+  openMenuId: string | null
+  setOpenMenuId: React.Dispatch<React.SetStateAction<string | null>>
+}
 
 interface SavedDamageRow {
   id: string
@@ -98,6 +118,138 @@ const THAI_MONTH_NAMES: Record<string, string> = {
   '10': 'ต.ค.',
   '11': 'พ.ย.',
   '12': 'ธ.ค.',
+}
+
+function SoftDropdown({
+  id,
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  darkMode,
+  primaryTextColor,
+  mutedTextColor,
+  openMenuId,
+  setOpenMenuId,
+}: SoftSelectProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const isOpen = openMenuId === id
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpenMenuId((prev) => (prev === id ? null : prev))
+      }
+    }
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenMenuId((prev) => (prev === id ? null : prev))
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [id, isOpen, setOpenMenuId])
+
+  const selectedOption =
+    options.find((opt) => opt.value === value) || options[0]
+
+  return (
+    <div ref={containerRef} className="relative w-full">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={isOpen}
+        onClick={() => setOpenMenuId((prev) => (prev === id ? null : id))}
+        style={{
+          backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+          color: primaryTextColor,
+          borderColor: isOpen
+            ? '#38bdf8'
+            : darkMode
+            ? 'rgba(148, 163, 184, 0.22)'
+            : 'rgba(203, 213, 225, 0.88)',
+          boxShadow: isOpen
+            ? '0 0 0 3px rgba(56, 189, 248, 0.16)'
+            : darkMode
+            ? 'none'
+            : '0 2px 6px -3px rgba(15, 23, 42, 0.06)',
+        }}
+        className="w-full rounded-2xl border px-3.5 py-2.5 text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition cursor-pointer"
+      >
+        <span className="truncate">{selectedOption?.label || ''}</span>
+        <ChevronDown
+          size={16}
+          style={{ color: mutedTextColor }}
+          className={`shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          style={{
+            backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+            borderColor: darkMode
+              ? 'rgba(148, 163, 184, 0.22)'
+              : 'rgba(203, 213, 225, 0.92)',
+            boxShadow: darkMode
+              ? '0 18px 38px -12px rgba(2, 6, 23, 0.85)'
+              : '0 18px 38px -12px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.06)',
+          }}
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-64 overflow-y-auto rounded-2xl border p-1.5"
+        >
+          {options.map((opt) => {
+            const active = opt.value === value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(opt.value)
+                  setOpenMenuId(null)
+                }}
+                style={{
+                  backgroundColor: active
+                    ? darkMode
+                      ? 'rgba(14, 165, 233, 0.2)'
+                      : '#e0f2fe'
+                    : 'transparent',
+                  color: active
+                    ? darkMode
+                      ? '#7dd3fc'
+                      : '#0369a1'
+                    : primaryTextColor,
+                }}
+                className={`w-full rounded-xl px-3 py-2 text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                  active
+                    ? ''
+                    : darkMode
+                    ? 'hover:bg-slate-700/55'
+                    : 'hover:bg-slate-100/85'
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {active && <Check size={14} className="shrink-0" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function resolveDisplayName(u: SessionUser | null): string {
@@ -305,11 +457,12 @@ export default function ClassDamageHubPage() {
   const [activeView, setActiveView] = useState<ActiveView>('dashboard')
   const [rows, setRows] = useState<SavedDamageRow[]>([])
   const [loading, setLoading] = useState(false)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [loadingPopup, setLoadingPopup] = useState<LoadingPopupState>({
     open: false,
     title: '',
     subtitle: '',
-    accent: 'rose',
+    accent: 'blue',
   })
 
   const [searchQuery, setSearchQuery] = useState('')
@@ -447,6 +600,59 @@ export default function ClassDamageHubPage() {
       years: Array.from(years).sort((a, b) => b.localeCompare(a)),
     }
   }, [rows])
+
+  const categoryOptions: DropdownOption[] = useMemo(
+    () => [
+      { value: 'ALL', label: 'หมวดทั้งหมด · PN, DSV, DHL...' },
+      ...CLASS_CATEGORIES.map((code) => ({
+        value: code,
+        label: `หมวด ${code}`,
+      })),
+    ],
+    []
+  )
+
+  const classOptions: DropdownOption[] = useMemo(
+    () => [
+      { value: 'ALL', label: 'Class: ทั้งหมด' },
+      { value: 'Class1', label: 'Class1' },
+      { value: 'Class2', label: 'Class2' },
+    ],
+    []
+  )
+
+  const dayOptions: DropdownOption[] = useMemo(
+    () => [
+      { value: 'ALL', label: 'วัน: ทั้งหมด' },
+      ...dateOptions.days.map((d) => ({
+        value: d,
+        label: `วันที่ ${d}`,
+      })),
+    ],
+    [dateOptions.days]
+  )
+
+  const monthOptions: DropdownOption[] = useMemo(
+    () => [
+      { value: 'ALL', label: 'เดือน: ทั้งหมด' },
+      ...dateOptions.months.map((m) => ({
+        value: m,
+        label: THAI_MONTH_NAMES[m] ? `${m} (${THAI_MONTH_NAMES[m]})` : `เดือน ${m}`,
+      })),
+    ],
+    [dateOptions.months]
+  )
+
+  const yearOptions: DropdownOption[] = useMemo(
+    () => [
+      { value: 'ALL', label: 'ปี: ทั้งหมด' },
+      ...dateOptions.years.map((y) => ({
+        value: y,
+        label: `ปี ${y}`,
+      })),
+    ],
+    [dateOptions.years]
+  )
 
   const stats = useMemo(() => {
     let totalQty = 0
@@ -612,6 +818,18 @@ export default function ClassDamageHubPage() {
     }
   }, [rows, selectedDocNo])
 
+  const detailClassOptions: DropdownOption[] = useMemo(
+    () => [
+      {
+        value: 'ALL',
+        label: `Class: ทั้งหมด (${selectedDocument?.items.length ?? 0})`,
+      },
+      { value: 'Class1', label: 'Class1' },
+      { value: 'Class2', label: 'Class2' },
+    ],
+    [selectedDocument?.items.length]
+  )
+
   const filteredDetailItems = useMemo(() => {
     if (!selectedDocument) return []
     const q = detailSearchQuery.trim().toLowerCase()
@@ -707,12 +925,12 @@ export default function ClassDamageHubPage() {
 
   const renderDocSortIcon = (col: DocSortKey) => {
     if (docSortKey !== col || docSortDir === 'none') {
-      return <ArrowUpDown size={13} className="opacity-60 shrink-0" />
+      return <ArrowUpDown size={13} className="opacity-55 shrink-0" />
     }
     if (docSortDir === 'asc') {
-      return <ArrowUp size={13} className="text-sky-700 shrink-0" />
+      return <ArrowUp size={13} className="text-sky-600 shrink-0" />
     }
-    return <ArrowDown size={13} className="text-sky-700 shrink-0" />
+    return <ArrowDown size={13} className="text-sky-600 shrink-0" />
   }
 
   const handleDetailSort = (col: DetailSortKey) => {
@@ -733,15 +951,16 @@ export default function ClassDamageHubPage() {
 
   const renderDetailSortIcon = (col: DetailSortKey) => {
     if (detailSortKey !== col || detailSortDir === 'none') {
-      return <ArrowUpDown size={13} className="opacity-60 shrink-0" />
+      return <ArrowUpDown size={13} className="opacity-55 shrink-0" />
     }
     if (detailSortDir === 'asc') {
-      return <ArrowUp size={13} className="text-sky-700 shrink-0" />
+      return <ArrowUp size={13} className="text-sky-600 shrink-0" />
     }
-    return <ArrowDown size={13} className="text-sky-700 shrink-0" />
+    return <ArrowDown size={13} className="text-sky-600 shrink-0" />
   }
 
   const openDocumentModal = (docNo: string) => {
+    setOpenMenuId(null)
     setSelectedDocNo(docNo)
     setDetailSearchQuery('')
     setDetailClassFilter('ALL')
@@ -788,55 +1007,104 @@ export default function ClassDamageHubPage() {
   const displayName = resolveDisplayName(user)
   const displayRole = resolveDisplayRole(user)
 
-  // สีตัวอักษรล็อกด้วย inline color เพื่อกันคลาสโดน override
-  const primaryTextColor = darkMode ? '#f8fafc' : '#0f172a'
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
   const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
-  const mutedTextColor = darkMode ? '#94a3b8' : '#475569'
-  const headerBgColor = darkMode ? '#0f172a' : '#e2e8f0'
-  const surfaceBgColor = darkMode ? '#1e293b' : '#ffffff'
-  const controlBgColor = darkMode ? '#0f172a' : '#f8fafc'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
+
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const solidOverlayCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(203, 213, 225, 0.9)',
+    boxShadow: darkMode
+      ? '0 24px 60px -12px rgba(2, 6, 23, 0.85)'
+      : '0 24px 60px -12px rgba(15, 23, 42, 0.22)',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(203, 213, 225, 0.8)',
+    boxShadow: darkMode
+      ? 'none'
+      : '0 2px 8px -4px rgba(15, 23, 42, 0.06)',
+  }
+
+  const softInputStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.2)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? 'none'
+      : '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset',
+  }
+
+  const tableHeaderStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+    color: primaryTextColor,
+  }
 
   const popupIconCls =
     loadingPopup.accent === 'emerald'
-      ? 'bg-emerald-100 text-emerald-600'
-      : loadingPopup.accent === 'sky'
-      ? 'bg-sky-100 text-sky-600'
+      ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+      : loadingPopup.accent === 'sky' || loadingPopup.accent === 'blue'
+      ? 'bg-sky-500/12 text-sky-600 dark:text-sky-400'
       : loadingPopup.accent === 'indigo'
-      ? 'bg-indigo-100 text-indigo-600'
-      : 'bg-rose-100 text-rose-600'
-
-  const controlStyle: React.CSSProperties = {
-    backgroundColor: controlBgColor,
-    color: primaryTextColor,
-  }
+      ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400'
+      : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
 
   return (
     <div
       style={{
-        backgroundColor: darkMode ? '#0f172a' : '#f5f7fb',
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.11) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(16, 185, 129, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(209, 250, 229, 0.38) 0px, transparent 48%)',
         color: primaryTextColor,
       }}
       className="min-h-screen transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <header
-          style={{ backgroundColor: surfaceBgColor, color: primaryTextColor }}
-          className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-4 sm:p-5 shadow-2xs transition-colors"
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-6 transition-all"
         >
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-600 text-base font-black text-white shadow-xs">
+            <div className="flex items-center gap-4">
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)',
+                  boxShadow: '0 8px 20px -6px rgba(37, 99, 235, 0.45)',
+                }}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-base font-black text-white"
+              >
                 CD
               </div>
               <div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <span
                     style={{ color: primaryTextColor }}
                     className="text-base sm:text-lg font-black tracking-tight"
                   >
                     CLASS DAMAGE OS
                   </span>
-                  <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-flex items-center rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
                     • LIVE CLASS
                   </span>
                 </div>
@@ -848,8 +1116,8 @@ export default function ClassDamageHubPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               <div
-                style={controlStyle}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 px-3.5 py-1.5 text-xs font-extrabold"
+                style={softPillStyle}
+                className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-extrabold"
               >
                 <span>{displayName}</span>
                 <span style={{ color: mutedTextColor }}>•</span>
@@ -867,8 +1135,8 @@ export default function ClassDamageHubPage() {
                     'sky'
                   )
                 }
-                style={controlStyle}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 px-3.5 py-1.5 text-xs font-bold hover:opacity-90 transition cursor-pointer disabled:opacity-70"
+                style={softPillStyle}
+                className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
               >
                 <Home size={14} />
                 <span>หน้าหลัก</span>
@@ -879,10 +1147,13 @@ export default function ClassDamageHubPage() {
                 disabled={loadingPopup.open}
                 onClick={handleLogout}
                 style={{
-                  backgroundColor: darkMode ? '#450a0a' : '#fef2f2',
-                  color: darkMode ? '#fca5a5' : '#b91c1c',
+                  backgroundColor: darkMode ? '#3b1118' : '#fff1f2',
+                  color: darkMode ? '#fda4af' : '#be123c',
+                  borderColor: darkMode
+                    ? 'rgba(244, 63, 94, 0.28)'
+                    : 'rgba(254, 205, 211, 0.9)',
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 dark:border-rose-800/70 px-3.5 py-1.5 text-xs font-bold hover:opacity-90 transition cursor-pointer disabled:opacity-70"
+                className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
               >
                 <LogOut size={14} />
                 <span>ออกจากระบบ</span>
@@ -890,13 +1161,13 @@ export default function ClassDamageHubPage() {
             </div>
           </div>
 
-          <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="mt-4 pt-4 border-t border-slate-200/70 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setSavedDarkMode(!darkMode)}
-                style={controlStyle}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 px-3.5 py-1.5 text-xs font-bold hover:opacity-90 transition cursor-pointer"
+                style={softPillStyle}
+                className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
               >
                 {darkMode ? (
                   <>
@@ -905,7 +1176,7 @@ export default function ClassDamageHubPage() {
                   </>
                 ) : (
                   <>
-                    <Moon size={14} className="text-slate-700" />
+                    <Moon size={14} className="text-slate-600" />
                     <span>โหมดมืด</span>
                   </>
                 )}
@@ -916,10 +1187,16 @@ export default function ClassDamageHubPage() {
                 onClick={() => setActiveView('dashboard')}
                 style={
                   activeView === 'dashboard'
-                    ? { backgroundColor: '#059669', color: '#ffffff' }
-                    : controlStyle
+                    ? {
+                        background:
+                          'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                        color: '#ffffff',
+                        borderColor: 'transparent',
+                        boxShadow: '0 6px 16px -6px rgba(5, 150, 105, 0.5)',
+                      }
+                    : softPillStyle
                 }
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 px-4 py-1.5 text-xs font-extrabold hover:opacity-90 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <LayoutDashboard size={14} />
                 <span>Dashboard</span>
@@ -930,10 +1207,16 @@ export default function ClassDamageHubPage() {
                 onClick={() => setActiveView('form')}
                 style={
                   activeView === 'form'
-                    ? { backgroundColor: '#059669', color: '#ffffff' }
-                    : controlStyle
+                    ? {
+                        background:
+                          'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                        color: '#ffffff',
+                        borderColor: 'transparent',
+                        boxShadow: '0 6px 16px -6px rgba(5, 150, 105, 0.5)',
+                      }
+                    : softPillStyle
                 }
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 px-4 py-1.5 text-xs font-extrabold hover:opacity-90 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <Plus size={14} />
                 <span>ทำรายการ</span>
@@ -944,8 +1227,12 @@ export default function ClassDamageHubPage() {
               type="button"
               onClick={() => void loadDamageRows()}
               disabled={loading || loadingPopup.open}
-              style={{ backgroundColor: '#0284c7', color: '#ffffff' }}
-              className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold hover:opacity-95 shadow-xs transition cursor-pointer disabled:opacity-70"
+              style={{
+                background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                color: '#ffffff',
+                boxShadow: '0 6px 16px -6px rgba(2, 132, 199, 0.45)',
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               <span>รีเฟรช</span>
@@ -957,8 +1244,13 @@ export default function ClassDamageHubPage() {
           <>
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div
-                style={{ backgroundColor: surfaceBgColor }}
-                className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-5 shadow-2xs"
+                style={{
+                  ...softCardStyle,
+                  backgroundImage: darkMode
+                    ? 'linear-gradient(160deg, rgba(16, 185, 129, 0.08), #1e293b)'
+                    : 'linear-gradient(160deg, #f2fdf8, #ffffff)',
+                }}
+                className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -967,11 +1259,11 @@ export default function ClassDamageHubPage() {
                   >
                     TOTAL DAMAGE QTY
                   </span>
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.65)]" />
                 </div>
                 <div
                   style={{ color: darkMode ? '#34d399' : '#059669' }}
-                  className="mt-2 text-3xl font-black"
+                  className="mt-2.5 text-3xl font-black tracking-tight"
                 >
                   {stats.totalQty}
                 </div>
@@ -981,8 +1273,13 @@ export default function ClassDamageHubPage() {
               </div>
 
               <div
-                style={{ backgroundColor: surfaceBgColor }}
-                className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-5 shadow-2xs"
+                style={{
+                  ...softCardStyle,
+                  backgroundImage: darkMode
+                    ? 'linear-gradient(160deg, rgba(14, 165, 233, 0.08), #1e293b)'
+                    : 'linear-gradient(160deg, #f2f9ff, #ffffff)',
+                }}
+                className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -991,11 +1288,11 @@ export default function ClassDamageHubPage() {
                   >
                     CLASS 1 QTY
                   </span>
-                  <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(14,165,233,0.65)]" />
                 </div>
                 <div
                   style={{ color: darkMode ? '#38bdf8' : '#0284c7' }}
-                  className="mt-2 text-3xl font-black"
+                  className="mt-2.5 text-3xl font-black tracking-tight"
                 >
                   {stats.class1Qty}
                 </div>
@@ -1005,8 +1302,13 @@ export default function ClassDamageHubPage() {
               </div>
 
               <div
-                style={{ backgroundColor: surfaceBgColor }}
-                className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-5 shadow-2xs"
+                style={{
+                  ...softCardStyle,
+                  backgroundImage: darkMode
+                    ? 'linear-gradient(160deg, rgba(244, 63, 94, 0.08), #1e293b)'
+                    : 'linear-gradient(160deg, #fff5f7, #ffffff)',
+                }}
+                className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -1015,11 +1317,11 @@ export default function ClassDamageHubPage() {
                   >
                     CLASS 2 QTY
                   </span>
-                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.65)]" />
                 </div>
                 <div
                   style={{ color: darkMode ? '#fb7185' : '#e11d48' }}
-                  className="mt-2 text-3xl font-black"
+                  className="mt-2.5 text-3xl font-black tracking-tight"
                 >
                   {stats.class2Qty}
                 </div>
@@ -1029,8 +1331,13 @@ export default function ClassDamageHubPage() {
               </div>
 
               <div
-                style={{ backgroundColor: surfaceBgColor }}
-                className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-5 shadow-2xs"
+                style={{
+                  ...softCardStyle,
+                  backgroundImage: darkMode
+                    ? 'linear-gradient(160deg, rgba(99, 102, 241, 0.08), #1e293b)'
+                    : 'linear-gradient(160deg, #f5f6ff, #ffffff)',
+                }}
+                className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -1039,11 +1346,11 @@ export default function ClassDamageHubPage() {
                   >
                     ACTIVE DOCUMENTS
                   </span>
-                  <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.65)]" />
                 </div>
                 <div
                   style={{ color: darkMode ? '#818cf8' : '#4f46e5' }}
-                  className="mt-2 text-3xl font-black"
+                  className="mt-2.5 text-3xl font-black tracking-tight"
                 >
                   {stats.activeDocs}
                 </div>
@@ -1053,8 +1360,13 @@ export default function ClassDamageHubPage() {
               </div>
 
               <div
-                style={{ backgroundColor: surfaceBgColor }}
-                className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-5 shadow-2xs"
+                style={{
+                  ...softCardStyle,
+                  backgroundImage: darkMode
+                    ? 'linear-gradient(160deg, rgba(245, 158, 11, 0.08), #1e293b)'
+                    : 'linear-gradient(160deg, #fffcf2, #ffffff)',
+                }}
+                className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -1063,11 +1375,11 @@ export default function ClassDamageHubPage() {
                   >
                     ACTIVE TYPES
                   </span>
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.65)]" />
                 </div>
                 <div
                   style={{ color: darkMode ? '#fbbf24' : '#d97706' }}
-                  className="mt-2 text-3xl font-black"
+                  className="mt-2.5 text-3xl font-black tracking-tight"
                 >
                   {stats.activeTypes}
                 </div>
@@ -1078,11 +1390,10 @@ export default function ClassDamageHubPage() {
             </section>
 
             <section
-              style={{ backgroundColor: surfaceBgColor, color: primaryTextColor }}
-              className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-5 sm:p-6 shadow-2xs space-y-4"
+              style={softCardStyle}
+              className="rounded-3xl border p-5 sm:p-6 space-y-5 transition-all"
             >
-              {/* แถวตัวกรองหลัก: ค้นหา, หมวด, Class */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 <div className="relative">
                   <Search
                     size={16}
@@ -1093,88 +1404,78 @@ export default function ClassDamageHubPage() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    style={controlStyle}
-                    placeholder="ค้นหาเลขที่เอกสาร, Order, Service Tag, Part Name..."
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 pl-10 pr-3.5 py-2.5 text-xs sm:text-sm font-medium outline-none focus:border-sky-500 transition"
+                    style={softInputStyle}
+                    placeholder="ค้นหาเลขที่เอกสาร, Order, Service Tag..."
+                    className="w-full rounded-2xl border pl-10 pr-3.5 py-2.5 text-xs sm:text-sm font-medium outline-none focus:border-sky-400 transition"
                   />
                 </div>
 
-                <select
+                <SoftDropdown
+                  id="filter-category"
                   value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  aria-label="กรองตามหมวด"
-                  style={controlStyle}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none focus:border-sky-500 cursor-pointer transition"
-                >
-                  <option value="ALL">หมวดทั้งหมด (PN, DSV, DHL, EMC, SNP)</option>
-                  {CLASS_CATEGORIES.map((code) => (
-                    <option key={code} value={code}>
-                      หมวด {code}
-                    </option>
-                  ))}
-                </select>
+                  options={categoryOptions}
+                  onChange={setCategoryFilter}
+                  ariaLabel="กรองตามหมวด"
+                  darkMode={darkMode}
+                  primaryTextColor={primaryTextColor}
+                  mutedTextColor={mutedTextColor}
+                  openMenuId={openMenuId}
+                  setOpenMenuId={setOpenMenuId}
+                />
 
-                <select
+                <SoftDropdown
+                  id="filter-class"
                   value={classFilter}
-                  onChange={(e) => setClassFilter(e.target.value)}
-                  aria-label="กรองตาม Class"
-                  style={controlStyle}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none focus:border-sky-500 cursor-pointer transition"
-                >
-                  <option value="ALL">Class: ทั้งหมด</option>
-                  <option value="Class1">Class1</option>
-                  <option value="Class2">Class2</option>
-                </select>
+                  options={classOptions}
+                  onChange={setClassFilter}
+                  ariaLabel="กรองตาม Class"
+                  darkMode={darkMode}
+                  primaryTextColor={primaryTextColor}
+                  mutedTextColor={mutedTextColor}
+                  openMenuId={openMenuId}
+                  setOpenMenuId={setOpenMenuId}
+                />
               </div>
 
-              {/* แถวตัวกรอง วัน / เดือน / ปี */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <select
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <SoftDropdown
+                  id="filter-day"
                   value={dayFilter}
-                  onChange={(e) => setDayFilter(e.target.value)}
-                  aria-label="กรองตามวัน"
-                  style={controlStyle}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none focus:border-sky-500 cursor-pointer transition"
-                >
-                  <option value="ALL">วัน: ทั้งหมด</option>
-                  {dateOptions.days.map((d) => (
-                    <option key={d} value={d}>
-                      วันที่ {d}
-                    </option>
-                  ))}
-                </select>
+                  options={dayOptions}
+                  onChange={setDayFilter}
+                  ariaLabel="กรองตามวัน"
+                  darkMode={darkMode}
+                  primaryTextColor={primaryTextColor}
+                  mutedTextColor={mutedTextColor}
+                  openMenuId={openMenuId}
+                  setOpenMenuId={setOpenMenuId}
+                />
 
-                <select
+                <SoftDropdown
+                  id="filter-month"
                   value={monthFilter}
-                  onChange={(e) => setMonthFilter(e.target.value)}
-                  aria-label="กรองตามเดือน"
-                  style={controlStyle}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none focus:border-sky-500 cursor-pointer transition"
-                >
-                  <option value="ALL">เดือน: ทั้งหมด</option>
-                  {dateOptions.months.map((m) => (
-                    <option key={m} value={m}>
-                      {THAI_MONTH_NAMES[m]
-                        ? `${m} (${THAI_MONTH_NAMES[m]})`
-                        : `เดือน ${m}`}
-                    </option>
-                  ))}
-                </select>
+                  options={monthOptions}
+                  onChange={setMonthFilter}
+                  ariaLabel="กรองตามเดือน"
+                  darkMode={darkMode}
+                  primaryTextColor={primaryTextColor}
+                  mutedTextColor={mutedTextColor}
+                  openMenuId={openMenuId}
+                  setOpenMenuId={setOpenMenuId}
+                />
 
-                <select
+                <SoftDropdown
+                  id="filter-year"
                   value={yearFilter}
-                  onChange={(e) => setYearFilter(e.target.value)}
-                  aria-label="กรองตามปี"
-                  style={controlStyle}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm font-bold outline-none focus:border-sky-500 cursor-pointer transition"
-                >
-                  <option value="ALL">ปี: ทั้งหมด</option>
-                  {dateOptions.years.map((y) => (
-                    <option key={y} value={y}>
-                      ปี {y}
-                    </option>
-                  ))}
-                </select>
+                  options={yearOptions}
+                  onChange={setYearFilter}
+                  ariaLabel="กรองตามปี"
+                  darkMode={darkMode}
+                  primaryTextColor={primaryTextColor}
+                  mutedTextColor={mutedTextColor}
+                  openMenuId={openMenuId}
+                  setOpenMenuId={setOpenMenuId}
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -1185,8 +1486,8 @@ export default function ClassDamageHubPage() {
                   <span>SHOWING DOCUMENTS:</span>
                   <span
                     style={{
-                      backgroundColor: darkMode ? '#1e3a8a' : '#dbeafe',
-                      color: darkMode ? '#bfdbfe' : '#1e40af',
+                      backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                      color: darkMode ? '#7dd3fc' : '#0369a1',
                     }}
                     className="inline-flex items-center justify-center rounded-full px-2.5 py-0.5 font-extrabold"
                   >
@@ -1203,8 +1504,8 @@ export default function ClassDamageHubPage() {
                     <button
                       type="button"
                       onClick={resetDateFilters}
-                      style={controlStyle}
-                      className="inline-flex items-center gap-1 rounded-full border border-slate-300 dark:border-slate-600 px-2.5 py-0.5 text-[11px] font-bold hover:opacity-90 transition cursor-pointer"
+                      style={softPillStyle}
+                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold hover:opacity-90 transition cursor-pointer"
                     >
                       <RotateCcw size={11} />
                       <span>ล้างตัวกรองวันที่</span>
@@ -1218,22 +1519,31 @@ export default function ClassDamageHubPage() {
                   style={{
                     backgroundColor: darkMode ? '#064e3b' : '#ecfdf5',
                     color: darkMode ? '#6ee7b7' : '#047857',
+                    borderColor: darkMode
+                      ? 'rgba(52, 211, 153, 0.3)'
+                      : 'rgba(167, 243, 208, 0.9)',
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700/70 px-3.5 py-2 text-xs font-extrabold hover:opacity-90 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
                 >
                   <Download size={14} />
                   <span>Export Excel (.xlsx)</span>
                 </button>
               </div>
 
-              {/* ตารางหลัก: แสดงเฉพาะ เลขที่เอกสาร และ จำนวน case id */}
-              <div className="overflow-x-auto rounded-xl border border-slate-200/90 dark:border-slate-700/80">
+              <div
+                style={{
+                  borderColor: darkMode
+                    ? 'rgba(148, 163, 184, 0.16)'
+                    : 'rgba(203, 213, 225, 0.75)',
+                }}
+                className="overflow-x-auto rounded-2xl border"
+              >
                 <table className="w-full text-left text-xs sm:text-sm">
-                  <thead style={{ backgroundColor: headerBgColor, color: primaryTextColor }}>
+                  <thead style={tableHeaderStyle}>
                     <tr>
                       <th
                         style={{ color: primaryTextColor }}
-                        className="px-4 py-3 font-extrabold whitespace-nowrap"
+                        className="px-4 py-3.5 font-extrabold whitespace-nowrap"
                       >
                         <button
                           type="button"
@@ -1247,7 +1557,7 @@ export default function ClassDamageHubPage() {
                       </th>
                       <th
                         style={{ color: primaryTextColor }}
-                        className="px-4 py-3 font-extrabold text-center whitespace-nowrap"
+                        className="px-4 py-3.5 font-extrabold text-center whitespace-nowrap"
                       >
                         <button
                           type="button"
@@ -1261,19 +1571,26 @@ export default function ClassDamageHubPage() {
                       </th>
                       <th
                         style={{ color: primaryTextColor }}
-                        className="px-4 py-3 font-extrabold text-right whitespace-nowrap"
+                        className="px-4 py-3.5 font-extrabold text-right whitespace-nowrap"
                       >
                         จัดการ / ดูรายละเอียด
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/80 dark:divide-slate-700/80">
+                  <tbody
+                    style={{
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.12)'
+                        : 'rgba(226, 232, 240, 0.85)',
+                    }}
+                    className="divide-y"
+                  >
                     {groupedDocuments.length === 0 ? (
                       <tr>
                         <td
                           colSpan={3}
                           style={{ color: mutedTextColor }}
-                          className="px-4 py-10 text-center text-xs sm:text-sm font-bold"
+                          className="px-4 py-12 text-center text-xs sm:text-sm font-bold"
                         >
                           ไม่พบข้อมูลเลขที่เอกสารกล่องเสียหาย
                         </td>
@@ -1285,13 +1602,13 @@ export default function ClassDamageHubPage() {
                           onClick={() => openDocumentModal(doc.doc_no)}
                           className={`cursor-pointer transition-colors ${
                             darkMode
-                              ? 'hover:bg-slate-700/40'
-                              : 'hover:bg-sky-50/70'
+                              ? 'hover:bg-slate-800/70'
+                              : 'hover:bg-sky-50/60'
                           }`}
                         >
                           <td
                             style={{ color: primaryTextColor }}
-                            className="px-4 py-3 font-mono text-xs sm:text-sm font-black whitespace-nowrap"
+                            className="px-4 py-3.5 font-mono text-xs sm:text-sm font-extrabold whitespace-nowrap"
                           >
                             <div className="flex items-center gap-2.5">
                               <span style={{ color: primaryTextColor }}>
@@ -1300,8 +1617,10 @@ export default function ClassDamageHubPage() {
                               {doc.category !== '-' && (
                                 <span
                                   style={{
-                                    backgroundColor: darkMode ? '#e2e8f0' : '#1e293b',
-                                    color: darkMode ? '#0f172a' : '#ffffff',
+                                    backgroundColor: darkMode
+                                      ? '#334155'
+                                      : '#e2e8f0',
+                                    color: primaryTextColor,
                                   }}
                                   className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold"
                                 >
@@ -1310,26 +1629,32 @@ export default function ClassDamageHubPage() {
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-center whitespace-nowrap">
+                          <td className="px-4 py-3.5 text-center whitespace-nowrap">
                             <span
                               style={{
-                                backgroundColor: darkMode ? '#1e3a8a' : '#e0f2fe',
-                                color: darkMode ? '#bae6fd' : '#0369a1',
+                                backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                                color: darkMode ? '#7dd3fc' : '#0369a1',
                               }}
-                              className="inline-flex items-center justify-center rounded-full px-3 py-1 text-xs font-black"
+                              className="inline-flex items-center justify-center rounded-full px-3 py-1 text-xs font-extrabold"
                             >
                               {doc.caseCount} case
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 openDocumentModal(doc.doc_no)
                               }}
-                              style={{ backgroundColor: '#0284c7', color: '#ffffff' }}
-                              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold hover:opacity-95 shadow-2xs transition cursor-pointer"
+                              style={{
+                                background:
+                                  'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                                color: '#ffffff',
+                                boxShadow:
+                                  '0 4px 12px -4px rgba(2, 132, 199, 0.45)',
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
                             >
                               <Eye size={14} />
                               <span>ดูรายการข้างใน</span>
@@ -1345,8 +1670,8 @@ export default function ClassDamageHubPage() {
           </>
         ) : (
           <section
-            style={{ backgroundColor: surfaceBgColor, color: primaryTextColor }}
-            className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 p-5 sm:p-6 shadow-2xs"
+            style={softCardStyle}
+            className="rounded-3xl border p-5 sm:p-6 transition-all"
           >
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1362,8 +1687,8 @@ export default function ClassDamageHubPage() {
               </div>
               <span
                 style={{
-                  backgroundColor: darkMode ? '#4c0519' : '#ffe4e6',
-                  color: darkMode ? '#fda4af' : '#be123c',
+                  backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                  color: darkMode ? '#7dd3fc' : '#0369a1',
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold"
               >
@@ -1381,24 +1706,24 @@ export default function ClassDamageHubPage() {
                       item.href,
                       `กำลังโหลดข้อมูล Class Damage (${item.code})`,
                       'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
-                      'rose',
+                      'blue',
                       'class_damage'
                     )
                   }
-                  style={{ backgroundColor: controlBgColor }}
-                  className={`rounded-2xl border border-slate-200 dark:border-slate-700/80 p-6 flex flex-col justify-between hover:border-slate-400 transition cursor-pointer group ${
+                  style={softInputStyle}
+                  className={`rounded-3xl border p-6 flex flex-col justify-between hover:-translate-y-0.5 transition-all cursor-pointer group ${
                     loadingPopup.open ? 'pointer-events-none opacity-75' : ''
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-4">
-                      <div className="w-11 h-11 rounded-xl flex items-center justify-center bg-rose-100 text-rose-700">
+                      <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-sky-500/12 text-sky-600 dark:text-sky-400">
                         <AlertTriangle size={22} />
                       </div>
                       <span
                         style={{
-                          backgroundColor: darkMode ? '#334155' : '#e2e8f0',
-                          color: primaryTextColor,
+                          backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                          color: darkMode ? '#7dd3fc' : '#0369a1',
                         }}
                         className="text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-full"
                       >
@@ -1428,12 +1753,17 @@ export default function ClassDamageHubPage() {
                         item.href,
                         `กำลังโหลดข้อมูล Class Damage (${item.code})`,
                         'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
-                        'rose',
+                        'blue',
                         'class_damage'
                       )
                     }}
-                    style={{ backgroundColor: '#e11d48', color: '#ffffff' }}
-                    className="mt-6 w-full py-2.5 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-95 transition cursor-pointer disabled:opacity-70"
+                    style={{
+                      background:
+                        'linear-gradient(135deg, #34d6ff 0%, #258bff 100%)',
+                      color: '#ffffff',
+                      boxShadow: '0 6px 16px -6px rgba(38, 109, 240, 0.45)',
+                    }}
+                    className="mt-6 w-full py-2.5 px-4 rounded-2xl text-sm font-bold inline-flex items-center justify-center gap-2 hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
                   >
                     เปิดแบบฟอร์ม{' '}
                     <ArrowRight
@@ -1448,18 +1778,17 @@ export default function ClassDamageHubPage() {
         )}
       </div>
 
-      {/* Modal แสดงรายละเอียดรายการข้างในของเลขที่เอกสารที่เลือก */}
       {selectedDocument && (
         <div
           onClick={() => setSelectedDocNo(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-5"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-5"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            style={{ backgroundColor: surfaceBgColor, color: primaryTextColor }}
-            className="w-full max-w-6xl max-h-[90vh] flex flex-col rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
+            style={solidOverlayCardStyle}
+            className="w-full max-w-6xl max-h-[90vh] flex flex-col rounded-3xl border overflow-hidden"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/80 dark:border-slate-700/80">
               <div>
@@ -1472,8 +1801,8 @@ export default function ClassDamageHubPage() {
                   </span>
                   <span
                     style={{
-                      backgroundColor: darkMode ? '#1e3a8a' : '#e0f2fe',
-                      color: darkMode ? '#bae6fd' : '#0369a1',
+                      backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                      color: darkMode ? '#7dd3fc' : '#0369a1',
                     }}
                     className="rounded-full px-2.5 py-0.5 text-xs font-extrabold"
                   >
@@ -1497,8 +1826,11 @@ export default function ClassDamageHubPage() {
                   style={{
                     backgroundColor: darkMode ? '#064e3b' : '#ecfdf5',
                     color: darkMode ? '#6ee7b7' : '#047857',
+                    borderColor: darkMode
+                      ? 'rgba(52, 211, 153, 0.3)'
+                      : 'rgba(167, 243, 208, 0.9)',
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700/70 px-3.5 py-2 text-xs font-extrabold hover:opacity-90 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold hover:opacity-90 transition cursor-pointer"
                 >
                   <Download size={14} />
                   <span>Export เอกสารนี้ (.xlsx)</span>
@@ -1507,8 +1839,8 @@ export default function ClassDamageHubPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedDocNo(null)}
-                  style={controlStyle}
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 p-2 hover:opacity-90 transition cursor-pointer"
+                  style={softPillStyle}
+                  className="inline-flex items-center justify-center rounded-xl border p-2 hover:opacity-90 transition cursor-pointer"
                   aria-label="ปิดหน้าต่าง"
                 >
                   <X size={16} />
@@ -1527,31 +1859,37 @@ export default function ClassDamageHubPage() {
                   type="text"
                   value={detailSearchQuery}
                   onChange={(e) => setDetailSearchQuery(e.target.value)}
-                  style={controlStyle}
+                  style={softInputStyle}
                   placeholder="ค้นหา Order Number, Service Tag, Part Name, Remark..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 pl-9 pr-3.5 py-2 text-xs sm:text-sm font-medium outline-none focus:border-sky-500 transition"
+                  className="w-full rounded-2xl border pl-9 pr-3.5 py-2 text-xs sm:text-sm font-medium outline-none focus:border-sky-400 transition"
                 />
               </div>
 
-              <select
+              <SoftDropdown
+                id="modal-detail-class"
                 value={detailClassFilter}
-                onChange={(e) => setDetailClassFilter(e.target.value)}
-                aria-label="กรองตาม Class ในเอกสาร"
-                style={controlStyle}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs sm:text-sm font-bold outline-none focus:border-sky-500 cursor-pointer transition"
-              >
-                <option value="ALL">
-                  Class: ทั้งหมด ({selectedDocument.items.length})
-                </option>
-                <option value="Class1">Class1</option>
-                <option value="Class2">Class2</option>
-              </select>
+                options={detailClassOptions}
+                onChange={setDetailClassFilter}
+                ariaLabel="กรองตาม Class ในเอกสาร"
+                darkMode={darkMode}
+                primaryTextColor={primaryTextColor}
+                mutedTextColor={mutedTextColor}
+                openMenuId={openMenuId}
+                setOpenMenuId={setOpenMenuId}
+              />
             </div>
 
             <div className="flex-1 overflow-auto p-5">
-              <div className="overflow-x-auto rounded-xl border border-slate-200/90 dark:border-slate-700/80">
+              <div
+                style={{
+                  borderColor: darkMode
+                    ? 'rgba(148, 163, 184, 0.16)'
+                    : 'rgba(203, 213, 225, 0.75)',
+                }}
+                className="overflow-x-auto rounded-2xl border"
+              >
                 <table className="w-full text-left text-xs sm:text-sm">
-                  <thead style={{ backgroundColor: headerBgColor, color: primaryTextColor }}>
+                  <thead style={tableHeaderStyle}>
                     <tr>
                       <th
                         style={{ color: primaryTextColor }}
@@ -1645,7 +1983,14 @@ export default function ClassDamageHubPage() {
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/80 dark:divide-slate-700/80">
+                  <tbody
+                    style={{
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.12)'
+                        : 'rgba(226, 232, 240, 0.85)',
+                    }}
+                    className="divide-y"
+                  >
                     {filteredDetailItems.length === 0 ? (
                       <tr>
                         <td
@@ -1664,8 +2009,8 @@ export default function ClassDamageHubPage() {
                             key={row.id}
                             className={`transition-colors ${
                               darkMode
-                                ? 'hover:bg-slate-700/40'
-                                : 'hover:bg-slate-50/80'
+                                ? 'hover:bg-slate-800/70'
+                                : 'hover:bg-slate-50'
                             }`}
                           >
                             <td
@@ -1702,7 +2047,7 @@ export default function ClassDamageHubPage() {
                               <span
                                 style={{
                                   backgroundColor:
-                                    cls === 'Class1' ? '#047857' : '#0369a1',
+                                    cls === 'Class1' ? '#059669' : '#0284c7',
                                   color: '#ffffff',
                                 }}
                                 className="inline-flex rounded-full px-3 py-0.5 text-xs font-black tracking-wide shadow-2xs"
@@ -1728,15 +2073,14 @@ export default function ClassDamageHubPage() {
         </div>
       )}
 
-      {/* Popup โหลดข้อมูลดีไซน์เดียวกับหน้า Center */}
       {loadingPopup.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 px-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-live="polite"
-            style={{ backgroundColor: surfaceBgColor, color: primaryTextColor }}
-            className="w-full max-w-sm rounded-3xl border border-slate-200 dark:border-slate-700 p-6 text-center shadow-2xl transition-colors"
+            style={solidOverlayCardStyle}
+            className="w-full max-w-sm rounded-3xl border p-6 text-center transition-colors"
           >
             <div
               className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${popupIconCls}`}

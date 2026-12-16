@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Copy,
@@ -24,6 +25,7 @@ import { ConfirmModal, ToastBanner } from '@/components/ActionModal'
 const supabase = createClient()
 
 type TxType = 'RECEIVE' | 'ISSUE' | 'MOVE'
+type DetailRowRecord = Record<string, unknown>
 
 interface GroupedDoc {
   key: string
@@ -33,7 +35,7 @@ interface GroupedDoc {
   typeLabel: string
   created_at: string
   created_by: string
-  rows: any[]
+  rows: DetailRowRecord[]
   totalQty: number
 }
 
@@ -43,7 +45,7 @@ const DOC_NO_KEYS_BY_TYPE: Record<TxType, string[]> = {
   MOVE: ['move_no', 'move_id', 'doc_no', 'document_no', 'doc_id'],
 }
 
-const detectDocNoColumn = (rows: any[], txType: TxType): string | null => {
+const detectDocNoColumn = (rows: DetailRowRecord[], txType: TxType): string | null => {
   const keys = DOC_NO_KEYS_BY_TYPE[txType]
   for (const r of rows) {
     if (!r || typeof r !== 'object') continue
@@ -56,7 +58,11 @@ const detectDocNoColumn = (rows: any[], txType: TxType): string | null => {
   return null
 }
 
-const extractDocNo = (r: any, txType: TxType, fallbackIndex: number): string => {
+const extractDocNo = (
+  r: DetailRowRecord,
+  txType: TxType,
+  fallbackIndex: number
+): string => {
   const keys = DOC_NO_KEYS_BY_TYPE[txType]
   for (const k of keys) {
     if (r && r[k]) return String(r[k]).trim()
@@ -64,9 +70,10 @@ const extractDocNo = (r: any, txType: TxType, fallbackIndex: number): string => 
   return `DOC-${fallbackIndex + 1}`
 }
 
-const getRowQty = (r: any) => Number(r?.qty ?? r?.qty_balance ?? 0) || 0
+const getRowQty = (r: DetailRowRecord) =>
+  Number(r?.qty ?? r?.qty_balance ?? 0) || 0
 
-const getRowDate = (r: any) =>
+const getRowDate = (r: DetailRowRecord) =>
   String(
     r?.created_at ||
       r?.tx_date ||
@@ -77,7 +84,7 @@ const getRowDate = (r: any) =>
       ''
   )
 
-const getRowUser = (r: any) =>
+const getRowUser = (r: DetailRowRecord) =>
   String(r?.created_by || r?.operator || r?.user_name || r?.username || '-')
 
 export default function ReportsPage() {
@@ -88,9 +95,9 @@ export default function ReportsPage() {
   const [pendingCount, setPendingCount] = useState(0)
   const [loading, setLoading] = useState(false)
 
-  const [receiveRows, setReceiveRows] = useState<any[]>([])
-  const [issueRows, setIssueRows] = useState<any[]>([])
-  const [moveRows, setMoveRows] = useState<any[]>([])
+  const [receiveRows, setReceiveRows] = useState<DetailRowRecord[]>([])
+  const [issueRows, setIssueRows] = useState<DetailRowRecord[]>([])
+  const [moveRows, setMoveRows] = useState<DetailRowRecord[]>([])
 
   const [typeFilter, setTypeFilter] = useState<'ALL' | TxType>('ALL')
   const [searchText, setSearchText] = useState('')
@@ -108,24 +115,28 @@ export default function ReportsPage() {
 
   const isAdmin = String(user?.role || '').toUpperCase() === 'ADMIN'
 
-  const loadReportsData = async () => {
+  const loadReportsData = useCallback(async () => {
     setLoading(true)
-    const [{ data: rec }, { data: iss }, { data: mov }, { count }] = await Promise.all([
-      supabase.from('stock_receive_detail').select('*'),
-      supabase.from('stock_issue_detail').select('*'),
-      supabase.from('stock_move_detail').select('*'),
-      supabase
-        .from('pending_transactions')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'PENDING'),
-    ])
+    try {
+      const [{ data: rec }, { data: iss }, { data: mov }, { count }] =
+        await Promise.all([
+          supabase.from('stock_receive_detail').select('*'),
+          supabase.from('stock_issue_detail').select('*'),
+          supabase.from('stock_move_detail').select('*'),
+          supabase
+            .from('pending_transactions')
+            .select('*', { count: 'exact', head: true })
+            .eq('status', 'PENDING'),
+        ])
 
-    if (rec) setReceiveRows(rec)
-    if (iss) setIssueRows(iss)
-    if (mov) setMoveRows(mov)
-    setPendingCount(count || 0)
-    setLoading(false)
-  }
+      if (rec) setReceiveRows(rec as DetailRowRecord[])
+      if (iss) setIssueRows(iss as DetailRowRecord[])
+      if (mov) setMoveRows(mov as DetailRowRecord[])
+      setPendingCount(count || 0)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -136,16 +147,26 @@ export default function ReportsPage() {
       router.push('/login')
       return unsubscribe
     }
-    setUser(JSON.parse(raw))
-    loadReportsData()
+    try {
+      setUser(JSON.parse(raw) as SessionUser)
+    } catch {
+      router.push('/login')
+      return unsubscribe
+    }
+
+    void loadReportsData()
 
     return unsubscribe
-  }, [router])
+  }, [router, loadReportsData])
 
   const allGroupedDocs = useMemo<GroupedDoc[]>(() => {
     const groups = new Map<string, GroupedDoc>()
 
-    const addGroup = (rows: any[], txType: TxType, typeLabel: string) => {
+    const addGroup = (
+      rows: DetailRowRecord[],
+      txType: TxType,
+      typeLabel: string
+    ) => {
       const docCol = detectDocNoColumn(rows, txType)
 
       rows.forEach((r, idx) => {
@@ -159,7 +180,8 @@ export default function ReportsPage() {
           existing.rows.push(r)
           existing.totalQty += getRowQty(r)
           if (!existing.created_at && rowDate) existing.created_at = rowDate
-          if (existing.created_by === '-' && rowUser !== '-') existing.created_by = rowUser
+          if (existing.created_by === '-' && rowUser !== '-')
+            existing.created_by = rowUser
         } else {
           groups.set(key, {
             key,
@@ -205,7 +227,9 @@ export default function ReportsPage() {
       if (typeFilter !== 'ALL' && doc.tx_type !== typeFilter) return false
 
       if (dateFilter) {
-        const dStr = doc.created_at ? new Date(doc.created_at).toISOString().slice(0, 10) : ''
+        const dStr = doc.created_at
+          ? new Date(doc.created_at).toISOString().slice(0, 10)
+          : ''
         if (dStr !== dateFilter) return false
       }
 
@@ -217,12 +241,24 @@ export default function ReportsPage() {
           doc.typeLabel.toLowerCase().includes(q)
         const matchRows = doc.rows.some(
           (r) =>
-            String(r?.part_name || '').toLowerCase().includes(q) ||
-            String(r?.lot_no || '').toLowerCase().includes(q) ||
-            String(r?.location_name || '').toLowerCase().includes(q) ||
-            String(r?.new_location_name || '').toLowerCase().includes(q) ||
-            String(r?.order_number || '').toLowerCase().includes(q) ||
-            String(r?.service_tag || '').toLowerCase().includes(q)
+            String(r?.part_name || '')
+              .toLowerCase()
+              .includes(q) ||
+            String(r?.lot_no || '')
+              .toLowerCase()
+              .includes(q) ||
+            String(r?.location_name || '')
+              .toLowerCase()
+              .includes(q) ||
+            String(r?.new_location_name || '')
+              .toLowerCase()
+              .includes(q) ||
+            String(r?.order_number || '')
+              .toLowerCase()
+              .includes(q) ||
+            String(r?.service_tag || '')
+              .toLowerCase()
+              .includes(q)
         )
         if (!matchDoc && !matchRows) return false
       }
@@ -242,23 +278,25 @@ export default function ReportsPage() {
   }
 
   const handleExportExcel = () => {
-    const exportRows: Record<string, any>[] = []
+    const exportRows: Record<string, string | number>[] = []
     filteredDocs.forEach((doc) => {
       doc.rows.forEach((r) => {
         exportRows.push({
           เลขที่เอกสาร: doc.doc_no,
           ประเภท: doc.typeLabel,
-          วันที่ทำรายการ: doc.created_at ? formatThaiTimestamp(doc.created_at) : '-',
+          วันที่ทำรายการ: doc.created_at
+            ? formatThaiTimestamp(doc.created_at)
+            : '-',
           ผู้สร้าง: doc.created_by,
-          Part: r?.part_name || '-',
-          TypeCarton: r?.type_carton || r?.type_cartons || '-',
-          Lot: r?.lot_no || '-',
-          Locationต้นทาง: r?.location_name || '-',
-          Locationปลายทาง: r?.new_location_name || '-',
+          Part: String(r?.part_name || '-'),
+          TypeCarton: String(r?.type_carton || r?.type_cartons || '-'),
+          Lot: String(r?.lot_no || '-'),
+          Locationต้นทาง: String(r?.location_name || '-'),
+          Locationปลายทาง: String(r?.new_location_name || '-'),
           QTY: getRowQty(r),
-          OrderNumber: r?.order_number || '-',
-          ServiceTag: r?.service_tag || '-',
-          Remark: r?.remark || '-',
+          OrderNumber: String(r?.order_number || '-'),
+          ServiceTag: String(r?.service_tag || '-'),
+          Remark: String(r?.remark || '-'),
         })
       })
     })
@@ -271,8 +309,14 @@ export default function ReportsPage() {
     const ws = XLSX.utils.json_to_sheet(exportRows)
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Reports')
-    XLSX.writeFile(wb, `stock-box-reports-${new Date().toISOString().slice(0, 10)}.xlsx`)
-    setToast({ msg: `Export ไฟล์ Excel สำเร็จ (${exportRows.length} รายการ)`, type: 'success' })
+    XLSX.writeFile(
+      wb,
+      `stock-box-reports-${new Date().toISOString().slice(0, 10)}.xlsx`
+    )
+    setToast({
+      msg: `Export ไฟล์ Excel สำเร็จ (${exportRows.length} รายการ)`,
+      type: 'success',
+    })
   }
 
   const handleConfirmDelete = async () => {
@@ -295,11 +339,13 @@ export default function ReportsPage() {
         if (error) throw error
       } else {
         const ids = targetDeleteDoc.rows
-          .map((r: any) => r?.id)
-          .filter((id: any) => id !== undefined && id !== null)
+          .map((r) => r?.id)
+          .filter((id): id is string | number => id !== undefined && id !== null)
 
         if (ids.length === 0) {
-          throw new Error('ไม่พบคอลัมน์เลขที่เอกสารหรือ id สำหรับลบข้อมูลในตารางนี้')
+          throw new Error(
+            'ไม่พบคอลัมน์เลขที่เอกสารหรือ id สำหรับลบข้อมูลในตารางนี้'
+          )
         }
 
         const { error } = await supabase.from(tableName).delete().in('id', ids)
@@ -314,9 +360,11 @@ export default function ReportsPage() {
         setViewingDoc(null)
       }
       await loadReportsData()
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'เกิดข้อผิดพลาดระหว่างลบข้อมูล'
       setToast({
-        msg: `ลบเอกสารไม่สำเร็จ: ${err?.message || 'เกิดข้อผิดพลาด'}`,
+        msg: `ลบเอกสารไม่สำเร็จ: ${message}`,
         type: 'error',
       })
     } finally {
@@ -325,29 +373,141 @@ export default function ReportsPage() {
     }
   }
 
-  const fieldCls = `px-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
-    darkMode
-      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-sky-500'
-      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-sky-500'
-  }`
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
 
-  const badgeCls = (tx: TxType) => {
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const softInputStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(203, 213, 225, 0.88)',
+    boxShadow: darkMode
+      ? 'none'
+      : '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.2)'
+      : 'rgba(203, 213, 225, 0.8)',
+  }
+
+  const tableHeaderStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+    color: primaryTextColor,
+  }
+
+  const getTypeBadgeStyle = (tx: TxType): React.CSSProperties => {
     if (tx === 'RECEIVE') {
-      return 'bg-sky-500/15 text-sky-700 border border-sky-500/30 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-400/30'
+      return {
+        backgroundColor: darkMode ? 'rgba(14, 165, 233, 0.18)' : '#e0f2fe',
+        color: darkMode ? '#7dd3fc' : '#0369a1',
+        borderColor: darkMode
+          ? 'rgba(56, 189, 248, 0.3)'
+          : 'rgba(186, 230, 253, 0.9)',
+      }
     }
     if (tx === 'ISSUE') {
-      return 'bg-amber-500/15 text-amber-800 border border-amber-500/35 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400/30'
+      return {
+        backgroundColor: darkMode ? 'rgba(245, 158, 11, 0.18)' : '#fef3c7',
+        color: darkMode ? '#fcd34d' : '#b45309',
+        borderColor: darkMode
+          ? 'rgba(251, 191, 36, 0.3)'
+          : 'rgba(253, 230, 138, 0.9)',
+      }
     }
-    return 'bg-indigo-500/15 text-indigo-700 border border-indigo-500/30 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30'
+    return {
+      backgroundColor: darkMode ? 'rgba(99, 102, 241, 0.18)' : '#e0e7ff',
+      color: darkMode ? '#a5b4fc' : '#4338ca',
+      borderColor: darkMode
+        ? 'rgba(129, 140, 248, 0.3)'
+        : 'rgba(199, 210, 254, 0.9)',
+    }
+  }
+
+  const getFilterBtnStyle = (
+    tx: TxType,
+    active: boolean
+  ): React.CSSProperties => {
+    if (active) {
+      if (tx === 'RECEIVE') {
+        return {
+          background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+          color: '#ffffff',
+          borderColor: 'transparent',
+          boxShadow: '0 6px 14px -6px rgba(2, 132, 199, 0.5)',
+        }
+      }
+      if (tx === 'ISSUE') {
+        return {
+          background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+          color: '#ffffff',
+          borderColor: 'transparent',
+          boxShadow: '0 6px 14px -6px rgba(217, 119, 6, 0.5)',
+        }
+      }
+      return {
+        background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+        color: '#ffffff',
+        borderColor: 'transparent',
+        boxShadow: '0 6px 14px -6px rgba(79, 70, 229, 0.5)',
+      }
+    }
+
+    if (tx === 'RECEIVE') {
+      return {
+        backgroundColor: darkMode ? 'rgba(14, 165, 233, 0.10)' : '#f0f9ff',
+        color: darkMode ? '#7dd3fc' : '#0369a1',
+        borderColor: darkMode
+          ? 'rgba(56, 189, 248, 0.25)'
+          : 'rgba(186, 230, 253, 0.9)',
+      }
+    }
+    if (tx === 'ISSUE') {
+      return {
+        backgroundColor: darkMode ? 'rgba(245, 158, 11, 0.10)' : '#fffbeb',
+        color: darkMode ? '#fcd34d' : '#b45309',
+        borderColor: darkMode
+          ? 'rgba(251, 191, 36, 0.25)'
+          : 'rgba(253, 230, 138, 0.9)',
+      }
+    }
+    return {
+      backgroundColor: darkMode ? 'rgba(99, 102, 241, 0.10)' : '#eef2ff',
+      color: darkMode ? '#a5b4fc' : '#4338ca',
+      borderColor: darkMode
+        ? 'rgba(129, 140, 248, 0.25)'
+        : 'rgba(199, 210, 254, 0.9)',
+    }
   }
 
   return (
     <div
-      className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
-      }`}
+      style={{
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.11) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(16, 185, 129, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(209, 250, 229, 0.38) 0px, transparent 48%)',
+        color: primaryTextColor,
+      }}
+      className="min-h-screen transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <Navbar
           user={user}
           pendingCount={pendingCount}
@@ -357,26 +517,25 @@ export default function ReportsPage() {
           refreshing={loading}
         />
 
-        <div
-          className={`rounded-2xl border p-5 sm:p-6 ${
-            darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-2xs'
-          }`}
+        <section
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-6 transition-all"
         >
           {/* แถวค้นหา / วันที่ */}
           <div className="flex flex-wrap items-center gap-3 mb-4">
             <div className="relative flex-1 min-w-[220px]">
               <Search
                 size={15}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                style={{ color: mutedTextColor }}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2"
               />
               <input
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder="ค้นหาเลขที่เอกสาร, ผู้สร้าง, Part, Lot..."
-                className={`${fieldCls} w-full pl-9`}
+                style={softInputStyle}
+                className="w-full pl-9 pr-3.5 py-2.5 rounded-2xl border text-xs sm:text-sm font-medium outline-none focus:border-sky-400 transition"
               />
             </div>
 
@@ -384,14 +543,16 @@ export default function ReportsPage() {
               type="date"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
-              className={fieldCls}
+              style={softInputStyle}
+              className="px-3.5 py-2.5 rounded-2xl border text-xs sm:text-sm font-medium outline-none focus:border-sky-400 transition"
             />
 
             {dateFilter && (
               <button
                 type="button"
                 onClick={() => setDateFilter('')}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                style={softPillStyle}
+                className="px-3.5 py-2.5 rounded-2xl border text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
               >
                 ล้างวันที่
               </button>
@@ -399,101 +560,199 @@ export default function ReportsPage() {
           </div>
 
           {/* แถวปุ่มกรอง 3 ตาราง Detail + Export .xlsx */}
-          <div className="flex flex-wrap items-center gap-2.5 pb-5 mb-5 border-b border-slate-200/70 dark:border-slate-700">
+          <div className="flex flex-wrap items-center gap-2.5 pb-5 mb-5 border-b border-slate-200/70 dark:border-slate-700/70">
             <button
               type="button"
-              onClick={() => setTypeFilter(typeFilter === 'RECEIVE' ? 'ALL' : 'RECEIVE')}
-              className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-                typeFilter === 'RECEIVE'
-                  ? 'bg-sky-600 text-white border-sky-600'
-                  : darkMode
-                  ? 'bg-slate-900/60 border-slate-700 text-sky-300 hover:border-sky-500'
-                  : 'bg-sky-50/70 border-sky-200 text-sky-700 hover:bg-sky-100'
-              }`}
+              onClick={() =>
+                setTypeFilter(typeFilter === 'RECEIVE' ? 'ALL' : 'RECEIVE')
+              }
+              style={getFilterBtnStyle('RECEIVE', typeFilter === 'RECEIVE')}
+              className="px-3.5 py-2 rounded-2xl border text-xs font-extrabold inline-flex items-center gap-2 hover:-translate-y-0.5 transition cursor-pointer"
             >
               <ArrowDownToLine size={14} />
-              รับเข้าคลัง
-              <span className="px-1.5 py-0.5 rounded-md bg-white/80 text-sky-800 font-extrabold">
+              <span>รับเข้าคลัง</span>
+              <span
+                style={{
+                  backgroundColor:
+                    typeFilter === 'RECEIVE'
+                      ? 'rgba(255, 255, 255, 0.22)'
+                      : darkMode
+                      ? 'rgba(14, 165, 233, 0.22)'
+                      : '#e0f2fe',
+                  color:
+                    typeFilter === 'RECEIVE'
+                      ? '#ffffff'
+                      : darkMode
+                      ? '#bae6fd'
+                      : '#0369a1',
+                }}
+                className="px-2 py-0.5 rounded-full font-black"
+              >
                 {countReceive}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => setTypeFilter(typeFilter === 'ISSUE' ? 'ALL' : 'ISSUE')}
-              className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-                typeFilter === 'ISSUE'
-                  ? 'bg-amber-600 text-white border-amber-600'
-                  : darkMode
-                  ? 'bg-slate-900/60 border-slate-700 text-amber-300 hover:border-amber-500'
-                  : 'bg-amber-50/70 border-amber-200 text-amber-700 hover:bg-amber-100'
-              }`}
+              onClick={() =>
+                setTypeFilter(typeFilter === 'ISSUE' ? 'ALL' : 'ISSUE')
+              }
+              style={getFilterBtnStyle('ISSUE', typeFilter === 'ISSUE')}
+              className="px-3.5 py-2 rounded-2xl border text-xs font-extrabold inline-flex items-center gap-2 hover:-translate-y-0.5 transition cursor-pointer"
             >
               <ArrowUpFromLine size={14} />
-              เบิกใช้
-              <span className="px-1.5 py-0.5 rounded-md bg-white/80 text-amber-800 font-extrabold">
+              <span>เบิกใช้</span>
+              <span
+                style={{
+                  backgroundColor:
+                    typeFilter === 'ISSUE'
+                      ? 'rgba(255, 255, 255, 0.22)'
+                      : darkMode
+                      ? 'rgba(245, 158, 11, 0.22)'
+                      : '#fef3c7',
+                  color:
+                    typeFilter === 'ISSUE'
+                      ? '#ffffff'
+                      : darkMode
+                      ? '#fde68a'
+                      : '#b45309',
+                }}
+                className="px-2 py-0.5 rounded-full font-black"
+              >
                 {countIssue}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => setTypeFilter(typeFilter === 'MOVE' ? 'ALL' : 'MOVE')}
-              className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-                typeFilter === 'MOVE'
-                  ? 'bg-indigo-600 text-white border-indigo-600'
-                  : darkMode
-                  ? 'bg-slate-900/60 border-slate-700 text-indigo-300 hover:border-indigo-500'
-                  : 'bg-indigo-50/70 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-              }`}
+              onClick={() =>
+                setTypeFilter(typeFilter === 'MOVE' ? 'ALL' : 'MOVE')
+              }
+              style={getFilterBtnStyle('MOVE', typeFilter === 'MOVE')}
+              className="px-3.5 py-2 rounded-2xl border text-xs font-extrabold inline-flex items-center gap-2 hover:-translate-y-0.5 transition cursor-pointer"
             >
               <ArrowLeftRight size={14} />
-              ย้ายตำแหน่ง
-              <span className="px-1.5 py-0.5 rounded-md bg-white/80 text-indigo-800 font-extrabold">
+              <span>ย้ายตำแหน่ง</span>
+              <span
+                style={{
+                  backgroundColor:
+                    typeFilter === 'MOVE'
+                      ? 'rgba(255, 255, 255, 0.22)'
+                      : darkMode
+                      ? 'rgba(99, 102, 241, 0.22)'
+                      : '#e0e7ff',
+                  color:
+                    typeFilter === 'MOVE'
+                      ? '#ffffff'
+                      : darkMode
+                      ? '#c7d2fe'
+                      : '#4338ca',
+                }}
+                className="px-2 py-0.5 rounded-full font-black"
+              >
                 {countMove}
               </span>
             </button>
 
-            <div className="ml-auto flex items-center gap-3">
-              <span className="text-xs font-bold text-slate-400">
-                SHOWING:{' '}
-                <span className="px-2 py-1 rounded-lg bg-sky-100 text-sky-700">
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              <div
+                style={{ color: secondaryTextColor }}
+                className="inline-flex items-center gap-2 text-xs font-bold"
+              >
+                <span>SHOWING:</span>
+                <span
+                  style={{
+                    backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                    color: darkMode ? '#7dd3fc' : '#0369a1',
+                  }}
+                  className="inline-flex items-center justify-center rounded-full px-2.5 py-0.5 font-extrabold"
+                >
                   {filteredDocs.length}
                 </span>
-              </span>
+              </div>
 
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                style={{
+                  background:
+                    'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 6px 16px -6px rgba(5, 150, 105, 0.45)',
+                }}
+                className="px-4 py-2 rounded-2xl text-xs font-extrabold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
-                <Download size={14} /> Export .xlsx
+                <Download size={14} />
+                <span>Export .xlsx</span>
               </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr
-                  className={`border-b text-xs font-bold ${
-                    darkMode
-                      ? 'border-slate-700 text-slate-400 bg-slate-900/40'
-                      : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
-                  }`}
-                >
-                  <th className="py-3 px-3">เลขที่เอกสาร</th>
-                  <th className="py-3 px-3 text-center">ประเภท</th>
-                  <th className="py-3 px-3">วันที่ทำรายการ ↑↓</th>
-                  <th className="py-3 px-3">ผู้สร้าง</th>
-                  <th className="py-3 px-3">จำนวนรายการ</th>
-                  <th className="py-3 px-3 text-right">รายละเอียด</th>
+          {/* ตารางเอกสาร */}
+          <div
+            style={{
+              borderColor: darkMode
+                ? 'rgba(148, 163, 184, 0.16)'
+                : 'rgba(203, 213, 225, 0.75)',
+            }}
+            className="overflow-x-auto rounded-2xl border"
+          >
+            <table className="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap">
+              <thead style={tableHeaderStyle}>
+                <tr className="text-[11px] font-extrabold uppercase tracking-wider">
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4"
+                  >
+                    เลขที่เอกสาร
+                  </th>
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 text-center"
+                  >
+                    ประเภท
+                  </th>
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4"
+                  >
+                    วันที่ทำรายการ ↑↓
+                  </th>
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4"
+                  >
+                    ผู้สร้าง
+                  </th>
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4"
+                  >
+                    จำนวนรายการ
+                  </th>
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 text-right"
+                  >
+                    รายละเอียด
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
+              <tbody
+                style={{
+                  borderColor: darkMode
+                    ? 'rgba(148, 163, 184, 0.12)'
+                    : 'rgba(226, 232, 240, 0.85)',
+                }}
+                className="divide-y"
+              >
                 {filteredDocs.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-xs text-slate-400">
+                    <td
+                      colSpan={6}
+                      style={{ color: mutedTextColor }}
+                      className="py-12 text-center text-xs sm:text-sm font-bold"
+                    >
                       {loading ? 'กำลังโหลดข้อมูล...' : 'ไม่พบรายการเอกสาร'}
                     </td>
                   </tr>
@@ -501,78 +760,109 @@ export default function ReportsPage() {
                   filteredDocs.map((doc) => (
                     <tr
                       key={doc.key}
-                      className={darkMode ? 'hover:bg-slate-700/30' : 'hover:bg-slate-50/80'}
+                      className={`transition-colors ${
+                        darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-sky-50/50'
+                      }`}
                     >
-                      <td className="py-3.5 px-3">
+                      <td className="py-3.5 px-4">
                         <div className="inline-flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs sm:text-sm">
+                          <span
+                            style={{ color: primaryTextColor }}
+                            className="font-mono font-extrabold text-xs sm:text-sm"
+                          >
                             {doc.doc_no}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleCopyDocNo(doc.key, doc.doc_no)}
-                            className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
-                              darkMode
-                                ? 'border-slate-700 bg-slate-900/60 text-slate-300 hover:bg-slate-700'
-                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
-                            }`}
+                            style={softPillStyle}
+                            className="px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 hover:-translate-y-0.5 transition cursor-pointer"
                           >
                             {copiedKey === doc.key ? (
                               <>
-                                <Check size={12} className="text-emerald-600" /> Copied
+                                <Check
+                                  size={12}
+                                  style={{
+                                    color: darkMode ? '#34d399' : '#059669',
+                                  }}
+                                />
+                                <span>Copied</span>
                               </>
                             ) : (
                               <>
-                                <Copy size={12} /> Copy
+                                <Copy size={12} />
+                                <span>Copy</span>
                               </>
                             )}
                           </button>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-3 text-center">
+                      <td className="py-3.5 px-4 text-center">
                         <span
-                          className={`inline-flex items-center justify-center min-w-[84px] px-3 py-1 rounded-full text-xs font-bold tracking-tight ${badgeCls(
-                            doc.tx_type
-                          )}`}
+                          style={getTypeBadgeStyle(doc.tx_type)}
+                          className="inline-flex items-center justify-center min-w-[88px] px-3 py-1 rounded-full border text-xs font-extrabold tracking-tight"
                         >
                           {doc.typeLabel}
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-3 font-mono text-xs text-slate-500 dark:text-slate-400">
-                        {doc.created_at ? formatThaiTimestamp(doc.created_at) : '-'}
+                      <td
+                        style={{ color: mutedTextColor }}
+                        className="py-3.5 px-4 font-mono text-xs font-semibold"
+                      >
+                        {doc.created_at
+                          ? formatThaiTimestamp(doc.created_at)
+                          : '-'}
                       </td>
 
-                      <td className="py-3.5 px-3 text-xs sm:text-sm font-semibold">
+                      <td
+                        style={{ color: primaryTextColor }}
+                        className="py-3.5 px-4 text-xs sm:text-sm font-bold"
+                      >
                         {doc.created_by}
                       </td>
 
-                      <td className="py-3.5 px-3 text-xs sm:text-sm">
-                        <strong className="font-extrabold">{doc.rows.length}</strong> รายการ
+                      <td
+                        style={{ color: secondaryTextColor }}
+                        className="py-3.5 px-4 text-xs sm:text-sm font-medium"
+                      >
+                        <strong
+                          style={{ color: primaryTextColor }}
+                          className="font-black"
+                        >
+                          {doc.rows.length.toLocaleString()}
+                        </strong>{' '}
+                        รายการ
                       </td>
 
-                      <td className="py-3.5 px-3 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setViewingDoc(doc)}
-                            className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                              darkMode
-                                ? 'border-slate-600 bg-slate-700/60 text-slate-100 hover:bg-slate-700'
-                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                            }`}
+                            style={softPillStyle}
+                            className="px-3 py-1.5 rounded-2xl border text-xs font-extrabold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
                           >
-                            <Eye size={13} /> ดูข้างใน ({doc.rows.length})
+                            <Eye size={13} />
+                            <span>ดูข้างใน ({doc.rows.length})</span>
                           </button>
 
                           {isAdmin && (
                             <button
                               type="button"
                               onClick={() => setTargetDeleteDoc(doc)}
-                              className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                              style={{
+                                backgroundColor: darkMode ? '#3b1118' : '#fff1f2',
+                                color: darkMode ? '#fda4af' : '#be123c',
+                                borderColor: darkMode
+                                  ? 'rgba(244, 63, 94, 0.28)'
+                                  : 'rgba(254, 205, 211, 0.9)',
+                              }}
+                              className="px-2.5 py-1.5 rounded-2xl border text-xs font-extrabold inline-flex items-center gap-1 hover:-translate-y-0.5 transition cursor-pointer"
                             >
-                              <Trash2 size={13} /> ลบ
+                              <Trash2 size={13} />
+                              <span>ลบ</span>
                             </button>
                           )}
                         </div>
@@ -583,83 +873,162 @@ export default function ReportsPage() {
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
       </div>
 
+      {/* Modal รายละเอียดเอกสาร */}
       {viewingDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4">
           <div
-            className={`w-full max-w-3xl rounded-2xl border p-6 shadow-2xl max-h-[85vh] flex flex-col ${
-              darkMode
-                ? 'bg-slate-800 border-slate-700 text-slate-100'
-                : 'bg-white border-slate-200 text-slate-800'
-            }`}
+            style={softCardStyle}
+            className="w-full max-w-3xl rounded-3xl border p-6 max-h-[85vh] flex flex-col transition-all"
           >
-            <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-200/70 dark:border-slate-700">
+            <div className="flex items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-200/70 dark:border-slate-700/70">
               <div>
-                <h2 className="text-base font-extrabold font-mono">{viewingDoc.doc_no}</h2>
-                <p className="text-xs text-slate-400">
-                  ประเภท: {viewingDoc.typeLabel} • ผู้สร้าง: {viewingDoc.created_by} • รวม{' '}
-                  {viewingDoc.totalQty.toLocaleString()} กล่อง
+                <h2
+                  style={{ color: primaryTextColor }}
+                  className="text-base sm:text-lg font-extrabold font-mono"
+                >
+                  {viewingDoc.doc_no}
+                </h2>
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
+                  ประเภท: {viewingDoc.typeLabel} • ผู้สร้าง: {viewingDoc.created_by}{' '}
+                  • รวม{' '}
+                  <strong style={{ color: primaryTextColor }}>
+                    {viewingDoc.totalQty.toLocaleString()}
+                  </strong>{' '}
+                  กล่อง
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setViewingDoc(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                aria-label="ปิดหน้าต่าง"
+                style={{ color: mutedTextColor }}
+                className={`p-2 rounded-2xl transition cursor-pointer ${
+                  darkMode ? 'hover:bg-slate-700/70' : 'hover:bg-slate-100'
+                }`}
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="overflow-auto flex-1">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr
-                    className={`border-b text-xs font-bold uppercase ${
-                      darkMode
-                        ? 'border-slate-700 text-slate-400 bg-slate-900/40'
-                        : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
-                    }`}
-                  >
-                    <th className="py-2.5 px-3">#</th>
-                    <th className="py-2.5 px-3">PART</th>
-                    <th className="py-2.5 px-3">LOT</th>
-                    <th className="py-2.5 px-3">LOCATION</th>
-                    <th className="py-2.5 px-3 text-right">QTY</th>
-                    <th className="py-2.5 px-3">REMARK</th>
+            <div
+              style={{
+                borderColor: darkMode
+                  ? 'rgba(148, 163, 184, 0.16)'
+                  : 'rgba(203, 213, 225, 0.75)',
+              }}
+              className="overflow-auto flex-1 rounded-2xl border"
+            >
+              <table className="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap">
+                <thead style={tableHeaderStyle}>
+                  <tr className="text-[11px] font-extrabold uppercase tracking-wider">
+                    <th
+                      style={{ color: primaryTextColor }}
+                      className="py-3 px-3.5"
+                    >
+                      #
+                    </th>
+                    <th
+                      style={{ color: primaryTextColor }}
+                      className="py-3 px-3.5"
+                    >
+                      PART
+                    </th>
+                    <th
+                      style={{ color: primaryTextColor }}
+                      className="py-3 px-3.5"
+                    >
+                      LOT
+                    </th>
+                    <th
+                      style={{ color: primaryTextColor }}
+                      className="py-3 px-3.5"
+                    >
+                      LOCATION
+                    </th>
+                    <th
+                      style={{ color: primaryTextColor }}
+                      className="py-3 px-3.5 text-right"
+                    >
+                      QTY
+                    </th>
+                    <th
+                      style={{ color: primaryTextColor }}
+                      className="py-3 px-3.5"
+                    >
+                      REMARK
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
-                  {viewingDoc.rows.map((r: any, idx: number) => (
-                    <tr key={r?.id ?? idx}>
-                      <td className="py-2.5 px-3 text-slate-400">{idx + 1}</td>
-                      <td className="py-2.5 px-3 font-bold">{r?.part_name || '-'}</td>
-                      <td className="py-2.5 px-3 font-mono">{r?.lot_no || '-'}</td>
-                      <td className="py-2.5 px-3 font-mono">
-                        {r?.location_name && r?.new_location_name
-                          ? `${r.location_name} → ${r.new_location_name}`
-                          : r?.new_location_name || r?.location_name || '-'}
+                <tbody
+                  style={{
+                    borderColor: darkMode
+                      ? 'rgba(148, 163, 184, 0.12)'
+                      : 'rgba(226, 232, 240, 0.85)',
+                  }}
+                  className="divide-y"
+                >
+                  {viewingDoc.rows.map((r, idx) => (
+                    <tr
+                      key={String(r?.id ?? idx)}
+                      className={
+                        darkMode ? 'hover:bg-slate-800/60' : 'hover:bg-slate-50/80'
+                      }
+                    >
+                      <td
+                        style={{ color: mutedTextColor }}
+                        className="py-2.5 px-3.5 font-bold"
+                      >
+                        {idx + 1}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-extrabold">
+                      <td
+                        style={{ color: primaryTextColor }}
+                        className="py-2.5 px-3.5 font-mono font-extrabold"
+                      >
+                        {String(r?.part_name || '-')}
+                      </td>
+                      <td
+                        style={{ color: mutedTextColor }}
+                        className="py-2.5 px-3.5 font-mono font-semibold"
+                      >
+                        {String(r?.lot_no || '-')}
+                      </td>
+                      <td
+                        style={{ color: secondaryTextColor }}
+                        className="py-2.5 px-3.5 font-mono font-bold"
+                      >
+                        {r?.location_name && r?.new_location_name
+                          ? `${String(r.location_name)} → ${String(
+                              r.new_location_name
+                            )}`
+                          : String(r?.new_location_name || r?.location_name || '-')}
+                      </td>
+                      <td
+                        style={{ color: primaryTextColor }}
+                        className="py-2.5 px-3.5 text-right font-mono font-black tabular-nums"
+                      >
                         {getRowQty(r).toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-400">{r?.remark || '-'}</td>
+                      <td
+                        style={{ color: mutedTextColor }}
+                        className="py-2.5 px-3.5"
+                      >
+                        {String(r?.remark || '-')}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            <div className="pt-4 mt-4 border-t border-slate-200/70 dark:border-slate-700 flex justify-end">
+            <div className="pt-4 mt-4 border-t border-slate-200/70 dark:border-slate-700/70 flex justify-end">
               <button
                 type="button"
                 onClick={() => setViewingDoc(null)}
-                className={`px-4 py-2 rounded-xl border text-sm font-semibold cursor-pointer ${
-                  darkMode
-                    ? 'bg-slate-700 border-slate-600 text-slate-200'
-                    : 'bg-slate-100 border-slate-200 text-slate-700'
-                }`}
+                style={softPillStyle}
+                className="px-4 py-2 rounded-2xl border text-xs sm:text-sm font-bold hover:-translate-y-0.5 transition cursor-pointer"
               >
                 ปิด
               </button>

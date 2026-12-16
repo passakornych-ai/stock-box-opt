@@ -1,7 +1,16 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Download, ArrowUpDown } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  Download,
+  Search,
+} from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { createClient } from '@/lib/supabase'
 import { SessionUser } from '@/lib/types'
@@ -11,27 +20,187 @@ import { ToastBanner } from '@/components/ActionModal'
 
 const supabase = createClient()
 
-type SortKey = 'part_name' | 'type_carton' | 'lot_no' | 'location_name' | 'qty_balance'
+type SortKey =
+  | 'part_name'
+  | 'type_carton'
+  | 'lot_no'
+  | 'location_name'
+  | 'qty_balance'
 
-const getStockBoxId = (r: any, idx: number) =>
+interface DropdownOption {
+  value: string
+  label: string
+}
+
+interface SoftSelectProps {
+  id: string
+  value: string
+  options: DropdownOption[]
+  onChange: (value: string) => void
+  ariaLabel: string
+  darkMode: boolean
+  primaryTextColor: string
+  mutedTextColor: string
+  openMenuId: string | null
+  setOpenMenuId: React.Dispatch<React.SetStateAction<string | null>>
+}
+
+function SoftDropdown({
+  id,
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  darkMode,
+  primaryTextColor,
+  mutedTextColor,
+  openMenuId,
+  setOpenMenuId,
+}: SoftSelectProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const isOpen = openMenuId === id
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpenMenuId((prev) => (prev === id ? null : prev))
+      }
+    }
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenMenuId((prev) => (prev === id ? null : prev))
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [id, isOpen, setOpenMenuId])
+
+  const selectedOption =
+    options.find((opt) => opt.value === value) || options[0]
+
+  return (
+    <div ref={containerRef} className="relative w-full">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={isOpen}
+        onClick={() => setOpenMenuId((prev) => (prev === id ? null : id))}
+        style={{
+          backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+          color: primaryTextColor,
+          borderColor: isOpen
+            ? '#38bdf8'
+            : darkMode
+            ? 'rgba(148, 163, 184, 0.22)'
+            : 'rgba(203, 213, 225, 0.88)',
+          boxShadow: isOpen
+            ? '0 0 0 3px rgba(56, 189, 248, 0.16)'
+            : darkMode
+            ? 'none'
+            : '0 2px 6px -3px rgba(15, 23, 42, 0.06)',
+        }}
+        className="w-full rounded-2xl border px-3.5 py-2.5 text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition cursor-pointer"
+      >
+        <span className="truncate">{selectedOption?.label || ''}</span>
+        <ChevronDown
+          size={16}
+          style={{ color: mutedTextColor }}
+          className={`shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          style={{
+            backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+            borderColor: darkMode
+              ? 'rgba(148, 163, 184, 0.22)'
+              : 'rgba(203, 213, 225, 0.92)',
+            boxShadow: darkMode
+              ? '0 18px 38px -12px rgba(2, 6, 23, 0.85)'
+              : '0 18px 38px -12px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.06)',
+          }}
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-64 overflow-y-auto rounded-2xl border p-1.5"
+        >
+          {options.map((opt) => {
+            const active = opt.value === value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(opt.value)
+                  setOpenMenuId(null)
+                }}
+                style={{
+                  backgroundColor: active
+                    ? darkMode
+                      ? 'rgba(14, 165, 233, 0.2)'
+                      : '#e0f2fe'
+                    : 'transparent',
+                  color: active
+                    ? darkMode
+                      ? '#7dd3fc'
+                      : '#0369a1'
+                    : primaryTextColor,
+                }}
+                className={`w-full rounded-xl px-3 py-2 text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                  active
+                    ? ''
+                    : darkMode
+                    ? 'hover:bg-slate-700/55'
+                    : 'hover:bg-slate-100/85'
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {active && <Check size={14} className="shrink-0" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const getStockBoxId = (r: Record<string, unknown>, idx: number) =>
   String(r?.stock_box_id || r?.id || `row-${idx}`)
 
-const getPartName = (r: any) => String(r?.part_name || '-').trim()
+const getPartName = (r: Record<string, unknown>) =>
+  String(r?.part_name || '-').trim()
 
-const getTypeCarton = (r: any) => String(r?.type_carton || '-').trim()
+const getTypeCarton = (r: Record<string, unknown>) =>
+  String(r?.type_carton || '-').trim()
 
-const getTypeCategory = (r: any) => String(r?.type || '').trim()
+const getTypeCategory = (r: Record<string, unknown>) =>
+  String(r?.type || '').trim()
 
-const getLotNo = (r: any) => String(r?.lot_no || '-').trim()
+const getLotNo = (r: Record<string, unknown>) =>
+  String(r?.lot_no || '-').trim()
 
-const getLocation = (r: any) => String(r?.location_name || '-').trim()
+const getLocation = (r: Record<string, unknown>) =>
+  String(r?.location_name || '-').trim()
 
-const getQtyBalance = (r: any) => {
+const getQtyBalance = (r: Record<string, unknown>) => {
   const num = Number(r?.qty_balance ?? 0)
   return Number.isFinite(num) ? num : 0
 }
 
-const getStatusText = (r: any) => {
+const getStatusText = (r: Record<string, unknown>) => {
   if (r?.status) return String(r.status).trim()
   return getQtyBalance(r) > 0 ? 'พร้อมใช้' : 'หมด'
 }
@@ -43,8 +212,9 @@ export default function StockPage() {
   const [darkMode, setDarkMode] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
 
-  const [stockRows, setStockRows] = useState<any[]>([])
+  const [stockRows, setStockRows] = useState<Array<Record<string, unknown>>>([])
   const [searchColumn, setSearchColumn] = useState<string>('ALL')
   const [typeFilter, setTypeFilter] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
@@ -57,24 +227,33 @@ export default function StockPage() {
     type: 'success',
   })
 
-  const loadStockData = async () => {
+  const loadStockData = useCallback(async () => {
     setLoading(true)
-    const [{ data: st, error: stErr }, { count }] = await Promise.all([
-      supabase.from('stock_box').select('*').order('created_at', { ascending: false }),
-      supabase
-        .from('pending_transactions')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'PENDING'),
-    ])
+    try {
+      const [{ data: st, error: stErr }, { count }] = await Promise.all([
+        supabase
+          .from('stock_box')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('pending_transactions')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'PENDING'),
+      ])
 
-    if (stErr) {
-      setToast({ msg: `โหลดข้อมูล stock_box ไม่สำเร็จ: ${stErr.message}`, type: 'error' })
-    } else if (st) {
-      setStockRows(st)
+      if (stErr) {
+        setToast({
+          msg: `โหลดข้อมูล stock_box ไม่สำเร็จ: ${stErr.message}`,
+          type: 'error',
+        })
+      } else if (st) {
+        setStockRows(st as Array<Record<string, unknown>>)
+      }
+      setPendingCount(count || 0)
+    } finally {
+      setLoading(false)
     }
-    setPendingCount(count || 0)
-    setLoading(false)
-  }
+  }, [])
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -85,13 +264,31 @@ export default function StockPage() {
       router.push('/login')
       return unsubscribe
     }
-    setUser(JSON.parse(raw))
-    loadStockData()
+    try {
+      setUser(JSON.parse(raw) as SessionUser)
+    } catch {
+      router.push('/login')
+      return unsubscribe
+    }
+
+    void loadStockData()
 
     return unsubscribe
-  }, [router])
+  }, [router, loadStockData])
 
-  const typeOptions = useMemo(() => {
+  const searchColumnOptions: DropdownOption[] = useMemo(
+    () => [
+      { value: 'ALL', label: 'ALL COLUMNS' },
+      { value: 'part_name', label: 'CARTON PART NO.' },
+      { value: 'type_carton', label: 'TYPE_CARTONS' },
+      { value: 'lot_no', label: 'LOT (FIFO)' },
+      { value: 'location_name', label: 'LOCATION' },
+      { value: 'status', label: 'STATUS' },
+    ],
+    []
+  )
+
+  const typeDropdownOptions: DropdownOption[] = useMemo(() => {
     const set = new Set<string>()
     stockRows.forEach((r) => {
       const cat = getTypeCategory(r)
@@ -99,21 +296,32 @@ export default function StockPage() {
       if (cat && cat !== '-') set.add(cat)
       if (carton && carton !== '-') set.add(carton)
     })
-    return Array.from(set).sort()
+    return [
+      { value: 'ALL', label: 'Type: ทั้งหมด' },
+      ...Array.from(set)
+        .sort((a, b) => a.localeCompare(b))
+        .map((t) => ({ value: t, label: t })),
+    ]
   }, [stockRows])
 
-  const statusOptions = useMemo(() => {
+  const statusDropdownOptions: DropdownOption[] = useMemo(() => {
     const set = new Set<string>()
     stockRows.forEach((r) => {
       const st = getStatusText(r)
       if (st) set.add(st)
     })
-    return Array.from(set)
+    return [
+      { value: 'ALL', label: 'สถานะ: ทั้งหมด' },
+      ...Array.from(set).map((st) => ({ value: st, label: st })),
+    ]
   }, [stockRows])
 
   const kpiStats = useMemo(() => {
     const totalBoxes = stockRows.length
-    const totalQtyBalance = stockRows.reduce((sum, r) => sum + getQtyBalance(r), 0)
+    const totalQtyBalance = stockRows.reduce(
+      (sum, r) => sum + getQtyBalance(r),
+      0
+    )
     const outOfListQty = stockRows
       .filter((r) => {
         const cat = getTypeCategory(r).toLowerCase()
@@ -178,7 +386,7 @@ export default function StockPage() {
       return true
     })
 
-    return list.sort((a, b) => {
+    return [...list].sort((a, b) => {
       if (sortKey === 'qty_balance') {
         return sortAsc
           ? getQtyBalance(a) - getQtyBalance(b)
@@ -200,9 +408,19 @@ export default function StockPage() {
           : sortKey === 'lot_no'
           ? getLotNo(b)
           : getLocation(b)
-      return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va)
+      return sortAsc
+        ? va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' })
+        : vb.localeCompare(va, undefined, { numeric: true, sensitivity: 'base' })
     })
-  }, [stockRows, searchQuery, searchColumn, typeFilter, statusFilter, sortKey, sortAsc])
+  }, [
+    stockRows,
+    searchQuery,
+    searchColumn,
+    typeFilter,
+    statusFilter,
+    sortKey,
+    sortAsc,
+  ])
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -211,6 +429,17 @@ export default function StockPage() {
       setSortKey(key)
       setSortAsc(true)
     }
+  }
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key) {
+      return <ArrowUpDown size={13} className="opacity-55 shrink-0" />
+    }
+    return sortAsc ? (
+      <ArrowUp size={13} className="text-sky-600 shrink-0" />
+    ) : (
+      <ArrowDown size={13} className="text-sky-600 shrink-0" />
+    )
   }
 
   const handleExportExcel = () => {
@@ -232,28 +461,55 @@ export default function StockPage() {
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'StockBox')
     XLSX.writeFile(wb, `stock-box-${new Date().toISOString().slice(0, 10)}.xlsx`)
-    setToast({ msg: `Export Excel สำเร็จ (${rows.length} รายการ)`, type: 'success' })
+    setToast({
+      msg: `Export Excel สำเร็จ (${rows.length} รายการ)`,
+      type: 'success',
+    })
   }
 
-  const fieldCls = `px-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
-    darkMode
-      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-emerald-500'
-      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-emerald-500'
-  }`
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
 
-  const cardCls = `rounded-2xl border p-5 ${
-    darkMode
-      ? 'bg-slate-800/90 border-slate-700/80'
-      : 'bg-white border-slate-200/80 shadow-2xs'
-  }`
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const softInputStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.2)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? 'none'
+      : '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset',
+  }
+
+  const tableHeaderStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+    color: primaryTextColor,
+  }
 
   return (
     <div
-      className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
-      }`}
+      style={{
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.11) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(16, 185, 129, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(209, 250, 229, 0.38) 0px, transparent 48%)',
+        color: primaryTextColor,
+      }}
+      className="min-h-screen transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <Navbar
           user={user}
           pendingCount={pendingCount}
@@ -264,141 +520,226 @@ export default function StockPage() {
         />
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <div className={cardCls}>
-            <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase mb-2">
-              <span>TOTAL BOXES</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            style={{
+              ...softCardStyle,
+              backgroundImage: darkMode
+                ? 'linear-gradient(160deg, rgba(14, 165, 233, 0.08), #1e293b)'
+                : 'linear-gradient(160deg, #f2f9ff, #ffffff)',
+            }}
+            className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span
+                style={{ color: mutedTextColor }}
+                className="text-[11px] font-extrabold uppercase tracking-wider"
+              >
+                TOTAL BOXES
+              </span>
+              <span className="h-2.5 w-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_rgba(14,165,233,0.65)]" />
             </div>
-            <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
+            <div
+              style={{ color: darkMode ? '#38bdf8' : '#0284c7' }}
+              className="mt-2.5 text-3xl font-black tracking-tight"
+            >
               {kpiStats.totalBoxes.toLocaleString()}
             </div>
-            <div className="text-xs text-slate-400 mt-1">จำนวนรายการกล่องในระบบ</div>
+            <p style={{ color: mutedTextColor }} className="mt-1 text-xs">
+              จำนวนรายการกล่องในระบบ
+            </p>
           </div>
 
-          <div className={cardCls}>
-            <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase mb-2">
-              <span>TOTAL QTY BALANCE</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+          <div
+            style={{
+              ...softCardStyle,
+              backgroundImage: darkMode
+                ? 'linear-gradient(160deg, rgba(16, 185, 129, 0.08), #1e293b)'
+                : 'linear-gradient(160deg, #f2fdf8, #ffffff)',
+            }}
+            className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span
+                style={{ color: mutedTextColor }}
+                className="text-[11px] font-extrabold uppercase tracking-wider"
+              >
+                TOTAL QTY BALANCE
+              </span>
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.65)]" />
             </div>
-            <div className="text-3xl font-extrabold text-emerald-600">
+            <div
+              style={{ color: darkMode ? '#34d399' : '#059669' }}
+              className="mt-2.5 text-3xl font-black tracking-tight"
+            >
               {kpiStats.totalQtyBalance.toLocaleString()}
             </div>
-            <div className="text-xs text-slate-400 mt-1">ยอดรวมจำนวนกล่องในระบบ</div>
+            <p style={{ color: mutedTextColor }} className="mt-1 text-xs">
+              ยอดรวมจำนวนกล่องในระบบ
+            </p>
           </div>
 
-          <div className={cardCls}>
-            <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase mb-2">
-              <span>OUT OF LIST QTY</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+          <div
+            style={{
+              ...softCardStyle,
+              backgroundImage: darkMode
+                ? 'linear-gradient(160deg, rgba(244, 63, 94, 0.08), #1e293b)'
+                : 'linear-gradient(160deg, #fff5f7, #ffffff)',
+            }}
+            className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span
+                style={{ color: mutedTextColor }}
+                className="text-[11px] font-extrabold uppercase tracking-wider"
+              >
+                OUT OF LIST QTY
+              </span>
+              <span className="h-2.5 w-2.5 rounded-full bg-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.65)]" />
             </div>
-            <div className="text-3xl font-extrabold text-rose-600">
+            <div
+              style={{ color: darkMode ? '#fb7185' : '#e11d48' }}
+              className="mt-2.5 text-3xl font-black tracking-tight"
+            >
               {kpiStats.outOfListQty.toLocaleString()}
             </div>
-            <div className="text-xs text-slate-400 mt-1">จำนวนกล่องนอกรายการ</div>
+            <p style={{ color: mutedTextColor }} className="mt-1 text-xs">
+              จำนวนกล่องนอกรายการ
+            </p>
           </div>
 
-          <div className={cardCls}>
-            <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase mb-2">
-              <span>ACTIVE LOCATIONS</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
+          <div
+            style={{
+              ...softCardStyle,
+              backgroundImage: darkMode
+                ? 'linear-gradient(160deg, rgba(99, 102, 241, 0.08), #1e293b)'
+                : 'linear-gradient(160deg, #f5f6ff, #ffffff)',
+            }}
+            className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span
+                style={{ color: mutedTextColor }}
+                className="text-[11px] font-extrabold uppercase tracking-wider"
+              >
+                ACTIVE LOCATIONS
+              </span>
+              <span className="h-2.5 w-2.5 rounded-full bg-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.65)]" />
             </div>
-            <div className="text-3xl font-extrabold text-indigo-600">
+            <div
+              style={{ color: darkMode ? '#818cf8' : '#4f46e5' }}
+              className="mt-2.5 text-3xl font-black tracking-tight"
+            >
               {kpiStats.activeLocations.toLocaleString()}
             </div>
-            <div className="text-xs text-slate-400 mt-1">ช่องจัดเก็บที่มีสต๊อกอยู่</div>
+            <p style={{ color: mutedTextColor }} className="mt-1 text-xs">
+              ช่องจัดเก็บที่มีสต๊อกอยู่
+            </p>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-          <div className={cardCls}>
-            <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase mb-2">
-              <span>PENDING APPROVAL</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+          <div
+            style={{
+              ...softCardStyle,
+              backgroundImage: darkMode
+                ? 'linear-gradient(160deg, rgba(245, 158, 11, 0.08), #1e293b)'
+                : 'linear-gradient(160deg, #fffcf2, #ffffff)',
+            }}
+            className="rounded-3xl border p-5 sm:p-6 hover:-translate-y-0.5 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span
+                style={{ color: mutedTextColor }}
+                className="text-[11px] font-extrabold uppercase tracking-wider"
+              >
+                PENDING APPROVAL
+              </span>
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.65)]" />
             </div>
-            <div className="text-3xl font-extrabold text-amber-500">
+            <div
+              style={{ color: darkMode ? '#fbbf24' : '#d97706' }}
+              className="mt-2.5 text-3xl font-black tracking-tight"
+            >
               {pendingCount.toLocaleString()}
             </div>
-            <div className="text-xs text-slate-400 mt-1">รออนุมัติเข้าระบบ</div>
+            <p style={{ color: mutedTextColor }} className="mt-1 text-xs">
+              รออนุมัติเข้าระบบ
+            </p>
           </div>
-        </div>
+        </section>
 
-                {/* Filter & Table */}
-        <div
-          className={`rounded-3xl border p-5 sm:p-6 transition ${
-            darkMode
-              ? 'bg-slate-800/95 border-slate-700/80 shadow-xl'
-              : 'bg-white border-slate-200/75 shadow-[0_8px_30px_rgb(15,23,42,0.04)]'
-          }`}
+        {/* Filter & Table */}
+        <section
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-6 space-y-5 transition-all"
         >
           {/* แถบค้นหาและตัวกรอง */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 mb-4">
-            <select
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <SoftDropdown
+              id="filter-search-col"
               value={searchColumn}
-              onChange={(e) => setSearchColumn(e.target.value)}
-              className={`${fieldCls} lg:col-span-2 font-bold text-xs sm:text-sm h-11`}
-            >
-              <option value="ALL">ALL COLUMNS</option>
-              <option value="part_name">CARTON PART NO.</option>
-              <option value="type_carton">TYPE_CARTONS</option>
-              <option value="lot_no">LOT (FIFO)</option>
-              <option value="location_name">LOCATION</option>
-              <option value="status">STATUS</option>
-            </select>
+              options={searchColumnOptions}
+              onChange={setSearchColumn}
+              ariaLabel="เลือกคอลัมน์ค้นหา"
+              darkMode={darkMode}
+              primaryTextColor={primaryTextColor}
+              mutedTextColor={mutedTextColor}
+              openMenuId={openMenuId}
+              setOpenMenuId={setOpenMenuId}
+            />
 
-            <select
+            <SoftDropdown
+              id="filter-type"
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className={`${fieldCls} lg:col-span-2 text-xs sm:text-sm h-11`}
-            >
-              <option value="ALL">Type: ทั้งหมด</option>
-              {typeOptions.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              options={typeDropdownOptions}
+              onChange={setTypeFilter}
+              ariaLabel="กรองตาม Type"
+              darkMode={darkMode}
+              primaryTextColor={primaryTextColor}
+              mutedTextColor={mutedTextColor}
+              openMenuId={openMenuId}
+              setOpenMenuId={setOpenMenuId}
+            />
 
-            <div className="relative lg:col-span-6">
+            <div className="relative">
               <Search
-                size={15}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                size={16}
+                style={{ color: mutedTextColor }}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2"
               />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                style={softInputStyle}
                 placeholder="พิมพ์คำค้นหาตามคอลัมน์ที่เลือก..."
-                className={`${fieldCls} w-full pl-9 h-11 text-xs sm:text-sm`}
+                className="w-full rounded-2xl border pl-10 pr-3.5 py-2.5 text-xs sm:text-sm font-medium outline-none focus:border-sky-400 transition"
               />
             </div>
 
-            <select
+            <SoftDropdown
+              id="filter-status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={`${fieldCls} lg:col-span-2 text-xs sm:text-sm h-11`}
-            >
-              <option value="ALL">สถานะ: ทั้งหมด</option>
-              {statusOptions.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+              options={statusDropdownOptions}
+              onChange={setStatusFilter}
+              ariaLabel="กรองตามสถานะ"
+              darkMode={darkMode}
+              primaryTextColor={primaryTextColor}
+              mutedTextColor={mutedTextColor}
+              openMenuId={openMenuId}
+              setOpenMenuId={setOpenMenuId}
+            />
           </div>
 
           {/* แถบสรุปจำนวนและปุ่ม Export */}
-          <div
-            className={`flex flex-wrap items-center justify-between gap-3 pb-4 mb-2 border-b ${
-              darkMode ? 'border-slate-700/80' : 'border-slate-100'
-            }`}
-          >
-            <div className="text-xs text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div
+              style={{ color: mutedTextColor }}
+              className="text-xs font-medium"
+            >
               เรียงตาม:{' '}
               <span
-                className={`font-bold ${
-                  darkMode ? 'text-slate-200' : 'text-slate-700'
-                }`}
+                style={{ color: primaryTextColor }}
+                className="font-extrabold"
               >
                 {sortKey === 'qty_balance'
                   ? 'QTY'
@@ -413,15 +754,18 @@ export default function StockPage() {
               ({sortAsc ? 'น้อย → มาก' : 'มาก → น้อย'})
             </div>
 
-            <div className="flex items-center gap-3 ml-auto">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400">
+            <div className="flex flex-wrap items-center gap-3 ml-auto">
+              <div
+                style={{ color: secondaryTextColor }}
+                className="inline-flex items-center gap-2 text-xs font-bold"
+              >
                 <span>SHOWING:</span>
                 <span
-                  className={`px-2.5 py-1 rounded-full font-extrabold ${
-                    darkMode
-                      ? 'bg-sky-500/20 text-sky-300'
-                      : 'bg-sky-50 text-sky-700 border border-sky-200/70'
-                  }`}
+                  style={{
+                    backgroundColor: darkMode ? '#172554' : '#e0f2fe',
+                    color: darkMode ? '#7dd3fc' : '#0369a1',
+                  }}
+                  className="inline-flex items-center justify-center rounded-full px-2.5 py-0.5 font-extrabold"
                 >
                   {filteredRows.length}
                 </span>
@@ -430,84 +774,126 @@ export default function StockPage() {
               <button
                 type="button"
                 onClick={handleExportExcel}
-                className={`px-4 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                  darkMode
-                    ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                    : 'border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100'
-                }`}
+                style={{
+                  backgroundColor: darkMode ? '#064e3b' : '#ecfdf5',
+                  color: darkMode ? '#6ee7b7' : '#047857',
+                  borderColor: darkMode
+                    ? 'rgba(52, 211, 153, 0.3)'
+                    : 'rgba(167, 243, 208, 0.9)',
+                }}
+                className="inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
               >
-                <Download size={14} /> Export Excel
+                <Download size={14} />
+                <span>Export Excel</span>
               </button>
             </div>
           </div>
 
           {/* ตารางสต๊อกคงเหลือ */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr
-                  className={`text-[11px] font-bold uppercase tracking-wider border-b ${
-                    darkMode
-                      ? 'border-slate-700/80 text-slate-400 bg-slate-900/40'
-                      : 'border-slate-200/70 text-slate-500 bg-slate-50/90'
-                  }`}
-                >
-                  <th className="py-3.5 px-4 rounded-tl-xl">
+          <div
+            style={{
+              borderColor: darkMode
+                ? 'rgba(148, 163, 184, 0.16)'
+                : 'rgba(203, 213, 225, 0.75)',
+            }}
+            className="overflow-x-auto rounded-2xl border"
+          >
+            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead style={tableHeaderStyle}>
+                <tr className="text-[11px] font-extrabold uppercase tracking-wider">
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 whitespace-nowrap"
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('part_name')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
+                      style={{ color: primaryTextColor }}
+                      className="inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      CARTON PART NO. <ArrowUpDown size={12} className="opacity-60" />
+                      <span>CARTON PART NO.</span>
+                      {renderSortIcon('part_name')}
                     </button>
                   </th>
-                  <th className="py-3.5 px-4">
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 whitespace-nowrap"
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('type_carton')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
+                      style={{ color: primaryTextColor }}
+                      className="inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      TYPE_CARTONS <ArrowUpDown size={12} className="opacity-60" />
+                      <span>TYPE_CARTONS</span>
+                      {renderSortIcon('type_carton')}
                     </button>
                   </th>
-                  <th className="py-3.5 px-4">
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 whitespace-nowrap"
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('lot_no')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
+                      style={{ color: primaryTextColor }}
+                      className="inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      LOT (FIFO) <ArrowUpDown size={12} className="opacity-60" />
+                      <span>LOT (FIFO)</span>
+                      {renderSortIcon('lot_no')}
                     </button>
                   </th>
-                  <th className="py-3.5 px-4">
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 whitespace-nowrap"
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('location_name')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
+                      style={{ color: primaryTextColor }}
+                      className="inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      LOCATION <ArrowUpDown size={12} className="opacity-60" />
+                      <span>LOCATION</span>
+                      {renderSortIcon('location_name')}
                     </button>
                   </th>
-                  <th className="py-3.5 px-4 text-right">
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 text-right whitespace-nowrap"
+                  >
                     <button
                       type="button"
                       onClick={() => handleSort('qty_balance')}
-                      className="inline-flex items-center justify-end gap-1.5 ml-auto hover:text-slate-800 dark:hover:text-white transition cursor-pointer"
+                      style={{ color: primaryTextColor }}
+                      className="inline-flex items-center justify-end gap-1.5 ml-auto cursor-pointer"
                     >
-                      QTY <ArrowUpDown size={12} className="opacity-60" />
+                      <span>QTY</span>
+                      {renderSortIcon('qty_balance')}
                     </button>
                   </th>
-                  <th className="py-3.5 px-4 text-right rounded-tr-xl">STATUS</th>
+                  <th
+                    style={{ color: primaryTextColor }}
+                    className="py-3.5 px-4 text-right whitespace-nowrap"
+                  >
+                    STATUS
+                  </th>
                 </tr>
               </thead>
               <tbody
-                className={`divide-y ${
-                  darkMode ? 'divide-slate-700/50' : 'divide-slate-100'
-                }`}
+                style={{
+                  borderColor: darkMode
+                    ? 'rgba(148, 163, 184, 0.12)'
+                    : 'rgba(226, 232, 240, 0.85)',
+                }}
+                className="divide-y"
               >
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-xs text-slate-400">
+                    <td
+                      colSpan={6}
+                      style={{ color: mutedTextColor }}
+                      className="py-12 text-center text-xs sm:text-sm font-bold"
+                    >
                       {loading
                         ? 'กำลังโหลดข้อมูล...'
                         : 'ไม่พบรายการสต๊อกตามเงื่อนไขที่ค้นหา'}
@@ -528,69 +914,100 @@ export default function StockPage() {
                           !isAvailable ? 'opacity-65' : ''
                         } ${
                           darkMode
-                            ? 'hover:bg-slate-700/35'
-                            : 'hover:bg-sky-50/40'
+                            ? 'hover:bg-slate-800/70'
+                            : 'hover:bg-sky-50/60'
                         }`}
                       >
-                        <td className="py-3.5 px-4 font-mono font-bold text-xs sm:text-sm tracking-tight">
+                        <td
+                          style={{ color: primaryTextColor }}
+                          className="py-3.5 px-4 font-mono font-extrabold text-xs sm:text-sm tracking-tight whitespace-nowrap"
+                        >
                           {getPartName(r)}
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2.5 py-1 rounded-lg text-xs font-medium ${
-                              darkMode
-                                ? 'bg-slate-900/70 text-slate-300 border border-slate-700/70'
-                                : 'bg-slate-100/90 text-slate-700'
-                            }`}
+                            style={{
+                              backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+                              color: secondaryTextColor,
+                              borderColor: darkMode
+                                ? 'rgba(148, 163, 184, 0.2)'
+                                : 'rgba(203, 213, 225, 0.7)',
+                            }}
+                            className="inline-block px-3 py-1 rounded-full border text-xs font-bold"
                           >
                             {getTypeCarton(r)}
                           </span>
                         </td>
 
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-500 dark:text-slate-400">
+                        <td
+                          style={{ color: mutedTextColor }}
+                          className="py-3.5 px-4 font-mono text-xs font-semibold whitespace-nowrap"
+                        >
                           {getLotNo(r)}
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           {hasLoc ? (
                             <span
-                              className={`inline-block font-mono text-xs font-bold px-2.5 py-1 rounded-lg ${
-                                darkMode
-                                  ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
-                                  : 'bg-indigo-50 text-indigo-700 border border-indigo-200/70'
-                              }`}
+                              style={{
+                                backgroundColor: darkMode
+                                  ? 'rgba(99, 102, 241, 0.16)'
+                                  : '#eef2ff',
+                                color: darkMode ? '#a5b4fc' : '#4338ca',
+                                borderColor: darkMode
+                                  ? 'rgba(129, 140, 248, 0.3)'
+                                  : 'rgba(199, 210, 254, 0.9)',
+                              }}
+                              className="inline-block font-mono text-xs font-extrabold px-3 py-1 rounded-full border"
                             >
                               {locText}
                             </span>
                           ) : (
-                            <span className="font-mono text-xs text-slate-400">-</span>
+                            <span
+                              style={{ color: mutedTextColor }}
+                              className="font-mono text-xs"
+                            >
+                              -
+                            </span>
                           )}
                         </td>
 
                         <td
-                          className={`py-3.5 px-4 text-right font-mono font-extrabold text-sm tabular-nums ${
-                            isAvailable
-                              ? darkMode
-                                ? 'text-white'
-                                : 'text-slate-900'
-                              : 'text-slate-400'
-                          }`}
+                          style={{
+                            color: isAvailable
+                              ? primaryTextColor
+                              : mutedTextColor,
+                          }}
+                          className="py-3.5 px-4 text-right font-mono font-black text-sm tabular-nums whitespace-nowrap"
                         >
                           {qty.toLocaleString()}
                         </td>
 
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                            style={
                               isAvailable
-                                ? darkMode
-                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : darkMode
-                                ? 'bg-slate-700/50 text-slate-400 border-slate-600/50'
-                                : 'bg-slate-100 text-slate-500 border-slate-200'
-                            }`}
+                                ? {
+                                    backgroundColor: darkMode
+                                      ? 'rgba(16, 185, 129, 0.16)'
+                                      : '#ecfdf5',
+                                    color: darkMode ? '#6ee7b7' : '#047857',
+                                    borderColor: darkMode
+                                      ? 'rgba(52, 211, 153, 0.3)'
+                                      : 'rgba(167, 243, 208, 0.9)',
+                                  }
+                                : {
+                                    backgroundColor: darkMode
+                                      ? 'rgba(100, 116, 139, 0.18)'
+                                      : '#f1f5f9',
+                                    color: mutedTextColor,
+                                    borderColor: darkMode
+                                      ? 'rgba(148, 163, 184, 0.2)'
+                                      : 'rgba(203, 213, 225, 0.8)',
+                                  }
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border"
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
@@ -607,8 +1024,7 @@ export default function StockPage() {
               </tbody>
             </table>
           </div>
-        </div>
-
+        </section>
       </div>
 
       <ToastBanner

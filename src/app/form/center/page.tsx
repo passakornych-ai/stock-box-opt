@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { LucideIcon } from 'lucide-react'
 import {
@@ -86,18 +86,21 @@ export default function FormCenterPage() {
     accent: 'sky',
   })
 
-  const resetLoadingPopup = () => {
+  const resetLoadingPopup = useCallback(() => {
     setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
-  }
+  }, [])
 
-  const refreshStatus = async () => {
+  const refreshStatus = useCallback(async () => {
     setLoading(true)
-    await supabase
-      .from('pending_transactions')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'PENDING')
-    setLoading(false)
-  }
+    try {
+      await supabase
+        .from('pending_transactions')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'PENDING')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -126,7 +129,16 @@ export default function FormCenterPage() {
         unsubscribe()
       }
     }
-    setUser(JSON.parse(raw) as SessionUser)
+    try {
+      setUser(JSON.parse(raw) as SessionUser)
+    } catch {
+      router.push('/login')
+      return () => {
+        window.removeEventListener('pageshow', handlePageShow)
+        document.removeEventListener('visibilitychange', handleVisibilityChange)
+        unsubscribe()
+      }
+    }
     void refreshStatus()
 
     return () => {
@@ -134,7 +146,7 @@ export default function FormCenterPage() {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       unsubscribe()
     }
-  }, [router])
+  }, [router, refreshStatus, resetLoadingPopup])
 
   const handleLogout = () => {
     resetLoadingPopup()
@@ -154,7 +166,9 @@ export default function FormCenterPage() {
 
     try {
       await Promise.all([
-        supabase.from(item.prefetchTable).select('*', { count: 'exact', head: true }),
+        supabase
+          .from(item.prefetchTable)
+          .select('*', { count: 'exact', head: true }),
         new Promise((resolve) => setTimeout(resolve, 250)),
       ])
     } catch {
@@ -220,41 +234,117 @@ export default function FormCenterPage() {
   const displayName = resolveDisplayName(user)
   const displayRole = resolveDisplayRole(user)
 
-  const popupIconCls =
-    loadingPopup.accent === 'rose'
-      ? 'bg-rose-100 text-rose-600'
-      : loadingPopup.accent === 'amber'
-      ? 'bg-amber-100 text-amber-600'
-      : loadingPopup.accent === 'indigo'
-      ? 'bg-indigo-100 text-indigo-600'
-      : 'bg-sky-100 text-sky-600'
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
+
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? '0 4px 12px -6px rgba(2, 6, 23, 0.6)'
+      : '0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+  }
+
+  const getAccentIconStyle = (accent: CardAccent): React.CSSProperties => {
+    if (accent === 'sky') {
+      return {
+        backgroundColor: darkMode ? 'rgba(14, 165, 233, 0.18)' : '#e0f2fe',
+        color: darkMode ? '#7dd3fc' : '#0369a1',
+      }
+    }
+    if (accent === 'amber') {
+      return {
+        backgroundColor: darkMode ? 'rgba(245, 158, 11, 0.18)' : '#fef3c7',
+        color: darkMode ? '#fcd34d' : '#b45309',
+      }
+    }
+    if (accent === 'rose') {
+      return {
+        backgroundColor: darkMode ? 'rgba(244, 63, 94, 0.18)' : '#ffe4e6',
+        color: darkMode ? '#fda4af' : '#be123c',
+      }
+    }
+    return {
+      backgroundColor: darkMode ? 'rgba(99, 102, 241, 0.18)' : '#e0e7ff',
+      color: darkMode ? '#a5b4fc' : '#4338ca',
+    }
+  }
+
+  const getAccentButtonStyle = (accent: CardAccent): React.CSSProperties => {
+    if (accent === 'sky') {
+      return {
+        background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+        color: '#ffffff',
+        boxShadow: '0 6px 16px -6px rgba(2, 132, 199, 0.5)',
+      }
+    }
+    if (accent === 'amber') {
+      return {
+        background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+        color: '#ffffff',
+        boxShadow: '0 6px 16px -6px rgba(217, 119, 6, 0.5)',
+      }
+    }
+    if (accent === 'rose') {
+      return {
+        background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+        color: '#ffffff',
+        boxShadow: '0 6px 16px -6px rgba(225, 29, 72, 0.5)',
+      }
+    }
+    return {
+      background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+      color: '#ffffff',
+      boxShadow: '0 6px 16px -6px rgba(79, 70, 229, 0.5)',
+    }
+  }
 
   return (
     <div
-      className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f5f7fb] text-slate-800'
-      }`}
+      style={{
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.11) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(16, 185, 129, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(209, 250, 229, 0.38) 0px, transparent 48%)',
+        color: primaryTextColor,
+      }}
+      className="min-h-screen transition-colors"
     >
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
-        <header className="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setSavedDarkMode(!darkMode)}
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
-                  : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50 shadow-2xs'
-              }`}
+              style={{
+                ...softPillStyle,
+                color: darkMode ? '#fbbf24' : secondaryTextColor,
+              }}
+              className="inline-flex items-center gap-2 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
             >
               {darkMode ? (
                 <>
-                  <Sun size={15} className="text-amber-400" />
+                  <Sun size={15} />
                   <span>โหมดสว่าง</span>
                 </>
               ) : (
                 <>
-                  <Moon size={15} className="text-slate-600" />
+                  <Moon size={15} />
                   <span>โหมดมืด</span>
                 </>
               )}
@@ -264,34 +354,42 @@ export default function FormCenterPage() {
               type="button"
               onClick={() => void refreshStatus()}
               disabled={loading}
-              className="inline-flex items-center gap-2 rounded-full bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer disabled:opacity-70"
+              style={{
+                background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                color: '#ffffff',
+                boxShadow: '0 6px 14px -6px rgba(2, 132, 199, 0.5)',
+              }}
+              className="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
             >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw
+                size={15}
+                className={loading ? 'animate-spin' : ''}
+              />
               <span>รีเฟรช</span>
             </button>
           </div>
 
           <div className="flex items-center gap-2.5">
             <div
-              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs sm:text-sm font-extrabold ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-100'
-                  : 'bg-white border-slate-200/90 text-slate-700 shadow-2xs'
-              }`}
+              style={softPillStyle}
+              className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-extrabold"
             >
               <span>{displayName}</span>
-              <span className="text-slate-400">•</span>
+              <span style={{ color: mutedTextColor }}>•</span>
               <span>{displayRole}</span>
             </div>
 
             <button
               type="button"
               onClick={handleLogout}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
-                darkMode
-                  ? 'bg-rose-950/60 border-rose-800/70 text-rose-300 hover:bg-rose-900/60'
-                  : 'bg-rose-50/90 border-rose-200/80 text-rose-600 hover:bg-rose-100'
-              }`}
+              style={{
+                backgroundColor: darkMode ? '#3b1118' : '#fff1f2',
+                color: darkMode ? '#fda4af' : '#be123c',
+                borderColor: darkMode
+                  ? 'rgba(244, 63, 94, 0.28)'
+                  : 'rgba(254, 205, 211, 0.9)',
+              }}
+              className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
             >
               <LogOut size={15} />
               <span>ออกจากระบบ</span>
@@ -299,22 +397,18 @@ export default function FormCenterPage() {
           </div>
         </header>
 
-        <div
-          className={`rounded-2xl border p-5 sm:p-6 mb-6 ${
-            darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-2xs'
-          }`}
+        <section
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-6 transition-all"
         >
           <div className="mb-5">
-            <h1 className="text-lg sm:text-xl font-extrabold">
+            <h1
+              style={{ color: primaryTextColor }}
+              className="text-lg sm:text-xl font-extrabold"
+            >
               แบบฟอร์มทำรายการ (Form Center)
             </h1>
-            <p
-              className={`text-xs sm:text-sm mt-1 ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
+            <p style={{ color: mutedTextColor }} className="text-xs sm:text-sm mt-1">
               เลือกหมวดหมู่รายการที่ต้องการบันทึกข้อมูลเข้าสู่ระบบ (โหมดเฉพาะ App)
             </p>
           </div>
@@ -323,21 +417,41 @@ export default function FormCenterPage() {
             <button
               type="button"
               onClick={() => setActiveMode('BOX')}
-              className={`p-5 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-4 ${
+              style={
                 activeMode === 'BOX'
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
-                  : darkMode
-                  ? 'bg-slate-900/60 border-slate-700 text-slate-200 hover:bg-slate-700/70'
-                  : 'bg-slate-50/80 border-slate-200 text-slate-800 hover:bg-slate-100'
-              }`}
+                  ? {
+                      background:
+                        'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                      color: '#ffffff',
+                      borderColor: 'transparent',
+                      boxShadow: '0 10px 22px -8px rgba(5, 150, 105, 0.5)',
+                    }
+                  : {
+                      backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+                      color: primaryTextColor,
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.2)'
+                        : 'rgba(203, 213, 225, 0.85)',
+                    }
+              }
+              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-4">
                 <div
-                  className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${
+                  style={
                     activeMode === 'BOX'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-emerald-100 text-emerald-700'
-                  }`}
+                      ? {
+                          backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                          color: '#ffffff',
+                        }
+                      : {
+                          backgroundColor: darkMode
+                            ? 'rgba(16, 185, 129, 0.16)'
+                            : '#d1fae5',
+                          color: darkMode ? '#34d399' : '#047857',
+                        }
+                  }
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
                 >
                   <Package size={24} />
                 </div>
@@ -346,24 +460,33 @@ export default function FormCenterPage() {
                     1. ทำรายการกล่อง
                   </div>
                   <div
-                    className={`text-xs mt-0.5 ${
-                      activeMode === 'BOX'
-                        ? 'text-emerald-100'
-                        : darkMode
-                        ? 'text-slate-400'
-                        : 'text-slate-500'
-                    }`}
+                    style={{
+                      color:
+                        activeMode === 'BOX'
+                          ? 'rgba(255, 255, 255, 0.88)'
+                          : mutedTextColor,
+                    }}
+                    className="text-xs mt-0.5"
                   >
                     แบบฟอร์มรับเข้าคลัง • เบิกใช้กล่อง • ย้ายตำแหน่ง (3 แบบฟอร์ม)
                   </div>
                 </div>
               </div>
               <span
-                className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
+                style={
                   activeMode === 'BOX'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-emerald-100 text-emerald-700'
-                }`}
+                    ? {
+                        backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                        color: '#ffffff',
+                      }
+                    : {
+                        backgroundColor: darkMode
+                          ? 'rgba(16, 185, 129, 0.16)'
+                          : '#d1fae5',
+                        color: darkMode ? '#6ee7b7' : '#047857',
+                      }
+                }
+                className="px-3 py-1 rounded-full text-xs font-extrabold shrink-0"
               >
                 3 ฟอร์ม
               </span>
@@ -372,21 +495,41 @@ export default function FormCenterPage() {
             <button
               type="button"
               onClick={() => setActiveMode('CLASS')}
-              className={`p-5 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-4 ${
+              style={
                 activeMode === 'CLASS'
-                  ? 'bg-sky-600 text-white border-sky-600 shadow-md'
-                  : darkMode
-                  ? 'bg-slate-900/60 border-slate-700 text-slate-200 hover:bg-slate-700/70'
-                  : 'bg-slate-50/80 border-slate-200 text-slate-800 hover:bg-slate-100'
-              }`}
+                  ? {
+                      background:
+                        'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                      color: '#ffffff',
+                      borderColor: 'transparent',
+                      boxShadow: '0 10px 22px -8px rgba(2, 132, 199, 0.5)',
+                    }
+                  : {
+                      backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+                      color: primaryTextColor,
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.2)'
+                        : 'rgba(203, 213, 225, 0.85)',
+                    }
+              }
+              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-4">
                 <div
-                  className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${
+                  style={
                     activeMode === 'CLASS'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-sky-100 text-sky-700'
-                  }`}
+                      ? {
+                          backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                          color: '#ffffff',
+                        }
+                      : {
+                          backgroundColor: darkMode
+                            ? 'rgba(14, 165, 233, 0.16)'
+                            : '#e0f2fe',
+                          color: darkMode ? '#7dd3fc' : '#0369a1',
+                        }
+                  }
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
                 >
                   <Layers size={24} />
                 </div>
@@ -395,79 +538,78 @@ export default function FormCenterPage() {
                     2. ทำรายการ CLASS
                   </div>
                   <div
-                    className={`text-xs mt-0.5 ${
-                      activeMode === 'CLASS'
-                        ? 'text-sky-100'
-                        : darkMode
-                        ? 'text-slate-400'
-                        : 'text-slate-500'
-                    }`}
+                    style={{
+                      color:
+                        activeMode === 'CLASS'
+                          ? 'rgba(255, 255, 255, 0.88)'
+                          : mutedTextColor,
+                    }}
+                    className="text-xs mt-0.5"
                   >
                     PN • DSV • DHL • EMC • SNP (5 แบบฟอร์ม)
                   </div>
                 </div>
               </div>
               <span
-                className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
+                style={
                   activeMode === 'CLASS'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-200 text-slate-600'
-                }`}
+                    ? {
+                        backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                        color: '#ffffff',
+                      }
+                    : {
+                        backgroundColor: darkMode ? '#1e293b' : '#e2e8f0',
+                        color: secondaryTextColor,
+                      }
+                }
+                className="px-3 py-1 rounded-full text-xs font-extrabold shrink-0"
               >
                 {classForms.length} ฟอร์ม
               </span>
             </button>
           </div>
-        </div>
+        </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {activeCards.map((item) => {
             const Icon = item.icon
-            const iconColor =
-              item.accent === 'sky'
-                ? 'bg-sky-100 text-sky-700'
-                : item.accent === 'amber'
-                ? 'bg-amber-100 text-amber-700'
-                : item.accent === 'rose'
-                ? 'bg-rose-100 text-rose-700'
-                : 'bg-indigo-100 text-indigo-700'
-            const btnColor =
-              item.accent === 'sky'
-                ? 'bg-sky-600 hover:bg-sky-700'
-                : item.accent === 'amber'
-                ? 'bg-amber-600 hover:bg-amber-700'
-                : item.accent === 'rose'
-                ? 'bg-rose-600 hover:bg-rose-700'
-                : 'bg-indigo-600 hover:bg-indigo-700'
 
             return (
               <div
                 key={item.href}
                 onClick={() => void handleOpenFormWithPopup(item)}
-                className={`rounded-2xl border p-6 flex flex-col justify-between transition cursor-pointer group ${
+                style={softCardStyle}
+                className={`rounded-3xl border p-6 flex flex-col justify-between hover:-translate-y-0.5 transition-all cursor-pointer group ${
                   loadingPopup.open ? 'pointer-events-none opacity-75' : ''
-                } ${
-                  darkMode
-                    ? 'bg-slate-800/90 border-slate-700/80 hover:border-slate-500'
-                    : 'bg-white border-slate-200/80 shadow-2xs hover:shadow-md'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <div
-                      className={`w-11 h-11 rounded-xl flex items-center justify-center ${iconColor}`}
+                      style={getAccentIconStyle(item.accent)}
+                      className="w-11 h-11 rounded-2xl flex items-center justify-center"
                     >
                       <Icon size={22} />
                     </div>
-                    <span className="text-[11px] font-extrabold tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                    <span
+                      style={{
+                        backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+                        color: secondaryTextColor,
+                      }}
+                      className="text-[11px] font-extrabold tracking-wider px-3 py-1 rounded-full"
+                    >
                       {item.badge}
                     </span>
                   </div>
-                  <h2 className="text-base font-extrabold mb-2">{item.title}</h2>
+                  <h2
+                    style={{ color: primaryTextColor }}
+                    className="text-base font-extrabold mb-2"
+                  >
+                    {item.title}
+                  </h2>
                   <p
-                    className={`text-xs leading-relaxed ${
-                      darkMode ? 'text-slate-400' : 'text-slate-500'
-                    }`}
+                    style={{ color: mutedTextColor }}
+                    className="text-xs leading-relaxed"
                   >
                     {item.desc}
                   </p>
@@ -480,9 +622,10 @@ export default function FormCenterPage() {
                     e.stopPropagation()
                     void handleOpenFormWithPopup(item)
                   }}
-                  className={`mt-6 w-full py-2.5 px-4 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-70 ${btnColor}`}
+                  style={getAccentButtonStyle(item.accent)}
+                  className="mt-6 w-full py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
                 >
-                  เปิดแบบฟอร์ม{' '}
+                  <span>เปิดแบบฟอร์ม</span>
                   <ArrowRight
                     size={16}
                     className="group-hover:translate-x-0.5 transition-transform"
@@ -491,7 +634,7 @@ export default function FormCenterPage() {
               </div>
             )
           })}
-        </div>
+        </section>
       </div>
 
       {/* Popup โหลดข้อมูลเมื่อกดเปิดแบบฟอร์ม */}
@@ -501,23 +644,25 @@ export default function FormCenterPage() {
             role="dialog"
             aria-modal="true"
             aria-live="polite"
-            className={`w-full max-w-sm rounded-3xl border p-6 text-center transition-colors ${
-              darkMode
-                ? 'bg-slate-800 border-slate-700 text-slate-100 shadow-2xl'
-                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
-            }`}
+            style={softCardStyle}
+            className="w-full max-w-sm rounded-3xl border p-6 text-center transition-all"
           >
             <div
-              className={`w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center ${popupIconCls}`}
+              style={getAccentIconStyle(loadingPopup.accent)}
+              className="w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center"
             >
               <Loader2 size={28} className="animate-spin" />
             </div>
 
-            <h2 className="text-base font-extrabold">{loadingPopup.title}</h2>
+            <h2
+              style={{ color: primaryTextColor }}
+              className="text-base font-black"
+            >
+              {loadingPopup.title}
+            </h2>
             <p
-              className={`text-xs mt-1.5 leading-relaxed ${
-                darkMode ? 'text-slate-400' : 'text-slate-500'
-              }`}
+              style={{ color: mutedTextColor }}
+              className="text-xs mt-1.5 leading-relaxed"
             >
               {loadingPopup.subtitle}
             </p>

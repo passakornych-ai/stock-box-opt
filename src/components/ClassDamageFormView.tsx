@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import * as XLSX from 'xlsx'
 import {
@@ -354,6 +354,67 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
   const isDocReady = docCustomCode.trim().length > 0
   const isClassReady = isDocReady && (damageType === 'Class1' || damageType === 'Class2')
 
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
+
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? '0 4px 12px -6px rgba(2, 6, 23, 0.6)'
+      : '0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+  }
+
+  const softSurfaceStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(203, 213, 225, 0.85)',
+  }
+
+  const tableHeaderStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+    color: primaryTextColor,
+  }
+
+  const getFieldStyle = (locked = false): React.CSSProperties => ({
+    backgroundColor: locked
+      ? darkMode
+        ? 'rgba(15, 23, 42, 0.5)'
+        : '#f1f5f9'
+      : darkMode
+      ? '#0f172a'
+      : '#f8fafc',
+    color: locked ? mutedTextColor : primaryTextColor,
+    borderColor: locked
+      ? darkMode
+        ? 'rgba(148, 163, 184, 0.1)'
+        : 'rgba(203, 213, 225, 0.6)'
+      : darkMode
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(203, 213, 225, 0.88)',
+    boxShadow:
+      !locked && !darkMode
+        ? '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset'
+        : 'none',
+  })
+
   const fullDocNumber = useMemo(() => {
     const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-')
     if (!todaySuffix) {
@@ -389,11 +450,14 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     return list
   }, [products])
 
-  const resolveTypeFromPartName = (name: string): string => {
-    const key = normalizeLookupKey(name)
-    if (!key) return ''
-    return typeMapByPart.get(key) || ''
-  }
+  const resolveTypeFromPartName = useCallback(
+    (name: string): string => {
+      const key = normalizeLookupKey(name)
+      if (!key) return ''
+      return typeMapByPart.get(key) || ''
+    },
+    [typeMapByPart]
+  )
 
   const availableYears = useMemo(() => {
     const set = new Set<string>()
@@ -627,7 +691,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     remark,
   ])
 
-  const loadMasterProducts = async () => {
+  const loadMasterProducts = useCallback(async () => {
     setRefreshing(true)
     try {
       const { data, error } = await supabase
@@ -667,9 +731,9 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
     } finally {
       setRefreshing(false)
     }
-  }
+  }, [])
 
-  const loadSavedDamageRows = async () => {
+  const loadSavedDamageRows = useCallback(async () => {
     const { data, error } = await supabase
       .from('class_damage')
       .select(
@@ -688,13 +752,12 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         return firstDoc ? { [firstDoc]: true } : {}
       })
     }
-  }
+  }, [docPrefix])
 
   useEffect(() => {
     void loadMasterProducts()
     void loadSavedDamageRows()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category])
+  }, [loadMasterProducts, loadSavedDamageRows])
 
   const handleToggleSort = (col: SortColumn) => {
     if (sortColumn !== col) {
@@ -717,9 +780,9 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
       return <ArrowUpDown size={13} className="opacity-45 shrink-0" />
     }
     if (sortDirection === 'asc') {
-      return <ArrowUp size={13} className="text-sky-600 dark:text-sky-400 shrink-0" />
+      return <ArrowUp size={13} style={{ color: '#0284c7' }} className="shrink-0" />
     }
-    return <ArrowDown size={13} className="text-sky-600 dark:text-sky-400 shrink-0" />
+    return <ArrowDown size={13} style={{ color: '#0284c7' }} className="shrink-0" />
   }
 
   const toggleDocExpand = (docNo: string) => {
@@ -1284,19 +1347,6 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
   const totalQty = useMemo(() => items.length, [items])
 
-  const inputClass = (locked = false, uppercase = false) =>
-    `w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition ${
-      uppercase ? 'uppercase' : ''
-    } ${
-      locked
-        ? darkMode
-          ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
-          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-        : darkMode
-        ? 'bg-slate-900/80 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-        : 'bg-slate-50/80 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
-    }`
-
   const renderClassSelectorBox = () => {
     const options: Array<{ value: DamageClassType; label: string }> = [
       { value: '', label: '-- เลือก Class --' },
@@ -1306,29 +1356,37 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
     return (
       <div
-        className={`rounded-2xl border p-4 ${
+        style={
           !isDocReady
-            ? darkMode
-              ? 'border-slate-800 bg-slate-900/40 opacity-75'
-              : 'border-slate-200 bg-slate-50/80 opacity-75'
+            ? {
+                ...softSurfaceStyle,
+                opacity: 0.78,
+              }
             : isClassReady
-            ? darkMode
-              ? 'border-emerald-700/60 bg-emerald-950/20'
-              : 'border-emerald-200 bg-emerald-50/40'
-            : darkMode
-            ? 'border-amber-700/60 bg-amber-950/20'
-            : 'border-amber-200 bg-amber-50/50'
-        }`}
+            ? {
+                backgroundColor: darkMode
+                  ? 'rgba(16, 185, 129, 0.1)'
+                  : 'rgba(236, 253, 245, 0.75)',
+                borderColor: darkMode
+                  ? 'rgba(52, 211, 153, 0.35)'
+                  : 'rgba(167, 243, 208, 0.95)',
+              }
+            : {
+                backgroundColor: darkMode
+                  ? 'rgba(245, 158, 11, 0.1)'
+                  : 'rgba(255, 251, 235, 0.85)',
+                borderColor: darkMode
+                  ? 'rgba(251, 191, 36, 0.35)'
+                  : 'rgba(253, 230, 138, 0.95)',
+              }
+        }
+        className="rounded-2xl border p-4 transition-all"
       >
         <div className="mb-3">
-          <div className="block text-xs font-extrabold">
+          <div style={{ color: primaryTextColor }} className="block text-xs font-extrabold">
             2. Class (ประเภทความเสียหาย) <span className="text-rose-500">*</span>
           </div>
-          <p
-            className={`mt-0.5 text-[11px] ${
-              darkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}
-          >
+          <p style={{ color: mutedTextColor }} className="mt-0.5 text-[11px]">
             {!isDocReady
               ? 'กรุณากรอก เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
               : isClassReady
@@ -1340,11 +1398,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         <div
           role="radiogroup"
           aria-label="2. Class ประเภทความเสียหาย"
-          className={`grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl border p-2 ${
-            darkMode
-              ? 'border-slate-800 bg-slate-950/60'
-              : 'border-slate-200/90 bg-white'
-          }`}
+          style={softSurfaceStyle}
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-2xl border p-2"
         >
           {options.map((opt) => {
             const selected = damageType === opt.value
@@ -1356,31 +1411,56 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 aria-checked={selected}
                 disabled={!isDocReady}
                 onClick={() => handleDamageTypeSelect(opt.value)}
-                className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold transition ${
+                style={
                   !isDocReady
-                    ? 'text-slate-400 cursor-not-allowed opacity-60'
+                    ? {
+                        color: mutedTextColor,
+                        opacity: 0.6,
+                      }
                     : selected
                     ? opt.value === ''
-                      ? darkMode
-                        ? 'bg-slate-800 text-slate-100 ring-2 ring-slate-500 cursor-pointer'
-                        : 'bg-slate-100 text-slate-800 ring-2 ring-slate-400 cursor-pointer'
-                      : 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-500/30 cursor-pointer'
-                    : darkMode
-                    ? 'bg-slate-900/70 text-slate-300 hover:bg-slate-800 cursor-pointer'
-                    : 'bg-slate-50/70 text-slate-700 hover:bg-slate-100 cursor-pointer'
+                      ? {
+                          backgroundColor: darkMode ? '#1e293b' : '#e2e8f0',
+                          color: primaryTextColor,
+                          boxShadow: '0 0 0 2px rgba(148, 163, 184, 0.5)',
+                        }
+                      : {
+                          background:
+                            'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                          color: '#ffffff',
+                          boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                        }
+                    : {
+                        backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                        color: secondaryTextColor,
+                      }
+                }
+                className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold transition ${
+                  !isDocReady
+                    ? 'cursor-not-allowed'
+                    : 'hover:-translate-y-0.5 cursor-pointer'
                 }`}
               >
                 <span>{opt.label}</span>
                 <span
-                  className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                  style={
                     selected
                       ? opt.value === ''
-                        ? 'border-slate-600 bg-slate-600 text-white'
-                        : 'border-white bg-white text-emerald-700'
-                      : darkMode
-                      ? 'border-slate-600'
-                      : 'border-slate-300'
-                  }`}
+                        ? {
+                            backgroundColor: '#475569',
+                            borderColor: '#475569',
+                            color: '#ffffff',
+                          }
+                        : {
+                            backgroundColor: '#ffffff',
+                            borderColor: '#ffffff',
+                            color: '#047857',
+                          }
+                      : {
+                          borderColor: darkMode ? '#475569' : '#cbd5e1',
+                        }
+                  }
+                  className="flex h-4 w-4 items-center justify-center rounded-full border"
                 >
                   {selected && <Check size={11} strokeWidth={3} />}
                 </span>
@@ -1397,41 +1477,50 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
       const savedTotalQty = filteredSavedRows.reduce((acc, r) => acc + (r.qty || 1), 0)
       return (
         <section
-          className={`rounded-3xl border p-5 sm:p-7 transition-colors ${
-            darkMode
-              ? 'bg-slate-900/95 border-slate-800 shadow-xl'
-              : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
-          }`}
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-7 transition-all"
         >
-          <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-b border-slate-200/70 pb-4 dark:border-slate-700/70 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              <div
+                style={{
+                  backgroundColor: darkMode
+                    ? 'rgba(16, 185, 129, 0.18)'
+                    : '#d1fae5',
+                  color: darkMode ? '#6ee7b7' : '#047857',
+                }}
+                className="flex h-10 w-10 items-center justify-center rounded-2xl"
+              >
                 <CheckCircle2 size={18} />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-black tracking-tight">
-                    รายการที่บันทึกแล้ว · {category} ()
+                  <h2
+                    style={{ color: primaryTextColor }}
+                    className="text-base sm:text-lg font-extrabold tracking-tight"
+                  >
+                    รายการที่บันทึกแล้ว · {category}
                   </h2>
                   <span
-                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                      darkMode
-                        ? 'bg-slate-800 text-slate-200'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
+                    style={softSurfaceStyle}
+                    className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-extrabold"
                   >
                     {groupedSavedDocs.length} เอกสาร · {filteredSavedRows.length} รายการ
                   </span>
-                  <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <span
+                    style={{
+                      backgroundColor: darkMode
+                        ? 'rgba(16, 185, 129, 0.18)'
+                        : '#d1fae5',
+                      color: darkMode ? '#6ee7b7' : '#047857',
+                    }}
+                    className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                  >
                     รวม {savedTotalQty} QTY
                   </span>
                 </div>
-                <p
-                  className={`text-xs mt-0.5 ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  กดที่ "เลขที่เอกสาร" เพื่อดูข้างใน · กดหัวคอลัมน์เพื่อเรียงลำดับ · Export .xlsx แยก 2 ชีท (Class1, Class2)
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
+                  กดที่ &quot;เลขที่เอกสาร&quot; เพื่อดูข้างใน · กดหัวคอลัมน์เพื่อเรียงลำดับ · Export .xlsx แยก 2 ชีท (Class1, Class2)
                 </p>
               </div>
             </div>
@@ -1439,7 +1528,12 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
             <button
               type="button"
               onClick={() => setActiveTab('form')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
+              style={{
+                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                color: '#ffffff',
+                boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+              }}
+              className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
             >
               <ArrowLeft size={14} />
               <span>กลับไปทำรายการ</span>
@@ -1447,15 +1541,15 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           </div>
 
           <div
-            className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 ${
-              darkMode
-                ? 'border-slate-800 bg-slate-950/50'
-                : 'border-slate-200/80 bg-slate-50/80'
-            }`}
+            style={softSurfaceStyle}
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5"
           >
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-600 dark:text-slate-300 mr-1">
-                <Calendar size={14} className="text-sky-600 dark:text-sky-400" />
+              <span
+                style={{ color: secondaryTextColor }}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold mr-1"
+              >
+                <Calendar size={14} style={{ color: '#0284c7' }} />
                 <span>กรองตาม:</span>
               </span>
 
@@ -1466,22 +1560,31 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                   { id: 'month', label: 'รายเดือน' },
                   { id: 'year', label: 'รายปี' },
                 ] as Array<{ id: DateFilterMode; label: string }>
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setFilterMode(opt.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                    filterMode === opt.id
-                      ? 'bg-sky-600 text-white shadow-2xs'
-                      : darkMode
-                      ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              ).map((opt) => {
+                const active = filterMode === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFilterMode(opt.id)}
+                    style={
+                      active
+                        ? {
+                            background:
+                              'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                            color: '#ffffff',
+                            boxShadow: '0 4px 12px -4px rgba(2, 132, 199, 0.45)',
+                          }
+                        : softPillStyle
+                    }
+                    className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                      active ? '' : 'border hover:-translate-y-0.5'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1491,11 +1594,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                   value={filterDay}
                   onChange={(e) => setFilterDay(e.target.value)}
                   aria-label="เลือกวันที่"
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold outline-none ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-900 text-slate-100'
-                      : 'border-slate-200 bg-white text-slate-800'
-                  }`}
+                  style={getFieldStyle(false)}
+                  className="rounded-xl border px-3 py-1.5 text-xs font-bold outline-none focus:border-sky-400"
                 />
               )}
 
@@ -1505,11 +1605,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                   value={filterMonth}
                   onChange={(e) => setFilterMonth(e.target.value)}
                   aria-label="เลือกเดือน"
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold outline-none ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-900 text-slate-100'
-                      : 'border-slate-200 bg-white text-slate-800'
-                  }`}
+                  style={getFieldStyle(false)}
+                  className="rounded-xl border px-3 py-1.5 text-xs font-bold outline-none focus:border-sky-400"
                 />
               )}
 
@@ -1518,11 +1615,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                   value={filterYear}
                   onChange={(e) => setFilterYear(e.target.value)}
                   aria-label="เลือกปี"
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold outline-none cursor-pointer ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-900 text-slate-100'
-                      : 'border-slate-200 bg-white text-slate-800'
-                  }`}
+                  style={getFieldStyle(false)}
+                  className="rounded-xl border px-3 py-1.5 text-xs font-bold outline-none focus:border-sky-400 cursor-pointer"
                 >
                   {availableYears.map((yr) => (
                     <option key={yr} value={yr}>
@@ -1539,11 +1633,16 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                     setSortColumn(null)
                     setSortDirection('none')
                   }}
-                  className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-                    darkMode
-                      ? 'border-sky-800 bg-sky-950/60 text-sky-300 hover:bg-sky-900/60'
-                      : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
-                  }`}
+                  style={{
+                    backgroundColor: darkMode
+                      ? 'rgba(14, 165, 233, 0.16)'
+                      : '#e0f2fe',
+                    color: darkMode ? '#7dd3fc' : '#0369a1',
+                    borderColor: darkMode
+                      ? 'rgba(56, 189, 248, 0.3)'
+                      : 'rgba(186, 230, 253, 0.9)',
+                  }}
+                  className="rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer"
                 >
                   รีเซ็ตการเรียง
                 </button>
@@ -1553,11 +1652,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 <button
                   type="button"
                   onClick={() => setFilterMode('all')}
-                  className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
-                  }`}
+                  style={softPillStyle}
+                  className="rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer"
                 >
                   ล้างตัวกรอง
                 </button>
@@ -1567,11 +1663,11 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
           {groupedSavedDocs.length === 0 ? (
             <div
-              className={`mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold ${
-                darkMode
-                  ? 'border-slate-800 bg-slate-950/40 text-slate-400'
-                  : 'border-slate-200 bg-slate-50/60 text-slate-500'
-              }`}
+              style={{
+                ...softSurfaceStyle,
+                color: mutedTextColor,
+              }}
+              className="mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold"
             >
               ไม่พบรายการของ {category} ตามช่วง วัน/เดือน/ปี ที่เลือก
             </div>
@@ -1582,11 +1678,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 return (
                   <div
                     key={group.docNo}
-                    className={`rounded-2xl border overflow-hidden transition-colors ${
-                      darkMode
-                        ? 'border-slate-800 bg-slate-950/40'
-                        : 'border-slate-200/90 bg-slate-50/50'
-                    }`}
+                    style={softSurfaceStyle}
+                    className="rounded-2xl border overflow-hidden transition-all"
                   >
                     <div
                       role="button"
@@ -1599,36 +1692,49 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         }
                       }}
                       className={`w-full flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left transition cursor-pointer ${
-                        darkMode
-                          ? 'bg-slate-800/80 hover:bg-slate-800 text-slate-100'
-                          : 'bg-slate-50 hover:bg-slate-100/90 text-slate-800'
+                        darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-slate-100/80'
                       }`}
                     >
                       <div className="flex flex-wrap items-center gap-2.5">
                         {isOpen ? (
                           <ChevronDown size={17} className="text-rose-500 shrink-0" />
                         ) : (
-                          <ChevronRight size={17} className="text-slate-400 shrink-0" />
+                          <ChevronRight
+                            size={17}
+                            style={{ color: mutedTextColor }}
+                            className="shrink-0"
+                          />
                         )}
-                        <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
+                        <span
+                          style={{ color: mutedTextColor }}
+                          className="text-xs font-extrabold"
+                        >
                           เลขที่เอกสาร:
                         </span>
-                        <span className="font-mono text-sm font-black text-purple-700 dark:text-purple-300">
+                        <span
+                          style={{ color: darkMode ? '#d8b4fe' : '#7e22ce' }}
+                          className="font-mono text-sm font-black"
+                        >
                           {group.docNo}
                         </span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                            darkMode
-                              ? 'bg-slate-900 text-slate-200'
-                              : 'bg-white text-slate-700 border border-slate-200/80'
-                          }`}
+                          style={softPillStyle}
+                          className="rounded-full border px-2.5 py-0.5 text-xs font-extrabold"
                         >
                           {group.rows.length} รายการ
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                        <span
+                          style={{
+                            backgroundColor: darkMode
+                              ? 'rgba(16, 185, 129, 0.18)'
+                              : '#d1fae5',
+                            color: darkMode ? '#6ee7b7' : '#047857',
+                          }}
+                          className="rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                        >
                           {group.totalQty} QTY
                         </span>
 
@@ -1638,137 +1744,163 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                             onClick={(e) =>
                               handleExportGroupXlsx(e, group.docNo, group.rows)
                             }
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition cursor-pointer"
+                            style={{
+                              background:
+                                'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                              color: '#ffffff',
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold shadow-2xs hover:-translate-y-0.5 transition cursor-pointer"
                           >
                             <Download size={13} />
                             <span>Export .xlsx</span>
                           </button>
                         )}
 
-                        <span className="text-xs font-extrabold text-sky-600 dark:text-sky-400">
+                        <span
+                          style={{ color: darkMode ? '#7dd3fc' : '#0284c7' }}
+                          className="text-xs font-extrabold"
+                        >
                           {isOpen ? 'ซ่อน' : 'กดดูข้างใน'}
                         </span>
                       </div>
                     </div>
 
                     {isOpen && (
-                      <div className="overflow-x-auto border-t border-slate-200/80 dark:border-slate-800">
+                      <div
+                        style={{
+                          borderColor: darkMode
+                            ? 'rgba(148, 163, 184, 0.14)'
+                            : 'rgba(203, 213, 225, 0.75)',
+                        }}
+                        className="overflow-x-auto border-t"
+                      >
                         <table className="w-full text-left text-xs sm:text-sm">
-                          <thead
-                            className={
-                              darkMode
-                                ? 'bg-slate-900 text-slate-300'
-                                : 'bg-white text-slate-700'
-                            }
-                          >
-                            <tr>
-                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                          <thead style={tableHeaderStyle}>
+                            <tr className="text-[11px] font-extrabold uppercase tracking-wider">
+                              <th className="px-3.5 py-2.5 whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSort('order_number')}
-                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 font-extrabold hover:opacity-80 cursor-pointer"
                                 >
                                   <span>Order_Number</span>
                                   {renderSortIcon('order_number')}
                                 </button>
                               </th>
-                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                              <th className="px-3.5 py-2.5 whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSort('service_tag')}
-                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 font-extrabold hover:opacity-80 cursor-pointer"
                                 >
                                   <span>Service_Tag</span>
                                   {renderSortIcon('service_tag')}
                                 </button>
                               </th>
-                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                              <th className="px-3.5 py-2.5 whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSort('part_name')}
-                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 font-extrabold hover:opacity-80 cursor-pointer"
                                 >
                                   <span>Part Name</span>
                                   {renderSortIcon('part_name')}
                                 </button>
                               </th>
-                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                              <th className="px-3.5 py-2.5 whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSort('type_carton')}
-                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 font-extrabold hover:opacity-80 cursor-pointer"
                                 >
                                   <span>Type</span>
                                   {renderSortIcon('type_carton')}
                                 </button>
                               </th>
-                              <th className="px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap">
+                              <th className="px-3.5 py-2.5 text-center whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSort('qty')}
-                                  className="inline-flex items-center justify-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                  className="inline-flex items-center justify-center gap-1.5 font-extrabold hover:opacity-80 cursor-pointer"
                                 >
                                   <span>QTY</span>
                                   {renderSortIcon('qty')}
                                 </button>
                               </th>
-                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                              <th className="px-3.5 py-2.5 whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSort('remark')}
-                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 font-extrabold hover:opacity-80 cursor-pointer"
                                 >
                                   <span>Remark</span>
                                   {renderSortIcon('remark')}
                                 </button>
                               </th>
-                              <th className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
+                              <th className="px-3.5 py-2.5 whitespace-nowrap">
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSort('status')}
-                                  className="inline-flex items-center gap-1.5 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 font-extrabold hover:opacity-80 cursor-pointer"
                                 >
                                   <span>สถานะ</span>
                                   {renderSortIcon('status')}
                                 </button>
                               </th>
                               <th
-                                className={`sticky right-0 z-10 px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap border-l ${
-                                  darkMode
-                                    ? 'bg-slate-900 text-slate-200 border-slate-800 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
-                                    : 'bg-white text-slate-700 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
-                                }`}
+                                style={{
+                                  ...tableHeaderStyle,
+                                  borderColor: darkMode
+                                    ? 'rgba(148, 163, 184, 0.14)'
+                                    : 'rgba(203, 213, 225, 0.75)',
+                                }}
+                                className="sticky right-0 z-10 px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap border-l"
                               >
                                 จัดการ
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                          <tbody
+                            style={{
+                              borderColor: darkMode
+                                ? 'rgba(148, 163, 184, 0.12)'
+                                : 'rgba(226, 232, 240, 0.85)',
+                            }}
+                            className="divide-y"
+                          >
                             {group.rows.map((row) => {
-                              const classLabel = normalizeClassLabel(row.status, row.remark)
+                              const classLabel = normalizeClassLabel(
+                                row.status,
+                                row.remark
+                              )
                               const remarkDisplay = formatRemarkDash(row.remark)
                               return (
                                 <tr
                                   key={row.id}
-                                  className={`group ${
+                                  style={{
+                                    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                                  }}
+                                  className={`group transition-colors ${
                                     darkMode
-                                      ? 'bg-slate-900/70 hover:bg-slate-800/50 transition-colors'
-                                      : 'bg-white hover:bg-slate-50/80 transition-colors'
+                                      ? 'hover:bg-slate-800/70'
+                                      : 'hover:bg-sky-50/40'
                                   }`}
                                 >
                                   <td className="px-3.5 py-2.5 font-mono font-semibold whitespace-nowrap">
                                     {row.order_number || '-'}
                                   </td>
-                                  <td className="px-3.5 py-2.5 font-mono font-semibold uppercase whitespace-nowrap">
-                                    {row.service_tag ? row.service_tag.toUpperCase() : '-'}
+                                  <td className="px-3.5 py-2.5 font-mono font-bold uppercase whitespace-nowrap">
+                                    {row.service_tag
+                                      ? row.service_tag.toUpperCase()
+                                      : '-'}
                                   </td>
-                                  <td className="px-3.5 py-2.5 font-bold whitespace-nowrap">
+                                  <td className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
                                     {row.part_name || '-'}
                                   </td>
                                   <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
                                     {row.type_carton || '-'}
                                   </td>
-                                  <td className="px-3.5 py-2.5 text-center font-extrabold whitespace-nowrap">
+                                  <td className="px-3.5 py-2.5 text-center font-black tabular-nums whitespace-nowrap">
                                     {row.qty ?? 1}
                                   </td>
                                   <td className="px-3.5 py-2.5 whitespace-nowrap">
@@ -1776,21 +1908,36 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                                   </td>
                                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                                     <span
-                                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                                      style={
                                         classLabel === 'Class1'
-                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                          : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                      }`}
+                                          ? {
+                                              backgroundColor: darkMode
+                                                ? 'rgba(16, 185, 129, 0.18)'
+                                                : '#d1fae5',
+                                              color: darkMode ? '#6ee7b7' : '#047857',
+                                            }
+                                          : {
+                                              backgroundColor: darkMode
+                                                ? 'rgba(14, 165, 233, 0.18)'
+                                                : '#e0f2fe',
+                                              color: darkMode ? '#7dd3fc' : '#0369a1',
+                                            }
+                                      }
+                                      className="inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold"
                                     >
                                       {classLabel}
                                     </span>
                                   </td>
                                   <td
-                                    className={`sticky right-0 z-10 px-3.5 py-2.5 text-center whitespace-nowrap border-l transition-colors ${
-                                      darkMode
-                                        ? 'bg-slate-900 group-hover:bg-slate-800 border-slate-800 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
-                                        : 'bg-white group-hover:bg-slate-50 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
-                                    }`}
+                                    style={{
+                                      backgroundColor: darkMode
+                                        ? '#1e293b'
+                                        : '#ffffff',
+                                      borderColor: darkMode
+                                        ? 'rgba(148, 163, 184, 0.14)'
+                                        : 'rgba(203, 213, 225, 0.75)',
+                                    }}
+                                    className="sticky right-0 z-10 px-3.5 py-2.5 text-center whitespace-nowrap border-l"
                                   >
                                     <div className="inline-flex items-center justify-center gap-1">
                                       <button
@@ -1798,7 +1945,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                                         onClick={() => handleOpenEditSavedRow(row)}
                                         aria-label="แก้ไขรายการ"
                                         title="แก้ไขรายการ"
-                                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
+                                        className="inline-flex items-center justify-center rounded-xl p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
                                       >
                                         <Pencil size={15} />
                                       </button>
@@ -1807,7 +1954,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                                         onClick={() => setDeletingSavedRow(row)}
                                         aria-label="ลบรายการ"
                                         title="ลบรายการ"
-                                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                                        className="inline-flex items-center justify-center rounded-xl p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
                                       >
                                         <Trash2 size={15} />
                                       </button>
@@ -1831,40 +1978,49 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
     return (
       <section
-        className={`rounded-3xl border p-5 sm:p-7 transition-colors ${
-          darkMode
-            ? 'bg-slate-900/95 border-slate-800 shadow-xl'
-            : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
-        }`}
+        style={softCardStyle}
+        className="rounded-3xl border p-5 sm:p-7 transition-all"
       >
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-b border-slate-200/70 pb-4 dark:border-slate-700/70 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
+            <div
+              style={{
+                backgroundColor: darkMode
+                  ? 'rgba(244, 63, 94, 0.18)'
+                  : '#ffe4e6',
+                color: darkMode ? '#fda4af' : '#be123c',
+              }}
+              className="flex h-10 w-10 items-center justify-center rounded-2xl"
+            >
               <Layers size={18} />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight">
+                <h2
+                  style={{ color: primaryTextColor }}
+                  className="text-base sm:text-lg font-extrabold tracking-tight"
+                >
                   รายการรอส่ง · {category}
                 </h2>
                 <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                    darkMode
-                      ? 'bg-slate-800 text-slate-200'
-                      : 'bg-slate-100 text-slate-700'
-                  }`}
+                  style={softSurfaceStyle}
+                  className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-extrabold"
                 >
                   {items.length} รายการ
                 </span>
-                <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                <span
+                  style={{
+                    backgroundColor: darkMode
+                      ? 'rgba(16, 185, 129, 0.18)'
+                      : '#d1fae5',
+                    color: darkMode ? '#6ee7b7' : '#047857',
+                  }}
+                  className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                >
                   รวม {totalQty} QTY
                 </span>
               </div>
-              <p
-                className={`text-xs mt-0.5 ${
-                  darkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
-              >
+              <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
                 เก็บงานค้างให้อัตโนมัติแม้ปิดหรือออกจากแอป · กดบันทึกรายการแล้วใช้งานต่อได้ทันที
               </p>
             </div>
@@ -1876,7 +2032,13 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 type="button"
                 onClick={() => void handleSaveAll()}
                 disabled={submitting}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
+                style={{
+                  background:
+                    'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                }}
+                className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <Save size={14} />
                 <span>
@@ -1891,105 +2053,110 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
 
         {items.length === 0 ? (
           <div
-            className={`mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold ${
-              darkMode
-                ? 'border-slate-800 bg-slate-950/40 text-slate-400'
-                : 'border-slate-200 bg-slate-50/60 text-slate-500'
-            }`}
+            style={{
+              ...softSurfaceStyle,
+              color: mutedTextColor,
+            }}
+            className="mt-4 rounded-2xl border border-dashed py-10 px-4 text-center text-xs sm:text-sm font-bold"
           >
             ยังไม่มีรายการรอส่ง ({category}) — กรอก เลขที่เอกสาร แล้วเลือก Class และกรอก Order_Number → Service_Tag → Part Name
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+          <div
+            style={{
+              borderColor: darkMode
+                ? 'rgba(148, 163, 184, 0.16)'
+                : 'rgba(203, 213, 225, 0.75)',
+            }}
+            className="mt-4 overflow-x-auto rounded-2xl border"
+          >
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead
-                className={
-                  darkMode
-                    ? 'bg-slate-800/95 text-slate-300'
-                    : 'bg-slate-50 text-slate-700'
-                }
-              >
-                <tr>
-                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    เลขที่เอกสาร
-                  </th>
-                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    Class
-                  </th>
-                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    Order_Number
-                  </th>
-                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    Service_Tag
-                  </th>
-                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    Part Name
-                  </th>
-                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    Type
-                  </th>
-                  <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
-                    QTY
-                  </th>
-                  <th className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                    Remark
-                  </th>
+              <thead style={tableHeaderStyle}>
+                <tr className="text-[11px] font-extrabold uppercase tracking-wider">
+                  <th className="px-3.5 py-3 whitespace-nowrap">เลขที่เอกสาร</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Class</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Order_Number</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Service_Tag</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Part Name</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Type</th>
+                  <th className="px-3.5 py-3 text-center whitespace-nowrap">QTY</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Remark</th>
                   <th
-                    className={`sticky right-0 z-10 px-3.5 py-3 font-extrabold text-center whitespace-nowrap border-l ${
-                      darkMode
-                        ? 'bg-slate-800 text-slate-200 border-slate-700 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
-                    }`}
+                    style={{
+                      ...tableHeaderStyle,
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.14)'
+                        : 'rgba(203, 213, 225, 0.75)',
+                    }}
+                    className="sticky right-0 z-10 px-3.5 py-3 font-extrabold text-center whitespace-nowrap border-l"
                   >
                     จัดการ
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+              <tbody
+                style={{
+                  borderColor: darkMode
+                    ? 'rgba(148, 163, 184, 0.12)'
+                    : 'rgba(226, 232, 240, 0.85)',
+                }}
+                className="divide-y"
+              >
                 {items.map((row) => {
                   const displayType =
                     row.type || resolveTypeFromPartName(row.partName) || '-'
                   return (
                     <tr
                       key={row.id}
-                      className={`group ${
-                        darkMode
-                          ? 'bg-slate-900/95 hover:bg-slate-800/60 transition-colors'
-                          : 'bg-white hover:bg-slate-50/90 transition-colors'
+                      style={{
+                        backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                      }}
+                      className={`group transition-colors ${
+                        darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-sky-50/40'
                       }`}
                     >
-                      <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
                         {row.docNo}
                       </td>
                       <td className="px-3.5 py-3 whitespace-nowrap">
-                        <span className="inline-flex rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold text-rose-600 dark:text-rose-300">
+                        <span
+                          style={{
+                            backgroundColor: darkMode
+                              ? 'rgba(244, 63, 94, 0.18)'
+                              : '#ffe4e6',
+                            color: darkMode ? '#fda4af' : '#be123c',
+                          }}
+                          className="inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                        >
                           {row.damageType}
                         </span>
                       </td>
                       <td className="px-3.5 py-3 font-mono font-semibold whitespace-nowrap">
                         {row.orderNumber || '-'}
                       </td>
-                      <td className="px-3.5 py-3 font-mono font-semibold uppercase whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-mono font-bold uppercase whitespace-nowrap">
                         {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
                       </td>
-                      <td className="px-3.5 py-3 font-bold whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-extrabold whitespace-nowrap">
                         {row.partName}
                       </td>
                       <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
                         {displayType}
                       </td>
-                      <td className="px-3.5 py-3 text-center font-extrabold whitespace-nowrap">
+                      <td className="px-3.5 py-3 text-center font-black tabular-nums whitespace-nowrap">
                         {row.qty}
                       </td>
                       <td className="px-3.5 py-3 whitespace-nowrap">
                         {formatRemarkDash(row.remark)}
                       </td>
                       <td
-                        className={`sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l transition-colors ${
-                          darkMode
-                            ? 'bg-slate-900 group-hover:bg-slate-800 border-slate-800 shadow-[-8px_0_12px_-6px_rgba(2,6,23,0.75)]'
-                            : 'bg-white group-hover:bg-slate-50 border-slate-200/80 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
-                        }`}
+                        style={{
+                          backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                          borderColor: darkMode
+                            ? 'rgba(148, 163, 184, 0.14)'
+                            : 'rgba(203, 213, 225, 0.75)',
+                        }}
+                        className="sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l"
                       >
                         <div className="inline-flex items-center justify-center gap-1">
                           <button
@@ -1997,7 +2164,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                             onClick={() => handleOpenEditItem(row)}
                             aria-label="แก้ไขรายการ"
                             title="แก้ไขรายการ"
-                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
+                            className="inline-flex items-center justify-center rounded-xl p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 cursor-pointer"
                           >
                             <Pencil size={15} />
                           </button>
@@ -2006,7 +2173,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                             onClick={() => handleRemoveItem(row.id)}
                             aria-label="ลบรายการ"
                             title="ลบรายการ"
-                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                            className="inline-flex items-center justify-center rounded-xl p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -2026,12 +2193,18 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
   return (
     <div
       style={{
-        transform: orientationAngle !== 0 ? `rotate(${-orientationAngle}deg)` : undefined,
+        transform:
+          orientationAngle !== 0
+            ? `rotate(${-orientationAngle}deg)`
+            : undefined,
         transformOrigin: 'center center',
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.11) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(244, 63, 94, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(254, 205, 211, 0.35) 0px, transparent 48%)',
+        color: primaryTextColor,
       }}
-      className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-slate-950 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
-      }`}
+      className="min-h-screen transition-colors"
     >
       {editingItem && (
         <div
@@ -2041,19 +2214,17 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
         >
           <div
-            className={`w-full max-w-lg rounded-3xl border p-6 transition-colors ${
-              darkMode
-                ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-2xl'
-                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
-            }`}
+            style={softCardStyle}
+            className="w-full max-w-lg rounded-3xl border p-6 transition-all"
           >
-            <div className="flex items-center justify-between border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
-              <h3 className="text-base font-black">แก้ไขรายการรอส่ง</h3>
+            <div className="flex items-center justify-between border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
+              <h3 className="text-base font-extrabold">แก้ไขรายการรอส่ง</h3>
               <button
                 type="button"
                 onClick={() => setEditingItem(null)}
                 aria-label="ปิดหน้าต่างแก้ไข"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 cursor-pointer"
+                style={{ color: mutedTextColor }}
+                className="rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -2071,7 +2242,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         damageType: e.target.value as 'Class1' | 'Class2',
                       })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
                   >
                     <option value="Class1">Class1</option>
                     <option value="Class2">Class2</option>
@@ -2094,7 +2266,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         orderNumber: sanitizeDigitsOnly(e.target.value, 20),
                       })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -2114,7 +2287,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         serviceTag: sanitizeServiceTag7(e.target.value),
                       })
                     }
-                    className={inputClass(false, true)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400"
                   />
                 </div>
 
@@ -2135,7 +2309,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         type: syncedType || editingItem.type,
                       })
                     }}
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -2151,7 +2326,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                     onChange={(e) =>
                       setEditingItem({ ...editingItem, type: e.target.value })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
                   />
                 </div>
 
@@ -2163,7 +2339,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                     onChange={(e) =>
                       setEditingItem({ ...editingItem, remark: e.target.value })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -2172,17 +2349,20 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 <button
                   type="button"
                   onClick={() => setEditingItem(null)}
-                  className={`rounded-xl border px-4 py-2 text-xs font-bold cursor-pointer ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-800 text-slate-200'
-                      : 'border-slate-200 bg-slate-50 text-slate-700'
-                  }`}
+                  style={softPillStyle}
+                  className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                  }}
+                  className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
                 >
                   บันทึกการแก้ไข
                 </button>
@@ -2200,16 +2380,18 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
         >
           <div
-            className={`w-full max-w-lg rounded-3xl border p-6 transition-colors ${
-              darkMode
-                ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-2xl'
-                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
-            }`}
+            style={softCardStyle}
+            className="w-full max-w-lg rounded-3xl border p-6 transition-all"
           >
-            <div className="flex items-center justify-between border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
+            <div className="flex items-center justify-between border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
               <div>
-                <h3 className="text-base font-black">แก้ไขรายการที่บันทึกแล้ว</h3>
-                <p className="text-xs font-mono text-purple-600 dark:text-purple-300 mt-0.5">
+                <h3 className="text-base font-extrabold">
+                  แก้ไขรายการที่บันทึกแล้ว
+                </h3>
+                <p
+                  style={{ color: darkMode ? '#d8b4fe' : '#7e22ce' }}
+                  className="text-xs font-mono font-bold mt-0.5"
+                >
                   {editingSavedRow.docNo}
                 </p>
               </div>
@@ -2217,7 +2399,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 type="button"
                 onClick={() => setEditingSavedRow(null)}
                 aria-label="ปิดหน้าต่างแก้ไข"
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 cursor-pointer"
+                style={{ color: mutedTextColor }}
+                className="rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -2237,7 +2420,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         damageType: e.target.value as 'Class1' | 'Class2',
                       })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
                   >
                     <option value="Class1">Class1</option>
                     <option value="Class2">Class2</option>
@@ -2260,7 +2444,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         orderNumber: sanitizeDigitsOnly(e.target.value, 20),
                       })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -2280,7 +2465,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         serviceTag: sanitizeServiceTag7(e.target.value),
                       })
                     }
-                    className={inputClass(false, true)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400"
                   />
                 </div>
 
@@ -2301,7 +2487,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         type: syncedType || editingSavedRow.type,
                       })
                     }}
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -2313,9 +2500,13 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                     type="text"
                     value={editingSavedRow.type}
                     onChange={(e) =>
-                      setEditingSavedRow({ ...editingSavedRow, type: e.target.value })
+                      setEditingSavedRow({
+                        ...editingSavedRow,
+                        type: e.target.value,
+                      })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
                   />
                 </div>
 
@@ -2330,7 +2521,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         remark: e.target.value,
                       })
                     }
-                    className={inputClass(false)}
+                    style={getFieldStyle(false)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -2339,18 +2531,21 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 <button
                   type="button"
                   onClick={() => setEditingSavedRow(null)}
-                  className={`rounded-xl border px-4 py-2 text-xs font-bold cursor-pointer ${
-                    darkMode
-                      ? 'border-slate-700 bg-slate-800 text-slate-200'
-                      : 'border-slate-200 bg-slate-50 text-slate-700'
-                  }`}
+                  style={softPillStyle}
+                  className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={updatingSaved}
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                  }}
+                  className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-60"
                 >
                   {updatingSaved ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}
                 </button>
@@ -2368,18 +2563,20 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
         >
           <div
-            className={`w-full max-w-md rounded-3xl border p-6 transition-colors ${
-              darkMode
-                ? 'bg-slate-900 border-slate-800 text-slate-100 shadow-2xl'
-                : 'bg-white border-slate-200 text-slate-800 shadow-2xl'
-            }`}
+            style={softCardStyle}
+            className="w-full max-w-md rounded-3xl border p-6 transition-all"
           >
-            <h3 className="text-base font-black text-rose-600 dark:text-rose-400">
+            <h3 className="text-base font-extrabold text-rose-600 dark:text-rose-400">
               ยืนยันการลบรายการ
             </h3>
-            <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+            <p
+              style={{ color: secondaryTextColor }}
+              className="mt-2 text-xs sm:text-sm"
+            >
               ต้องการลบรายการ{' '}
-              <span className="font-extrabold">{deletingSavedRow.part_name || '-'}</span>{' '}
+              <span className="font-extrabold">
+                {deletingSavedRow.part_name || '-'}
+              </span>{' '}
               (Service Tag:{' '}
               <span className="font-mono font-bold">
                 {(deletingSavedRow.service_tag || '-').toUpperCase()}
@@ -2390,11 +2587,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               <button
                 type="button"
                 onClick={() => setDeletingSavedRow(null)}
-                className={`rounded-xl border px-4 py-2 text-xs font-bold cursor-pointer ${
-                  darkMode
-                    ? 'border-slate-700 bg-slate-800 text-slate-200'
-                    : 'border-slate-200 bg-slate-50 text-slate-700'
-                }`}
+                style={softPillStyle}
+                className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
               >
                 ยกเลิก
               </button>
@@ -2402,7 +2596,13 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 type="button"
                 disabled={deletingSaved}
                 onClick={() => void handleConfirmDeleteSavedRow()}
-                className="rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60"
+                style={{
+                  background:
+                    'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 6px 14px -6px rgba(225, 29, 72, 0.5)',
+                }}
+                className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-60"
               >
                 {deletingSaved ? 'กำลังลบ...' : 'ยืนยันลบ'}
               </button>
@@ -2416,11 +2616,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           <button
             type="button"
             onClick={() => router.push('/form/center')}
-            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-              darkMode
-                ? 'border-slate-700 bg-slate-900/90 text-slate-100 hover:bg-slate-800 shadow-xs'
-                : 'border-slate-200/90 bg-white text-slate-800 hover:bg-slate-50 shadow-2xs'
-            }`}
+            style={softPillStyle}
+            className="inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
           >
             <ArrowLeft size={16} />
             <span>กลับหน้า Form Center</span>
@@ -2429,13 +2626,15 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
           <button
             type="button"
             onClick={() => setSavedDarkMode(!darkMode)}
-            aria-label={darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+            aria-label={
+              darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'
+            }
             title={darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl border transition cursor-pointer ${
-              darkMode
-                ? 'border-slate-700 bg-slate-900/90 text-amber-300 hover:bg-slate-800 shadow-xs'
-                : 'border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs'
-            }`}
+            style={{
+              ...softPillStyle,
+              color: darkMode ? '#fbbf24' : secondaryTextColor,
+            }}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border hover:-translate-y-0.5 transition cursor-pointer"
           >
             {darkMode ? <Sun size={18} /> : <Moon size={18} />}
           </button>
@@ -2449,18 +2648,24 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                 void loadSavedDamageRows()
                 setActiveTab('list')
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+              style={
                 activeTab === 'list'
-                  ? 'border-rose-500 bg-rose-600 text-white shadow-xs'
-                  : darkMode
-                  ? 'border-rose-500/50 bg-slate-900 text-slate-100 hover:bg-slate-800'
-                  : 'border-rose-400 bg-white text-slate-800 hover:bg-rose-50/60'
+                  ? {
+                      background:
+                        'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+                      color: '#ffffff',
+                      boxShadow: '0 6px 14px -6px rgba(225, 29, 72, 0.45)',
+                    }
+                  : softPillStyle
+              }
+              className={`inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+                activeTab === 'list' ? '' : 'hover:-translate-y-0.5'
               }`}
             >
               <Layers size={14} />
               <span>รายการ</span>
               {items.length > 0 && (
-                <span className="rounded-full bg-rose-500/20 px-1.5 py-0.2 text-[11px] font-black">
+                <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[11px] font-black">
                   {items.length}
                 </span>
               )}
@@ -2469,12 +2674,18 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
             <button
               type="button"
               onClick={() => setActiveTab('form')}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+              style={
                 activeTab === 'form'
-                  ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                  : darkMode
-                  ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? {
+                      background:
+                        'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                      color: '#ffffff',
+                      boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.45)',
+                    }
+                  : softPillStyle
+              }
+              className={`inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+                activeTab === 'form' ? '' : 'hover:-translate-y-0.5'
               }`}
             >
               <Plus size={14} />
@@ -2493,7 +2704,12 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
               void loadMasterProducts()
               void loadSavedDamageRows()
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-extrabold text-white transition cursor-pointer"
+            style={{
+              background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+              color: '#ffffff',
+              boxShadow: '0 6px 14px -6px rgba(2, 132, 199, 0.45)',
+            }}
+            className="inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
           >
             <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
             <span>รีเฟรช ({partNameOptions.length})</span>
@@ -2503,11 +2719,28 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         {feedback && (
           <div
             role="alert"
-            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs sm:text-sm font-bold ${
+            style={
               feedback.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200'
-                : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200'
-            }`}
+                ? {
+                    backgroundColor: darkMode
+                      ? 'rgba(16, 185, 129, 0.16)'
+                      : '#ecfdf5',
+                    color: darkMode ? '#6ee7b7' : '#065f46',
+                    borderColor: darkMode
+                      ? 'rgba(52, 211, 153, 0.3)'
+                      : 'rgba(167, 243, 208, 0.9)',
+                  }
+                : {
+                    backgroundColor: darkMode
+                      ? 'rgba(244, 63, 94, 0.16)'
+                      : '#fff1f2',
+                    color: darkMode ? '#fda4af' : '#9f1239',
+                    borderColor: darkMode
+                      ? 'rgba(251, 113, 133, 0.3)'
+                      : 'rgba(254, 205, 211, 0.9)',
+                  }
+            }
+            className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs sm:text-sm font-bold"
           >
             <div className="flex items-center gap-2">
               {feedback.type === 'success' ? (
@@ -2530,27 +2763,49 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         {activeTab === 'form' ? (
           <>
             <section
-              className={`rounded-3xl border p-6 sm:p-8 transition-colors ${
-                darkMode
-                  ? 'bg-slate-900/95 border-slate-800 shadow-xl'
-                  : 'bg-white border-slate-200/80 shadow-[0_12px_35px_rgb(15,23,42,0.05)]'
-              }`}
+              style={softCardStyle}
+              className="rounded-3xl border p-6 sm:p-8 transition-all"
             >
-              <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 dark:border-slate-800 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-col gap-4 border-b border-slate-200/70 pb-5 dark:border-slate-700/70 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-300">
+                  <div
+                    style={{
+                      backgroundColor: darkMode
+                        ? 'rgba(244, 63, 94, 0.18)'
+                        : '#ffe4e6',
+                      color: darkMode ? '#fda4af' : '#be123c',
+                    }}
+                    className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+                  >
                     <AlertTriangle size={20} />
                   </div>
                   <div>
-                    <h1 className="text-lg sm:text-xl font-black tracking-tight">
+                    <h1
+                      style={{ color: primaryTextColor }}
+                      className="text-lg sm:text-xl font-extrabold tracking-tight"
+                    >
                       บันทึกกล่องเสียหาย (Class Damage · {category})
                     </h1>
 
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-extrabold text-purple-700 dark:text-purple-300">
+                      <span
+                        style={{ color: darkMode ? '#d8b4fe' : '#7e22ce' }}
+                        className="font-extrabold"
+                      >
                         เลขที่เอกสาร *:
                       </span>
-                      <div className="inline-flex items-center rounded-xl border-2 border-purple-500 bg-purple-50/70 px-2.5 py-1 font-mono text-xs font-extrabold text-purple-900 dark:bg-purple-950/50 dark:text-purple-200">
+                      <div
+                        style={{
+                          backgroundColor: darkMode
+                            ? 'rgba(126, 34, 206, 0.18)'
+                            : '#faf5ff',
+                          borderColor: darkMode
+                            ? 'rgba(192, 132, 252, 0.65)'
+                            : '#a855f7',
+                          color: darkMode ? '#e9d5ff' : '#581c87',
+                        }}
+                        className="inline-flex items-center rounded-xl border-2 px-2.5 py-1 font-mono text-xs font-extrabold"
+                      >
                         <span>{docPrefix}</span>
                         <input
                           ref={docCodeInputRef}
@@ -2560,18 +2815,27 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                           onKeyDown={handleDocCodeKeyDown}
                           placeholder="กรอกเอง"
                           aria-label="Step 1 กรอกเลขที่เอกสาร"
-                          className="w-24 bg-transparent px-1 text-center font-mono text-xs font-extrabold text-purple-700 placeholder:text-purple-400 outline-none dark:text-purple-300"
+                          style={{ color: darkMode ? '#f3e8ff' : '#6b21a8' }}
+                          className="w-24 bg-transparent px-1 text-center font-mono text-xs font-extrabold outline-none"
                         />
                         <span>-{todaySuffix || 'YYYYMMDD'}</span>
                       </div>
-                      <span className="text-[11px] text-slate-400">
+                      <span style={{ color: mutedTextColor }} className="text-[11px]">
                         {docTimestamp} · {fullDocNumber}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <span className="inline-flex self-start items-center rounded-full bg-rose-500/15 px-3 py-1 text-[11px] font-extrabold tracking-wide text-rose-600 dark:text-rose-300">
+                <span
+                  style={{
+                    backgroundColor: darkMode
+                      ? 'rgba(244, 63, 94, 0.18)'
+                      : '#ffe4e6',
+                    color: darkMode ? '#fda4af' : '#be123c',
+                  }}
+                  className="inline-flex self-start items-center rounded-full px-3 py-1 text-[11px] font-extrabold tracking-wide"
+                >
                   CLASS DAMAGE · {category}
                 </span>
               </div>
@@ -2589,13 +2853,16 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         3. Order_Number <span className="text-rose-500">*</span>
                       </label>
                       <span
-                        className={`text-[11px] font-mono font-bold ${
-                          isValidOrderNumberLength(orderNumber)
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-400'
-                        }`}
+                        style={{
+                          color: isValidOrderNumberLength(orderNumber)
+                            ? darkMode
+                              ? '#6ee7b7'
+                              : '#059669'
+                            : mutedTextColor,
+                        }}
+                        className="text-[11px] font-mono font-bold"
                       >
-                        ตัวเลข {orderNumber.length} 
+                        ตัวเลข {orderNumber.length}
                       </span>
                     </div>
                     <input
@@ -2618,7 +2885,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                           ? 'ตัวเลข แล้วกด Enter'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={`${inputClass(!isClassReady)} font-mono scroll-mt-28`}
+                      style={getFieldStyle(!isClassReady)}
+                      className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400 transition scroll-mt-28"
                     />
                   </div>
 
@@ -2628,15 +2896,17 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         htmlFor="damage-service-tag"
                         className="block text-xs font-extrabold"
                       >
-                        4. Service_Tag {' '}
-                        <span className="text-rose-500">*</span>
+                        4. Service_Tag <span className="text-rose-500">*</span>
                       </label>
                       <span
-                        className={`text-[11px] font-mono font-bold ${
-                          isValidServiceTagLength(serviceTag)
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-400'
-                        }`}
+                        style={{
+                          color: isValidServiceTagLength(serviceTag)
+                            ? darkMode
+                              ? '#6ee7b7'
+                              : '#059669'
+                            : mutedTextColor,
+                        }}
+                        className="text-[11px] font-mono font-bold"
                       >
                         {serviceTag.length}/7 หลัก
                       </span>
@@ -2659,7 +2929,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                           ? 'SERVICE TAG แล้วกด ENTER'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
-                      className={`${inputClass(!isClassReady, true)} font-mono scroll-mt-28`}
+                      style={getFieldStyle(!isClassReady)}
+                      className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400 transition scroll-mt-28"
                     />
                   </div>
                 </div>
@@ -2669,8 +2940,7 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                     htmlFor="damage-part-name"
                     className="block text-xs font-extrabold mb-1.5"
                   >
-                    5. Part Name {' '}
-                    <span className="text-rose-500">*</span>
+                    5. Part Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     ref={partNameInputRef}
@@ -2687,7 +2957,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'
                         : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                     }
-                    className={`${inputClass(!isClassReady)} scroll-mt-28`}
+                    style={getFieldStyle(!isClassReady)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400 transition scroll-mt-28"
                   />
                   <datalist id="damage-part-name-list">
                     {partNameOptions.map((name) => (
@@ -2714,7 +2985,8 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                         ? 'เช่น กล่องฉีกขาด, เปียกน้ำ, บุบเสียหาย (ถ้ามี)'
                         : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                     }
-                    className={inputClass(!isClassReady)}
+                    style={getFieldStyle(!isClassReady)}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400 transition"
                   />
                 </div>
 
@@ -2723,12 +2995,27 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
                     type="button"
                     onClick={() => void handleSaveAll()}
                     disabled={items.length === 0 || submitting}
+                    style={
+                      items.length > 0 && !submitting
+                        ? {
+                            background:
+                              'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                            color: '#ffffff',
+                            boxShadow: '0 8px 20px -8px rgba(5, 150, 105, 0.55)',
+                          }
+                        : {
+                            backgroundColor: darkMode
+                              ? 'rgba(16, 185, 129, 0.12)'
+                              : '#d1fae5',
+                            color: darkMode
+                              ? 'rgba(110, 231, 183, 0.55)'
+                              : 'rgba(4, 120, 87, 0.5)',
+                          }
+                    }
                     className={`w-full rounded-2xl py-3 px-4 text-sm font-extrabold inline-flex items-center justify-center gap-2 transition ${
                       items.length > 0 && !submitting
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 cursor-pointer'
-                        : darkMode
-                        ? 'bg-emerald-950/40 text-emerald-500/60 cursor-not-allowed'
-                        : 'bg-emerald-100/80 text-emerald-700/50 cursor-not-allowed'
+                        ? 'hover:-translate-y-0.5 cursor-pointer'
+                        : 'cursor-not-allowed'
                     }`}
                   >
                     <Save size={16} />

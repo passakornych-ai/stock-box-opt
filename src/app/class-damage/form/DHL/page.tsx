@@ -6,7 +6,7 @@ export default function ClassDamageDhlPage() {
   return (
     <ClassDamageFormView 
       category="DHL" 
-      backHref="/center"
+      backHref="/class-damage"
       backLabel="กลับหน้า Center"
     />
   )

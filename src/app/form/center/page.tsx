@@ -122,7 +122,7 @@ export default function FormCenterPage() {
       localStorage.getItem('fifo_session_user') ||
       localStorage.getItem('form_center_session_user')
     if (!raw) {
-      router.push('/login')
+      router.push('/form/center/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)

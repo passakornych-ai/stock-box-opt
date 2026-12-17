@@ -104,7 +104,7 @@ export default function CenterHubPage() {
       localStorage.getItem(CENTER_SESSION_KEY) ||
       localStorage.getItem(MAIN_SESSION_KEY)
     if (!raw) {
-      router.replace('/form/center/login')
+      router.replace('/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -116,7 +116,7 @@ export default function CenterHubPage() {
       setUser(JSON.parse(raw) as SessionUser)
     } catch {
       localStorage.removeItem(CENTER_SESSION_KEY)
-      router.replace('/form/center/login')
+      router.replace('/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)

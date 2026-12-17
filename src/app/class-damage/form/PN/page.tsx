@@ -6,7 +6,7 @@ export default function ClassDamagePnPage() {
   return (
     <ClassDamageFormView 
       category="PN" 
-      backHref="/center"
+      backHref="/class-damage"
       backLabel="กลับหน้า Center"
     />
   )

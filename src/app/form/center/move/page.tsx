@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useState, useMemo, useRef } from 'react'
+
+import React, { useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Plus,
@@ -10,6 +11,7 @@ import {
   ArrowLeft,
   Moon,
   Sun,
+  ArrowLeftRight,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { insertIntoDetailTable } from '@/lib/detailSaver'
@@ -54,6 +56,7 @@ interface ComboboxInputProps {
   placeholder: string
   darkMode: boolean
   disabled?: boolean
+  fieldStyle: React.CSSProperties
   onChange: (val: string) => void
 }
 
@@ -63,6 +66,7 @@ function ComboboxInput({
   placeholder,
   darkMode,
   disabled = false,
+  fieldStyle,
   onChange,
 }: ComboboxInputProps) {
   const [open, setOpen] = useState(false)
@@ -98,11 +102,8 @@ function ComboboxInput({
           }}
           placeholder={placeholder}
           autoComplete="off"
-          className={`w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm outline-none transition disabled:opacity-50 ${
-            darkMode
-              ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-violet-500'
-              : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-violet-500'
-          }`}
+          style={fieldStyle}
+          className="w-full pr-9 pl-3.5 py-2.5 rounded-xl border text-sm font-medium outline-none focus:border-violet-400 transition disabled:opacity-50"
         />
         <button
           type="button"
@@ -117,18 +118,25 @@ function ComboboxInput({
         >
           <ChevronDown
             size={16}
-            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+            className={`transition-transform ${open ? 'rotate-180 text-violet-500' : ''}`}
           />
         </button>
       </div>
 
       {open && !disabled && (
         <div
-          className={`absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl border shadow-xl py-1 text-sm ${
-            darkMode
-              ? 'bg-slate-800 border-slate-700 text-slate-100'
-              : 'bg-white border-slate-200 text-slate-800'
-          }`}
+          style={{
+            backgroundColor: darkMode
+              ? 'rgba(30, 41, 59, 0.98)'
+              : 'rgba(255, 255, 255, 0.98)',
+            borderColor: darkMode
+              ? 'rgba(148, 163, 184, 0.2)'
+              : 'rgba(203, 213, 225, 0.9)',
+            boxShadow: darkMode
+              ? '0 18px 40px -12px rgba(2, 6, 23, 0.75)'
+              : '0 18px 40px -12px rgba(15, 23, 42, 0.16)',
+          }}
+          className="absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-2xl border py-1.5 text-sm backdrop-blur-md"
         >
           {filteredOptions.length === 0 ? (
             <div className="px-3.5 py-2.5 text-xs text-slate-400">
@@ -149,11 +157,11 @@ function ComboboxInput({
                 className={`w-full text-left px-3.5 py-2 text-sm transition cursor-pointer ${
                   value === opt
                     ? darkMode
-                      ? 'bg-violet-900/50 text-violet-300 font-bold'
+                      ? 'bg-violet-500/20 text-violet-300 font-bold'
                       : 'bg-violet-50 text-violet-700 font-bold'
                     : darkMode
-                    ? 'hover:bg-slate-700/70'
-                    : 'hover:bg-slate-100'
+                    ? 'text-slate-200 hover:bg-slate-700/70'
+                    : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 {opt}
@@ -192,6 +200,66 @@ export default function FormCenterMovePage() {
     msg: '',
     type: 'success',
   })
+
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
+
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? '0 4px 12px -6px rgba(2, 6, 23, 0.6)'
+      : '0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+  }
+
+  const softSurfaceStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(203, 213, 225, 0.85)',
+  }
+
+  const inputFieldStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(203, 213, 225, 0.88)',
+    boxShadow: !darkMode
+      ? '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset'
+      : 'none',
+  }
+
+  const readonlyFieldStyle: React.CSSProperties = {
+    backgroundColor: darkMode
+      ? 'rgba(15, 23, 42, 0.55)'
+      : '#f1f5f9',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.14)'
+      : 'rgba(203, 213, 225, 0.75)',
+  }
+
+  const tableHeaderStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+    color: primaryTextColor,
+  }
 
   const loadMasterData = async () => {
     const [{ data: st }, { data: lm }] = await Promise.all([
@@ -338,7 +406,7 @@ export default function FormCenterMovePage() {
       setToast({ msg: 'อัปเดตรายการย้ายตำแหน่งเรียบร้อยแล้ว', type: 'success' })
     } else {
       setItems((prev) => [...prev, payloadItem])
-      setToast({ msg: 'เพิ่มรายการย้ายตำแหน่งเข้ารอ บันทึกแล้ว', type: 'success' })
+      setToast({ msg: 'เพิ่มรายการย้ายตำแหน่งเข้ารอบันทึกแล้ว', type: 'success' })
     }
     resetFormFields()
   }
@@ -410,80 +478,88 @@ export default function FormCenterMovePage() {
 
   const totalQty = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
 
-  const fieldCls = `w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition ${
-    darkMode
-      ? 'bg-slate-900/70 border-slate-700 text-slate-100 focus:border-violet-500'
-      : 'bg-slate-50/80 border-slate-200 text-slate-800 focus:bg-white focus:border-violet-500'
-  }`
-
-  const readonlyCls = `w-full px-3.5 py-2 rounded-xl border text-sm font-semibold ${
-    darkMode
-      ? 'bg-slate-900/40 border-slate-700/80 text-slate-300'
-      : 'bg-slate-100/80 border-slate-200/80 text-slate-700'
-  }`
-
-  const stickyHeaderCls = darkMode
-    ? 'sticky right-0 z-10 bg-slate-900 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
-    : 'sticky right-0 z-10 bg-slate-50 shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
-
-  const stickyCellCls = darkMode
-    ? 'sticky right-0 z-10 bg-slate-800 shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.5)]'
-    : 'sticky right-0 z-10 bg-white shadow-[-8px_0_12px_-6px_rgba(15,23,42,0.08)]'
-
   return (
     <div
-      className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-slate-900 text-slate-100' : 'bg-[#f4f6fa] text-slate-800'
-      }`}
+      style={{
+        backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
+        backgroundImage: darkMode
+          ? 'radial-gradient(at 15% 0%, rgba(139, 92, 246, 0.12) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(14, 165, 233, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(221, 214, 254, 0.55) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(186, 230, 253, 0.35) 0px, transparent 48%)',
+        color: primaryTextColor,
+      }}
+      className="min-h-screen transition-colors"
     >
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5">
-        <div className="flex items-center justify-between gap-2 mb-4">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => router.push('/form/center')}
-            className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-              darkMode
-                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
+            style={softPillStyle}
+            className="px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
           >
-            <ArrowLeft size={14} /> กลับหน้า Form Center
+            <ArrowLeft size={15} /> กลับหน้า Form Center
           </button>
 
           <button
             type="button"
             onClick={() => setSavedDarkMode(!darkMode)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-              darkMode
-                ? 'bg-slate-800 border-slate-700 text-slate-200'
-                : 'bg-white border-slate-200 text-slate-700'
-            }`}
+            aria-label={darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+            title={darkMode ? 'โหมดสว่าง' : 'โหมดมืด'}
+            style={{
+              ...softPillStyle,
+              color: darkMode ? '#fbbf24' : secondaryTextColor,
+            }}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border hover:-translate-y-0.5 transition cursor-pointer"
           >
-            {darkMode ? <Sun size={14} /> : <Moon size={14} />}
+            {darkMode ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         </div>
 
         <div
-          className={`rounded-2xl border p-5 sm:p-6 mb-5 ${
-            darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-2xs'
-          }`}
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-7 transition-all"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700">
-            <div>
-              <h1 className="text-lg font-extrabold">ย้ายตำแหน่งจัดเก็บ (Move Location)</h1>
-              <p
-                className={`text-xs mt-0.5 ${
-                  darkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200/70 dark:border-slate-700/70">
+            <div className="flex items-center gap-3">
+              <div
+                style={{
+                  backgroundColor: darkMode
+                    ? 'rgba(139, 92, 246, 0.18)'
+                    : '#ede9fe',
+                  color: darkMode ? '#c4b5fd' : '#6d28d9',
+                }}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
               >
-                เลขที่เอกสาร:{' '}
-                <strong className="font-mono text-violet-600">{docNo || '...'}</strong>
-                {timestampText ? ` • ${timestampText}` : ''}
-              </p>
+                <ArrowLeftRight size={20} />
+              </div>
+              <div>
+                <h1
+                  style={{ color: primaryTextColor }}
+                  className="text-lg font-extrabold tracking-tight"
+                >
+                  ย้ายตำแหน่งจัดเก็บ (Move Location)
+                </h1>
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
+                  เลขที่เอกสาร:{' '}
+                  <strong
+                    style={{ color: darkMode ? '#c4b5fd' : '#7c3aed' }}
+                    className="font-mono"
+                  >
+                    {docNo || '...'}
+                  </strong>
+                  {timestampText ? ` • ${timestampText}` : ''}
+                </p>
+              </div>
             </div>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-violet-100 text-violet-700">
+            <span
+              style={{
+                backgroundColor: darkMode
+                  ? 'rgba(139, 92, 246, 0.18)'
+                  : '#ede9fe',
+                color: darkMode ? '#c4b5fd' : '#6d28d9',
+              }}
+              className="px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wide"
+            >
               MOVE
             </span>
           </div>
@@ -491,12 +567,18 @@ export default function FormCenterMovePage() {
           <form onSubmit={handleAddOrUpdateItem} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-bold mb-1.5">1. Carton Part</label>
+                <label
+                  style={{ color: secondaryTextColor }}
+                  className="block text-xs font-extrabold mb-1.5"
+                >
+                  1. Carton Part
+                </label>
                 <ComboboxInput
                   value={partName}
                   options={partOptions}
                   placeholder="พิมพ์หรือกดเลือก Part..."
                   darkMode={darkMode}
+                  fieldStyle={inputFieldStyle}
                   onChange={(val) => {
                     setPartName(val)
                     setLotNo('')
@@ -506,12 +588,18 @@ export default function FormCenterMovePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5">2. Lot</label>
+                <label
+                  style={{ color: secondaryTextColor }}
+                  className="block text-xs font-extrabold mb-1.5"
+                >
+                  2. Lot
+                </label>
                 <ComboboxInput
                   value={lotNo}
                   options={lotOptions}
                   placeholder="พิมพ์หรือกดเลือก Lot..."
                   darkMode={darkMode}
+                  fieldStyle={inputFieldStyle}
                   onChange={(val) => {
                     setLotNo(val)
                     setLocationName('')
@@ -520,12 +608,18 @@ export default function FormCenterMovePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5">3. Location (เดิม)</label>
+                <label
+                  style={{ color: secondaryTextColor }}
+                  className="block text-xs font-extrabold mb-1.5"
+                >
+                  3. Location (เดิม)
+                </label>
                 <ComboboxInput
                   value={locationName}
                   options={sourceLocationOptions}
                   placeholder="พิมพ์หรือกดเลือก Location เดิม..."
                   darkMode={darkMode}
+                  fieldStyle={inputFieldStyle}
                   onChange={(val) => setLocationName(val.toUpperCase())}
                 />
               </div>
@@ -533,46 +627,73 @@ export default function FormCenterMovePage() {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Type Carton</label>
+                <label
+                  style={{ color: mutedTextColor }}
+                  className="block text-xs font-semibold mb-1"
+                >
+                  Type Carton
+                </label>
                 <input
                   type="text"
                   readOnly
                   value={getStockTypeCarton(selectedStock)}
-                  className={readonlyCls}
+                  style={readonlyFieldStyle}
+                  className="w-full px-3.5 py-2 rounded-xl border text-sm font-semibold outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Lot</label>
+                <label
+                  style={{ color: mutedTextColor }}
+                  className="block text-xs font-semibold mb-1"
+                >
+                  Lot
+                </label>
                 <input
                   type="text"
                   readOnly
                   value={lotNo || selectedStock?.lot_no || '-'}
-                  className={readonlyCls}
+                  style={readonlyFieldStyle}
+                  className="w-full px-3.5 py-2 rounded-xl border text-sm font-mono font-semibold outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Location เดิม</label>
+                <label
+                  style={{ color: mutedTextColor }}
+                  className="block text-xs font-semibold mb-1"
+                >
+                  Location เดิม
+                </label>
                 <input
                   type="text"
                   readOnly
                   value={locationName || '-'}
-                  className={readonlyCls}
+                  style={readonlyFieldStyle}
+                  className="w-full px-3.5 py-2 rounded-xl border text-sm font-semibold outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">QtyBalance</label>
+                <label
+                  style={{ color: mutedTextColor }}
+                  className="block text-xs font-semibold mb-1"
+                >
+                  QtyBalance
+                </label>
                 <input
                   type="text"
                   readOnly
                   value={selectedStock ? getStockQty(selectedStock) : '-'}
-                  className={readonlyCls}
+                  style={readonlyFieldStyle}
+                  className="w-full px-3.5 py-2 rounded-xl border text-sm font-extrabold tabular-nums outline-none"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-bold mb-1.5">
+                <label
+                  style={{ color: secondaryTextColor }}
+                  className="block text-xs font-extrabold mb-1.5"
+                >
                   4. New Location (ปลายทาง)
                 </label>
                 <ComboboxInput
@@ -580,12 +701,18 @@ export default function FormCenterMovePage() {
                   options={targetLocationOptions}
                   placeholder="พิมพ์หรือกดเลือก เช่น TA202/2"
                   darkMode={darkMode}
+                  fieldStyle={inputFieldStyle}
                   onChange={(val) => setNewLocationName(val.toUpperCase())}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5">QTY (จำนวนย้าย)</label>
+                <label
+                  style={{ color: secondaryTextColor }}
+                  className="block text-xs font-extrabold mb-1.5"
+                >
+                  QTY (จำนวนย้าย)
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -593,18 +720,25 @@ export default function FormCenterMovePage() {
                   onChange={(e) =>
                     setQty(e.target.value === '' ? '' : Number(e.target.value))
                   }
-                  className={fieldCls}
+                  style={inputFieldStyle}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold tabular-nums outline-none focus:border-violet-400 transition"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5">Remark</label>
+                <label
+                  style={{ color: secondaryTextColor }}
+                  className="block text-xs font-extrabold mb-1.5"
+                >
+                  Remark
+                </label>
                 <input
                   type="text"
                   value={remark}
                   onChange={(e) => setRemark(e.target.value)}
                   placeholder="หมายเหตุ (ถ้ามี)"
-                  className={fieldCls}
+                  style={inputFieldStyle}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium outline-none focus:border-violet-400 transition"
                 />
               </div>
             </div>
@@ -612,17 +746,24 @@ export default function FormCenterMovePage() {
             <div className="flex flex-col items-center justify-center gap-3 pt-2">
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                style={{
+                  background:
+                    'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 8px 20px -8px rgba(217, 119, 6, 0.5)',
+                }}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-2xl text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <Plus size={16} />
-                {editingId ? 'บันทึกรายการที่แก้ไข' : 'เพิ่มรายการนี้เข้ารอ บันทึก'}
+                {editingId ? 'บันทึกรายการที่แก้ไข' : 'เพิ่มรายการนี้เข้ารอบันทึก'}
               </button>
 
               {editingId && (
                 <button
                   type="button"
                   onClick={resetFormFields}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                  style={softPillStyle}
+                  className="px-4 py-2 rounded-2xl border text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
                 >
                   ยกเลิกการแก้ไข
                 </button>
@@ -632,7 +773,28 @@ export default function FormCenterMovePage() {
                 type="button"
                 disabled={items.length === 0}
                 onClick={() => setConfirmOpen(true)}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                style={
+                  items.length > 0
+                    ? {
+                        background:
+                          'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                        color: '#ffffff',
+                        boxShadow: '0 8px 20px -8px rgba(5, 150, 105, 0.55)',
+                      }
+                    : {
+                        backgroundColor: darkMode
+                          ? 'rgba(16, 185, 129, 0.14)'
+                          : '#d1fae5',
+                        color: darkMode
+                          ? 'rgba(110, 231, 183, 0.55)'
+                          : 'rgba(4, 120, 87, 0.5)',
+                      }
+                }
+                className={`w-full sm:w-auto px-6 py-2.5 rounded-2xl text-sm font-extrabold inline-flex items-center justify-center gap-2 transition ${
+                  items.length > 0
+                    ? 'hover:-translate-y-0.5 cursor-pointer'
+                    : 'cursor-not-allowed'
+                }`}
               >
                 <Send size={16} /> บันทึกรายการทั้งหมด ({items.length} รายการ)
               </button>
@@ -641,18 +803,21 @@ export default function FormCenterMovePage() {
         </div>
 
         <div
-          className={`rounded-2xl border p-5 sm:p-6 ${
-            darkMode
-              ? 'bg-slate-800/90 border-slate-700/80'
-              : 'bg-white border-slate-200/80 shadow-2xs'
-          }`}
+          style={softCardStyle}
+          className="rounded-3xl border p-5 sm:p-7 transition-all"
         >
           <div className="flex items-center justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-base font-extrabold">
+              <h2
+                style={{ color: primaryTextColor }}
+                className="text-base font-extrabold"
+              >
                 รายการที่เพิ่มไว้ ({items.length} รายการ • รวม {totalQty} กล่อง)
               </h2>
-              <p className="text-xs font-mono text-violet-600 mt-0.5">
+              <p
+                style={{ color: darkMode ? '#c4b5fd' : '#7c3aed' }}
+                className="text-xs font-mono font-bold mt-0.5"
+              >
                 เลขที่เอกสารรายงาน: {docNo || '-'}
               </p>
             </div>
@@ -660,23 +825,24 @@ export default function FormCenterMovePage() {
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                className="text-xs font-extrabold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
               >
                 ล้างทั้งหมด
               </button>
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          <div
+            style={{
+              borderColor: darkMode
+                ? 'rgba(148, 163, 184, 0.16)'
+                : 'rgba(203, 213, 225, 0.75)',
+            }}
+            className="overflow-x-auto rounded-2xl border"
+          >
             <table className="w-full text-left border-collapse text-sm whitespace-nowrap">
-              <thead>
-                <tr
-                  className={`border-b text-xs font-bold ${
-                    darkMode
-                      ? 'border-slate-700 text-slate-400 bg-slate-900/40'
-                      : 'border-slate-200/70 text-slate-500 bg-slate-50/70'
-                  }`}
-                >
+              <thead style={tableHeaderStyle}>
+                <tr className="text-[11px] font-extrabold uppercase tracking-wider">
                   <th className="py-3 px-3">#</th>
                   <th className="py-3 px-3">Carton Part</th>
                   <th className="py-3 px-3">Type Carton</th>
@@ -685,46 +851,109 @@ export default function FormCenterMovePage() {
                   <th className="py-3 px-3">New Location</th>
                   <th className="py-3 px-3 text-right">QTY</th>
                   <th className="py-3 px-3">Remark</th>
-                  <th className={`py-3 px-3 text-center ${stickyHeaderCls}`}>จัดการ</th>
+                  <th
+                    style={{
+                      ...tableHeaderStyle,
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.14)'
+                        : 'rgba(203, 213, 225, 0.75)',
+                    }}
+                    className="sticky right-0 z-10 py-3 px-3 text-center border-l"
+                  >
+                    จัดการ
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
+              <tbody
+                style={{
+                  borderColor: darkMode
+                    ? 'rgba(148, 163, 184, 0.12)'
+                    : 'rgba(226, 232, 240, 0.85)',
+                }}
+                className="divide-y"
+              >
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-xs text-slate-400">
+                    <td
+                      colSpan={9}
+                      style={{ ...softSurfaceStyle, color: mutedTextColor }}
+                      className="py-9 text-center text-xs font-bold"
+                    >
                       ยังไม่มีรายการในเอกสารนี้
                     </td>
                   </tr>
                 ) : (
                   items.map((it, idx) => (
-                    <tr key={it.id}>
-                      <td className="py-3 px-3 text-xs text-slate-400">{idx + 1}</td>
-                      <td className="py-3 px-3 text-xs font-bold">{it.part_name}</td>
+                    <tr
+                      key={it.id}
+                      style={{
+                        backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                      }}
+                      className={`transition-colors ${
+                        darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-violet-50/40'
+                      }`}
+                    >
+                      <td
+                        style={{ color: mutedTextColor }}
+                        className="py-3 px-3 text-xs font-semibold"
+                      >
+                        {idx + 1}
+                      </td>
+                      <td className="py-3 px-3 text-xs font-extrabold">
+                        {it.part_name}
+                      </td>
                       <td className="py-3 px-3 text-xs">{it.type_carton}</td>
-                      <td className="py-3 px-3 text-xs">{it.lot_no}</td>
+                      <td className="py-3 px-3 text-xs font-mono">{it.lot_no}</td>
                       <td className="py-3 px-3 text-xs font-semibold">
                         {it.location_name}
                       </td>
-                      <td className="py-3 px-3 text-xs font-bold text-violet-600 dark:text-violet-400">
+                      <td
+                        style={{ color: darkMode ? '#c4b5fd' : '#7c3aed' }}
+                        className="py-3 px-3 text-xs font-extrabold"
+                      >
                         {it.new_location_name}
                       </td>
-                      <td className="py-3 px-3 text-right text-xs font-extrabold">
+                      <td className="py-3 px-3 text-right text-xs font-black tabular-nums">
                         {it.qty}
                       </td>
                       <td className="py-3 px-3 text-xs">{it.remark || '-'}</td>
-                      <td className={`py-3 px-3 text-center ${stickyCellCls}`}>
+                      <td
+                        style={{
+                          backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                          borderColor: darkMode
+                            ? 'rgba(148, 163, 184, 0.14)'
+                            : 'rgba(203, 213, 225, 0.75)',
+                        }}
+                        className="sticky right-0 z-10 py-3 px-3 text-center border-l"
+                      >
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => handleEditItem(it)}
-                            className="p-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 cursor-pointer"
+                            aria-label="แก้ไขรายการ"
+                            title="แก้ไขรายการ"
+                            style={{
+                              backgroundColor: darkMode
+                                ? 'rgba(14, 165, 233, 0.16)'
+                                : '#e0f2fe',
+                              color: darkMode ? '#7dd3fc' : '#0369a1',
+                            }}
+                            className="p-1.5 rounded-xl hover:opacity-85 transition cursor-pointer"
                           >
                             <Pencil size={14} />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(it.id)}
-                            className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                            aria-label="ลบรายการ"
+                            title="ลบรายการ"
+                            style={{
+                              backgroundColor: darkMode
+                                ? 'rgba(244, 63, 94, 0.16)'
+                                : '#ffe4e6',
+                              color: darkMode ? '#fda4af' : '#be123c',
+                            }}
+                            className="p-1.5 rounded-xl hover:opacity-85 transition cursor-pointer"
                           >
                             <Trash2 size={14} />
                           </button>

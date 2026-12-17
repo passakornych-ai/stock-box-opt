@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { LucideIcon } from 'lucide-react'
 import {
@@ -23,7 +23,7 @@ import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/the
 
 const supabase = createClient()
 type MainMode = 'BOX' | 'CLASS'
-type CardAccent = 'sky' | 'amber' | 'indigo' | 'rose'
+type CardAccent = 'sky' | 'amber' | 'indigo'
 
 interface FormCardItem {
   title: string
@@ -86,21 +86,44 @@ export default function FormCenterPage() {
     accent: 'sky',
   })
 
-  const resetLoadingPopup = useCallback(() => {
-    setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
-  }, [])
+  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
+  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
+  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
 
-  const refreshStatus = useCallback(async () => {
+  const softCardStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: primaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.16)'
+      : 'rgba(148, 163, 184, 0.24)',
+    boxShadow: darkMode
+      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
+      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+  }
+
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(203, 213, 225, 0.85)',
+    boxShadow: darkMode
+      ? '0 4px 12px -6px rgba(2, 6, 23, 0.6)'
+      : '0 4px 12px -6px rgba(15, 23, 42, 0.08)',
+  }
+
+  const resetLoadingPopup = () => {
+    setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
+  }
+
+  const refreshStatus = async () => {
     setLoading(true)
-    try {
-      await supabase
-        .from('pending_transactions')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'PENDING')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+    await supabase
+      .from('pending_transactions')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'PENDING')
+    setLoading(false)
+  }
 
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
@@ -122,23 +145,14 @@ export default function FormCenterPage() {
       localStorage.getItem('fifo_session_user') ||
       localStorage.getItem('form_center_session_user')
     if (!raw) {
-      router.push('/form/center/login')
+      router.push('/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
         unsubscribe()
       }
     }
-    try {
-      setUser(JSON.parse(raw) as SessionUser)
-    } catch {
-      router.push('/form/center/login')
-      return () => {
-        window.removeEventListener('pageshow', handlePageShow)
-        document.removeEventListener('visibilitychange', handleVisibilityChange)
-        unsubscribe()
-      }
-    }
+    setUser(JSON.parse(raw) as SessionUser)
     void refreshStatus()
 
     return () => {
@@ -146,13 +160,13 @@ export default function FormCenterPage() {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       unsubscribe()
     }
-  }, [router, refreshStatus, resetLoadingPopup])
+  }, [router])
 
   const handleLogout = () => {
     resetLoadingPopup()
     localStorage.removeItem('fifo_session_user')
     localStorage.removeItem('form_center_session_user')
-    router.push('/form/center/login')
+    router.push('/login')
   }
 
   const handleOpenFormWithPopup = async (item: FormCardItem) => {
@@ -166,9 +180,7 @@ export default function FormCenterPage() {
 
     try {
       await Promise.all([
-        supabase
-          .from(item.prefetchTable)
-          .select('*', { count: 'exact', head: true }),
+        supabase.from(item.prefetchTable).select('*', { count: 'exact', head: true }),
         new Promise((resolve) => setTimeout(resolve, 250)),
       ])
     } catch {
@@ -223,7 +235,7 @@ export default function FormCenterPage() {
     href: `/form/center/class-damage/${code}`,
     icon: AlertTriangle,
     badge: `CLASS · ${code}`,
-    accent: 'rose',
+    accent: 'sky',
     loadingTitle: `กำลังโหลดข้อมูล Class Damage (${code})`,
     loadingSubtitle: 'กำลังเตรียมแบบฟอร์มบันทึกข้อมูลกล่องเสียหาย...',
     prefetchTable: 'class_damage',
@@ -234,83 +246,22 @@ export default function FormCenterPage() {
   const displayName = resolveDisplayName(user)
   const displayRole = resolveDisplayRole(user)
 
-  const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
-  const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
-  const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
-
-  const softCardStyle: React.CSSProperties = {
-    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
-    color: primaryTextColor,
-    borderColor: darkMode
-      ? 'rgba(148, 163, 184, 0.16)'
-      : 'rgba(148, 163, 184, 0.24)',
-    boxShadow: darkMode
-      ? '0 10px 28px -12px rgba(2, 6, 23, 0.65), 0 1px 0 0 rgba(255, 255, 255, 0.04) inset'
-      : '0 10px 28px -14px rgba(15, 23, 42, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
-  }
-
-  const softPillStyle: React.CSSProperties = {
-    backgroundColor: darkMode ? '#1e293b' : '#ffffff',
-    color: secondaryTextColor,
-    borderColor: darkMode
-      ? 'rgba(148, 163, 184, 0.18)'
-      : 'rgba(203, 213, 225, 0.85)',
-    boxShadow: darkMode
-      ? '0 4px 12px -6px rgba(2, 6, 23, 0.6)'
-      : '0 4px 12px -6px rgba(15, 23, 42, 0.08)',
-  }
-
-  const getAccentIconStyle = (accent: CardAccent): React.CSSProperties => {
-    if (accent === 'sky') {
-      return {
-        backgroundColor: darkMode ? 'rgba(14, 165, 233, 0.18)' : '#e0f2fe',
-        color: darkMode ? '#7dd3fc' : '#0369a1',
-      }
-    }
+  const getPopupIconStyle = (accent: CardAccent): React.CSSProperties => {
     if (accent === 'amber') {
       return {
         backgroundColor: darkMode ? 'rgba(245, 158, 11, 0.18)' : '#fef3c7',
-        color: darkMode ? '#fcd34d' : '#b45309',
+        color: darkMode ? '#fcd34d' : '#d97706',
       }
     }
-    if (accent === 'rose') {
+    if (accent === 'indigo') {
       return {
-        backgroundColor: darkMode ? 'rgba(244, 63, 94, 0.18)' : '#ffe4e6',
-        color: darkMode ? '#fda4af' : '#be123c',
+        backgroundColor: darkMode ? 'rgba(99, 102, 241, 0.18)' : '#e0e7ff',
+        color: darkMode ? '#a5b4fc' : '#4f46e5',
       }
     }
     return {
-      backgroundColor: darkMode ? 'rgba(99, 102, 241, 0.18)' : '#e0e7ff',
-      color: darkMode ? '#a5b4fc' : '#4338ca',
-    }
-  }
-
-  const getAccentButtonStyle = (accent: CardAccent): React.CSSProperties => {
-    if (accent === 'sky') {
-      return {
-        background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
-        color: '#ffffff',
-        boxShadow: '0 6px 16px -6px rgba(2, 132, 199, 0.5)',
-      }
-    }
-    if (accent === 'amber') {
-      return {
-        background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-        color: '#ffffff',
-        boxShadow: '0 6px 16px -6px rgba(217, 119, 6, 0.5)',
-      }
-    }
-    if (accent === 'rose') {
-      return {
-        background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
-        color: '#ffffff',
-        boxShadow: '0 6px 16px -6px rgba(225, 29, 72, 0.5)',
-      }
-    }
-    return {
-      background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
-      color: '#ffffff',
-      boxShadow: '0 6px 16px -6px rgba(79, 70, 229, 0.5)',
+      backgroundColor: darkMode ? 'rgba(14, 165, 233, 0.18)' : '#e0f2fe',
+      color: darkMode ? '#7dd3fc' : '#0284c7',
     }
   }
 
@@ -319,8 +270,8 @@ export default function FormCenterPage() {
       style={{
         backgroundColor: darkMode ? '#0b1120' : '#f3f6fb',
         backgroundImage: darkMode
-          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.11) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(16, 185, 129, 0.08) 0px, transparent 48%)'
-          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(209, 250, 229, 0.38) 0px, transparent 48%)',
+          ? 'radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.12) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(16, 185, 129, 0.08) 0px, transparent 48%)'
+          : 'radial-gradient(at 15% 0%, rgba(186, 230, 253, 0.45) 0px, transparent 50%), radial-gradient(at 88% 8%, rgba(167, 243, 208, 0.35) 0px, transparent 48%)',
         color: primaryTextColor,
       }}
       className="min-h-screen transition-colors"
@@ -331,20 +282,17 @@ export default function FormCenterPage() {
             <button
               type="button"
               onClick={() => setSavedDarkMode(!darkMode)}
-              style={{
-                ...softPillStyle,
-                color: darkMode ? '#fbbf24' : secondaryTextColor,
-              }}
+              style={softPillStyle}
               className="inline-flex items-center gap-2 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
             >
               {darkMode ? (
                 <>
-                  <Sun size={15} />
+                  <Sun size={15} className="text-amber-400" />
                   <span>โหมดสว่าง</span>
                 </>
               ) : (
                 <>
-                  <Moon size={15} />
+                  <Moon size={15} className="text-slate-600" />
                   <span>โหมดมืด</span>
                 </>
               )}
@@ -357,14 +305,11 @@ export default function FormCenterPage() {
               style={{
                 background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
                 color: '#ffffff',
-                boxShadow: '0 6px 14px -6px rgba(2, 132, 199, 0.5)',
+                boxShadow: '0 8px 20px -8px rgba(2, 132, 199, 0.5)',
               }}
               className="inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
             >
-              <RefreshCw
-                size={15}
-                className={loading ? 'animate-spin' : ''}
-              />
+              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
               <span>รีเฟรช</span>
             </button>
           </div>
@@ -383,11 +328,13 @@ export default function FormCenterPage() {
               type="button"
               onClick={handleLogout}
               style={{
-                backgroundColor: darkMode ? '#3b1118' : '#fff1f2',
-                color: darkMode ? '#fda4af' : '#be123c',
+                backgroundColor: darkMode
+                  ? 'rgba(14, 165, 233, 0.14)'
+                  : '#f0f9ff',
                 borderColor: darkMode
-                  ? 'rgba(244, 63, 94, 0.28)'
-                  : 'rgba(254, 205, 211, 0.9)',
+                  ? 'rgba(56, 189, 248, 0.32)'
+                  : 'rgba(186, 230, 253, 0.95)',
+                color: darkMode ? '#7dd3fc' : '#0369a1',
               }}
               className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
             >
@@ -397,14 +344,11 @@ export default function FormCenterPage() {
           </div>
         </header>
 
-        <section
-          style={softCardStyle}
-          className="rounded-3xl border p-5 sm:p-6 transition-all"
-        >
+        <div style={softCardStyle} className="rounded-3xl border p-5 sm:p-7 transition-all">
           <div className="mb-5">
             <h1
               style={{ color: primaryTextColor }}
-              className="text-lg sm:text-xl font-extrabold"
+              className="text-lg sm:text-xl font-extrabold tracking-tight"
             >
               แบบฟอร์มทำรายการ (Form Center)
             </h1>
@@ -424,17 +368,17 @@ export default function FormCenterPage() {
                         'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                       color: '#ffffff',
                       borderColor: 'transparent',
-                      boxShadow: '0 10px 22px -8px rgba(5, 150, 105, 0.5)',
+                      boxShadow: '0 12px 24px -8px rgba(5, 150, 105, 0.5)',
                     }
                   : {
                       backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
                       color: primaryTextColor,
                       borderColor: darkMode
-                        ? 'rgba(148, 163, 184, 0.2)'
+                        ? 'rgba(148, 163, 184, 0.16)'
                         : 'rgba(203, 213, 225, 0.85)',
                     }
               }
-              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between gap-4"
+              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition cursor-pointer flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-4">
                 <div
@@ -448,7 +392,7 @@ export default function FormCenterPage() {
                           backgroundColor: darkMode
                             ? 'rgba(16, 185, 129, 0.16)'
                             : '#d1fae5',
-                          color: darkMode ? '#34d399' : '#047857',
+                          color: darkMode ? '#6ee7b7' : '#047857',
                         }
                   }
                   className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
@@ -476,7 +420,7 @@ export default function FormCenterPage() {
                 style={
                   activeMode === 'BOX'
                     ? {
-                        backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                        backgroundColor: 'rgba(255, 255, 255, 0.2)',
                         color: '#ffffff',
                       }
                     : {
@@ -502,17 +446,17 @@ export default function FormCenterPage() {
                         'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
                       color: '#ffffff',
                       borderColor: 'transparent',
-                      boxShadow: '0 10px 22px -8px rgba(2, 132, 199, 0.5)',
+                      boxShadow: '0 12px 24px -8px rgba(2, 132, 199, 0.5)',
                     }
                   : {
                       backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
                       color: primaryTextColor,
                       borderColor: darkMode
-                        ? 'rgba(148, 163, 184, 0.2)'
+                        ? 'rgba(148, 163, 184, 0.16)'
                         : 'rgba(203, 213, 225, 0.85)',
                     }
               }
-              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between gap-4"
+              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition cursor-pointer flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-4">
                 <div
@@ -554,11 +498,13 @@ export default function FormCenterPage() {
                 style={
                   activeMode === 'CLASS'
                     ? {
-                        backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                        backgroundColor: 'rgba(255, 255, 255, 0.2)',
                         color: '#ffffff',
                       }
                     : {
-                        backgroundColor: darkMode ? '#1e293b' : '#e2e8f0',
+                        backgroundColor: darkMode
+                          ? 'rgba(148, 163, 184, 0.16)'
+                          : '#e2e8f0',
                         color: secondaryTextColor,
                       }
                 }
@@ -568,25 +514,69 @@ export default function FormCenterPage() {
               </span>
             </button>
           </div>
-        </section>
+        </div>
 
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {activeCards.map((item) => {
             const Icon = item.icon
+
+            const iconStyle: React.CSSProperties =
+              item.accent === 'amber'
+                ? {
+                    backgroundColor: darkMode
+                      ? 'rgba(245, 158, 11, 0.18)'
+                      : '#fef3c7',
+                    color: darkMode ? '#fcd34d' : '#b45309',
+                  }
+                : item.accent === 'indigo'
+                ? {
+                    backgroundColor: darkMode
+                      ? 'rgba(99, 102, 241, 0.18)'
+                      : '#e0e7ff',
+                    color: darkMode ? '#a5b4fc' : '#4338ca',
+                  }
+                : {
+                    backgroundColor: darkMode
+                      ? 'rgba(14, 165, 233, 0.18)'
+                      : '#e0f2fe',
+                    color: darkMode ? '#7dd3fc' : '#0284c7',
+                  }
+
+            const btnStyle: React.CSSProperties =
+              item.accent === 'amber'
+                ? {
+                    background:
+                      'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 8px 20px -8px rgba(217, 119, 6, 0.5)',
+                  }
+                : item.accent === 'indigo'
+                ? {
+                    background:
+                      'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 8px 20px -8px rgba(79, 70, 229, 0.5)',
+                  }
+                : {
+                    background:
+                      'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 8px 20px -8px rgba(2, 132, 199, 0.5)',
+                  }
 
             return (
               <div
                 key={item.href}
                 onClick={() => void handleOpenFormWithPopup(item)}
                 style={softCardStyle}
-                className={`rounded-3xl border p-6 flex flex-col justify-between hover:-translate-y-0.5 transition-all cursor-pointer group ${
+                className={`rounded-3xl border p-6 flex flex-col justify-between hover:-translate-y-0.5 transition cursor-pointer group ${
                   loadingPopup.open ? 'pointer-events-none opacity-75' : ''
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <div
-                      style={getAccentIconStyle(item.accent)}
+                      style={iconStyle}
                       className="w-11 h-11 rounded-2xl flex items-center justify-center"
                     >
                       <Icon size={22} />
@@ -622,10 +612,10 @@ export default function FormCenterPage() {
                     e.stopPropagation()
                     void handleOpenFormWithPopup(item)
                   }}
-                  style={getAccentButtonStyle(item.accent)}
-                  className="mt-6 w-full py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-70"
+                  style={btnStyle}
+                  className="mt-6 w-full py-2.5 px-4 rounded-2xl text-sm font-extrabold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-70"
                 >
-                  <span>เปิดแบบฟอร์ม</span>
+                  เปิดแบบฟอร์ม{' '}
                   <ArrowRight
                     size={16}
                     className="group-hover:translate-x-0.5 transition-transform"
@@ -634,7 +624,7 @@ export default function FormCenterPage() {
               </div>
             )
           })}
-        </section>
+        </div>
       </div>
 
       {/* Popup โหลดข้อมูลเมื่อกดเปิดแบบฟอร์ม */}
@@ -648,7 +638,7 @@ export default function FormCenterPage() {
             className="w-full max-w-sm rounded-3xl border p-6 text-center transition-all"
           >
             <div
-              style={getAccentIconStyle(loadingPopup.accent)}
+              style={getPopupIconStyle(loadingPopup.accent)}
               className="w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center"
             >
               <Loader2 size={28} className="animate-spin" />
@@ -656,7 +646,7 @@ export default function FormCenterPage() {
 
             <h2
               style={{ color: primaryTextColor }}
-              className="text-base font-black"
+              className="text-base font-extrabold"
             >
               {loadingPopup.title}
             </h2>

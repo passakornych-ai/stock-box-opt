@@ -195,7 +195,7 @@ export default function FormCenterPage() {
     },
     {
       title: '2. เบิกใช้กล่อง (Issue)',
-      desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
+      desc: 'เบิกใช้กล่อง พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
       href: '/form/center/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',

@@ -1,11 +1,11 @@
 {
   "name": "STOCK BOX OS - Form Center",
-  "short_name": "STOCK BOX",
-  "description": "ระบบบันทึกข้อมูลกล่องแบบฟอร์มสำหรับอุปกรณ์หน้างาน",
+  "short_name": "OPT SCANs",
+  "description": "ระบบบันทึกข้อมูลกล่องแบบฟอร์ม",
   "start_url": "/form/center",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "portrait-primary",
   "background_color": "#f4f6fa",
   "theme_color": "#059669",
   "icons": [

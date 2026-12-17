@@ -6,7 +6,7 @@ export default function ClassDamageDsvPage() {
   return (
     <ClassDamageFormView 
       category="DSV" 
-      backHref="/center"
+      backHref="/class-damage"
       backLabel="กลับหน้า Center"
     />
   )

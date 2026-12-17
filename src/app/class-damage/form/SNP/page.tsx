@@ -6,7 +6,7 @@ export default function ClassDamageSnpPage() {
   return (
     <ClassDamageFormView 
       category="SNP" 
-      backHref="/center"
+      backHref="/class-damage"
       backLabel="กลับหน้า Center"
     />
   )

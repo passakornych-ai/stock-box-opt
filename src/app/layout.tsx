@@ -17,9 +17,9 @@ export const metadata: Metadata = {
   description: 'ระบบจัดการคลังสินค้า',
   manifest: '/manifest.json',
   icons: { 
-  icon:  '/',
-  shortcut: '/',
-  apple: '/',
+  icon:  '/02.png',
+  shortcut: '/02.png',
+  apple: '/02.png',
 }
 }
 

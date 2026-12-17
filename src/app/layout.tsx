@@ -13,9 +13,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'STOCK BOX OS',
-  description: 'ระบบจัดการคลังสินค้า & สต๊อกกล่องเปล่าแบบเรียลไทม์',
+  title: 'WAREHOUSE Management OS',
+  description: 'ระบบจัดการคลังสินค้า',
   manifest: '/manifest.json',
+  icons: { 
+  icon:  '/',
+  shortcut: '/',
+  apple: '/',
+}
 }
 
 export const viewport: Viewport = {

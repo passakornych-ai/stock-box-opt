@@ -294,9 +294,15 @@ function scrollFieldIntoView(el?: HTMLElement | null) {
 
 export interface ClassDamageFormViewProps {
   category: ClassDamageCategory
+  backHref?: string
+  backLabel?: string
 }
 
-export default function ClassDamageFormView({ category }: ClassDamageFormViewProps) {
+export default function ClassDamageFormView({
+  category,
+  backHref = '/form/center',
+  backLabel = 'กลับหน้า Form Center',
+}: ClassDamageFormViewProps) {
   const router = useRouter()
 
   const docPrefix = `DM-${category}-`
@@ -2615,12 +2621,12 @@ export default function ClassDamageFormView({ category }: ClassDamageFormViewPro
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => router.push('/form/center')}
+            onClick={() => router.push(backHref)}
             style={softPillStyle}
             className="inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs sm:text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
           >
             <ArrowLeft size={16} />
-            <span>กลับหน้า Form Center</span>
+            <span>{backLabel}</span>
           </button>
 
           <button

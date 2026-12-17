@@ -132,7 +132,7 @@ export default function FormCenterPage() {
     try {
       setUser(JSON.parse(raw) as SessionUser)
     } catch {
-      router.push('/login')
+      router.push('/form/center/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)

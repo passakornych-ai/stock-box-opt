@@ -2079,7 +2079,7 @@ export default function ClassDamageFormView({
             <table className="w-full text-left text-xs sm:text-sm">
               <thead style={tableHeaderStyle}>
                 <tr className="text-[11px] font-extrabold uppercase tracking-wider">
-                  <th className="px-3.5 py-3 whitespace-nowrap">เลขที่เอกสาร</th>
+                  {/* <th className="px-3.5 py-3 whitespace-nowrap">เลขที่เอกสาร</th> */}
                   <th className="px-3.5 py-3 whitespace-nowrap">Class</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">Order_Number</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">Service_Tag</th>

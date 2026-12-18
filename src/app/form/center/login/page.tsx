@@ -374,7 +374,7 @@ export default function FormCenterLoginPage() {
               style={{ color: primaryTextColor }}
               className="text-2xl font-extrabold tracking-tight"
             >
-              OPT SCANs{' '}
+              WAREHOUSE Management {' '}
               <span style={{ color: darkMode ? '#34d399' : '#059669' }}>OS</span>
             </h1>
             <p style={{ color: mutedTextColor }} className="text-xs sm:text-sm mt-1">

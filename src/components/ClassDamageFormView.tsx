@@ -2144,18 +2144,9 @@ export default function ClassDamageFormView({
                       <td className="px-3.5 py-3 whitespace-nowrap">
                         {formatRemarkDash(row.remark)}
                       </td>
-                      <td
-                        style={{
-                          backgroundColor: darkMode ? '#1e293b' : '#ffffff',
-                          borderColor: darkMode
-                            ? 'rgba(148, 163, 184, 0.14)'
-                            : 'rgba(203, 213, 225, 0.75)',
-                        }}
-                        className="sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l"
-                      >
 
-                        
-                        <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
+
+                      <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
                         {row.docNo}
                       </td>
                       <td className="px-3.5 py-3 whitespace-nowrap">
@@ -2171,6 +2162,20 @@ export default function ClassDamageFormView({
                           {row.damageType}
                         </span>
                       </td>
+
+
+                      
+                      <td
+                        style={{
+                          backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                          borderColor: darkMode
+                            ? 'rgba(148, 163, 184, 0.14)'
+                            : 'rgba(203, 213, 225, 0.75)',
+                        }}
+                        className="sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l"
+                      >
+
+                        
                         
                         <div className="inline-flex items-center justify-center gap-1">
                           <button

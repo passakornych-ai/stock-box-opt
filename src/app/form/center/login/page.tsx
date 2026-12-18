@@ -374,11 +374,11 @@ export default function FormCenterLoginPage() {
               style={{ color: primaryTextColor }}
               className="text-2xl font-extrabold tracking-tight"
             >
-              STOCK BOX{' '}
+              OPT SCANs{' '}
               <span style={{ color: darkMode ? '#34d399' : '#059669' }}>OS</span>
             </h1>
             <p style={{ color: mutedTextColor }} className="text-xs sm:text-sm mt-1">
-              เข้าสู่ระบบหน้าทำรายการ (App) สำหรับอุปกรณ์ที่ติดตั้งแอป
+              เข้าสู่ระบบหน้าทำรายการ
             </p>
 
             <div

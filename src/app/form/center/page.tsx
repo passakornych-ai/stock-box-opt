@@ -145,7 +145,7 @@ export default function FormCenterPage() {
       localStorage.getItem('fifo_session_user') ||
       localStorage.getItem('form_center_session_user')
     if (!raw) {
-      router.push('/login')
+      router.push('/form/center/login')
       return () => {
         window.removeEventListener('pageshow', handlePageShow)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -166,7 +166,7 @@ export default function FormCenterPage() {
     resetLoadingPopup()
     localStorage.removeItem('fifo_session_user')
     localStorage.removeItem('form_center_session_user')
-    router.push('/login')
+    router.push('/form/center/login')
   }
 
   const handleOpenFormWithPopup = async (item: FormCardItem) => {

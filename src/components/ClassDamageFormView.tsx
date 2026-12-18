@@ -2125,22 +2125,7 @@ export default function ClassDamageFormView({
                         darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-sky-50/40'
                       }`}
                     >
-                      <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
-                        {row.docNo}
-                      </td>
-                      <td className="px-3.5 py-3 whitespace-nowrap">
-                        <span
-                          style={{
-                            backgroundColor: darkMode
-                              ? 'rgba(244, 63, 94, 0.18)'
-                              : '#ffe4e6',
-                            color: darkMode ? '#fda4af' : '#be123c',
-                          }}
-                          className="inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold"
-                        >
-                          {row.damageType}
-                        </span>
-                      </td>
+                      
                       <td className="px-3.5 py-3 font-mono font-semibold whitespace-nowrap">
                         {row.orderNumber || '-'}
                       </td>
@@ -2168,6 +2153,25 @@ export default function ClassDamageFormView({
                         }}
                         className="sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l"
                       >
+
+                        
+                        <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
+                        {row.docNo}
+                      </td>
+                      <td className="px-3.5 py-3 whitespace-nowrap">
+                        <span
+                          style={{
+                            backgroundColor: darkMode
+                              ? 'rgba(244, 63, 94, 0.18)'
+                              : '#ffe4e6',
+                            color: darkMode ? '#fda4af' : '#be123c',
+                          }}
+                          className="inline-flex rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                        >
+                          {row.damageType}
+                        </span>
+                      </td>
+                        
                         <div className="inline-flex items-center justify-center gap-1">
                           <button
                             type="button"

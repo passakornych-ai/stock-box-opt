@@ -16,12 +16,15 @@ export const metadata: Metadata = {
   title: 'WAREHOUSE Management OS',
   description: 'ระบบจัดการคลังสินค้า',
   manifest: '/manifest.json',
-  icons: { 
-  icon:  '/02.png',
-  shortcut: '/02.png',
-  apple: '/02.png',
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
 }
-}
+
 
 export const viewport: Viewport = {
   themeColor: '#059669',

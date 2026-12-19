@@ -219,7 +219,6 @@ function isValidServiceTagLength(value: string): boolean {
 function normalizeUserRole(role?: string | null): SessionUser['role'] | null {
   const clean = (role || '').trim().toLowerCase()
   if (clean === 'admin') return 'admin'
-  if (clean === 'manager') return 'manager'
   if (clean === 'user') return 'user'
   return null
 }

@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Download,
   Layers,
+  Loader2,
   Moon,
   Pencil,
   Plus,
@@ -33,6 +34,7 @@ import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/the
 const supabase = createClient()
 const MAIN_SESSION_KEY = 'fifo_session_user'
 const CENTER_SESSION_KEY = 'form_center_session_user'
+const ALLOWED_ORDER_PREFIXES = ['3810', '0107'] as const
 
 export type ClassDamageCategory = 'PN' | 'DSV' | 'DHL' | 'EMC' | 'SNP'
 
@@ -110,6 +112,20 @@ interface StoredClassDamageDraft {
   remark: string
 }
 
+interface ValidationPopupState {
+  open: boolean
+  title: string
+  message: string
+  targetField: 'order' | 'service_tag' | 'part_name'
+}
+
+interface MissingPartModalState {
+  open: boolean
+  partName: string
+  typeCarton: string
+  unit: string
+}
+
 function generateUuidV4(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -164,9 +180,19 @@ function sanitizeServiceTag7(value: string): string {
   return value.replace(/\s+/g, '').toUpperCase().slice(0, 7)
 }
 
+function hasAllowedOrderPrefix(value: string): boolean {
+  const digits = value.replace(/\D+/g, '')
+  return ALLOWED_ORDER_PREFIXES.some((prefix) => digits.startsWith(prefix))
+}
+
 function isValidOrderNumberLength(value: string): boolean {
   const digits = value.replace(/\D+/g, '')
   return digits.length === 16 || digits.length === 20
+}
+
+function isValidOrderNumber(value: string): boolean {
+  const digits = value.replace(/\D+/g, '')
+  return hasAllowedOrderPrefix(digits) && isValidOrderNumberLength(digits)
 }
 
 function isValidServiceTagLength(value: string): boolean {
@@ -312,6 +338,7 @@ export default function ClassDamageFormView({
   const orderInputRef = useRef<HTMLInputElement | null>(null)
   const serviceTagInputRef = useRef<HTMLInputElement | null>(null)
   const partNameInputRef = useRef<HTMLInputElement | null>(null)
+  const newPartNameInputRef = useRef<HTMLInputElement | null>(null)
   const lastAutoSignatureRef = useRef<string>('')
   const draftHydratedRef = useRef<boolean>(false)
 
@@ -349,6 +376,20 @@ export default function ClassDamageFormView({
   const [deletingSavedRow, setDeletingSavedRow] = useState<SavedDamageRow | null>(null)
   const [updatingSaved, setUpdatingSaved] = useState(false)
   const [deletingSaved, setDeletingSaved] = useState(false)
+
+  const [validationPopup, setValidationPopup] = useState<ValidationPopupState | null>(null)
+  const [missingPartPrompt, setMissingPartPrompt] = useState<string | null>(null)
+  const [addPartModal, setAddPartModal] = useState<MissingPartModalState | null>(null)
+  const [savingProduct, setSavingProduct] = useState(false)
+  const [postSaveLoadingPopup, setPostSaveLoadingPopup] = useState<{
+    open: boolean
+    title: string
+    subtitle: string
+  }>({
+    open: false,
+    title: '',
+    subtitle: '',
+  })
 
   const [submitting, setSubmitting] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -421,6 +462,43 @@ export default function ClassDamageFormView({
         : 'none',
   })
 
+  const focusAndResetField = useCallback(
+    (target: 'order' | 'service_tag' | 'part_name') => {
+      window.setTimeout(() => {
+        if (target === 'order') {
+          setOrderNumber('')
+          orderInputRef.current?.focus()
+          scrollFieldIntoView(orderInputRef.current)
+        } else if (target === 'service_tag') {
+          setServiceTag('')
+          serviceTagInputRef.current?.focus()
+          scrollFieldIntoView(serviceTagInputRef.current)
+        } else {
+          partNameInputRef.current?.focus()
+          scrollFieldIntoView(partNameInputRef.current)
+        }
+      }, 60)
+    },
+    []
+  )
+
+  const openValidationPopup = useCallback(
+    (title: string, message: string, targetField: 'order' | 'service_tag' | 'part_name') => {
+      dismissKeyboard()
+      setFeedback({ type: 'error', message })
+      setValidationPopup({ open: true, title, message, targetField })
+    },
+    []
+  )
+
+  const closeValidationPopup = useCallback(() => {
+    const target = validationPopup?.targetField
+    setValidationPopup(null)
+    if (target) {
+      focusAndResetField(target)
+    }
+  }, [focusAndResetField, validationPopup?.targetField])
+
   const fullDocNumber = useMemo(() => {
     const cleanedMiddle = docCustomCode.trim().replace(/\s+/g, '-')
     if (!todaySuffix) {
@@ -463,6 +541,15 @@ export default function ClassDamageFormView({
       return typeMapByPart.get(key) || ''
     },
     [typeMapByPart]
+  )
+
+  const isPartInMaster = useCallback(
+    (name: string): boolean => {
+      const key = normalizeLookupKey(name)
+      if (!key) return false
+      return partNameOptions.some((opt) => normalizeLookupKey(opt) === key)
+    },
+    [partNameOptions]
   )
 
   const availableYears = useMemo(() => {
@@ -882,10 +969,11 @@ export default function ClassDamageFormView({
     const cleanTag = sanitizeServiceTag7(editingSavedRow.serviceTag)
     const cleanPart = editingSavedRow.partName.trim()
 
-    if (!isValidOrderNumberLength(cleanOrder)) {
+    if (!isValidOrderNumber(cleanOrder)) {
       setFeedback({
         type: 'error',
-        message: 'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+        message:
+          'Order_Number ต้องขึ้นต้นด้วย 3810 หรือ 0107 เท่านั้น และยาว 16 หรือ 20 หลัก',
       })
       return
     }
@@ -1051,23 +1139,40 @@ export default function ClassDamageFormView({
     const nextPart = (overrides?.partName ?? partName).trim()
     const nextRemark = (overrides?.remark ?? remark).trim()
 
+    if (!hasAllowedOrderPrefix(nextOrder)) {
+      openValidationPopup(
+        'Order_Number ไม่ถูกต้อง',
+        'Order_Number ต้องขึ้นต้นด้วย 3810 หรือ 0107 เท่านั้น กรุณายิงใหม่อีกครั้ง',
+        'order'
+      )
+      return false
+    }
+
     if (!isValidOrderNumberLength(nextOrder)) {
-      setFeedback({
-        type: 'error',
-        message: 'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
-      })
+      openValidationPopup(
+        'ความยาว Order_Number ไม่ถูกต้อง',
+        'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หรือ 20 หลัก กรุณายิงใหม่อีกครั้ง',
+        'order'
+      )
       return false
     }
 
     if (!isValidServiceTagLength(nextTag)) {
-      setFeedback({
-        type: 'error',
-        message: 'Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
-      })
+      openValidationPopup(
+        'Service_Tag ไม่ถูกต้อง',
+        'Service_Tag ต้องมี 7 หลักเท่านั้น (ขาดหรือเกินไม่ได้) กรุณายิงใหม่อีกครั้ง',
+        'service_tag'
+      )
       return false
     }
 
     if (!nextPart) {
+      return false
+    }
+
+    if (!isPartInMaster(nextPart)) {
+      dismissKeyboard(partNameInputRef.current)
+      setMissingPartPrompt(nextPart)
       return false
     }
 
@@ -1140,6 +1245,80 @@ export default function ClassDamageFormView({
     return true
   }
 
+  const handleSaveNewProduct = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!addPartModal || savingProduct) return
+
+    const cleanPart = addPartModal.partName.trim()
+    const cleanType = addPartModal.typeCarton.trim()
+    const cleanUnit = addPartModal.unit.trim() || 'กล่อง'
+
+    if (!cleanPart) {
+      setFeedback({ type: 'error', message: 'กรุณากรอก part_name ก่อนบันทึก' })
+      return
+    }
+    if (!cleanType) {
+      setFeedback({ type: 'error', message: 'กรุณากรอก type_carton ก่อนบันทึก' })
+      return
+    }
+
+    setSavingProduct(true)
+    try {
+      const productId = generateUuidV4().slice(0, 8)
+      const { error } = await supabase.from('products').insert({
+        product_id: productId,
+        part_name: cleanPart,
+        type_name: cleanType,
+        unit: cleanUnit,
+      })
+
+      if (error) {
+        setFeedback({
+          type: 'error',
+          message: `เพิ่มข้อมูลใน products ไม่สำเร็จ: ${error.message}`,
+        })
+        return
+      }
+
+      setProducts((prev) => {
+        const filtered = prev.filter(
+          (p) => normalizeLookupKey(p.part_name) !== normalizeLookupKey(cleanPart)
+        )
+        return [
+          {
+            product_id: productId,
+            part_name: cleanPart,
+            type_name: cleanType,
+            unit: cleanUnit,
+          },
+          ...filtered,
+        ]
+      })
+
+      setAddPartModal(null)
+      setPartName(cleanPart)
+      setPostSaveLoadingPopup({
+        open: true,
+        title: 'กำลังโหลดข้อมูล Part Name',
+        subtitle: `บันทึก "${cleanPart}" ลงฐานข้อมูลแล้ว กำลังกลับไปที่ Step 5...`,
+      })
+
+      await loadMasterProducts()
+
+      window.setTimeout(() => {
+        setPostSaveLoadingPopup({ open: false, title: '', subtitle: '' })
+        setFeedback({
+          type: 'success',
+          message: `เพิ่ม "${cleanPart}" (${cleanType} · ${cleanUnit}) สำเร็จแล้ว กด Enter เพื่อเพิ่มเข้า "รายการรอส่ง"`,
+        })
+        partNameInputRef.current?.focus()
+        scrollFieldIntoView(partNameInputRef.current)
+      }, 450)
+    } finally {
+      setSavingProduct(false)
+    }
+  }
+
   const handlePartNameChange = (val: string) => {
     setPartName(val)
     if (isClassReady && orderNumber.trim() && serviceTag.trim() && val.trim()) {
@@ -1158,12 +1337,20 @@ export default function ClassDamageFormView({
     if (e.key === 'Enter') {
       e.preventDefault()
       const cleanOrder = sanitizeDigitsOnly(orderNumber, 20)
+      if (!hasAllowedOrderPrefix(cleanOrder)) {
+        openValidationPopup(
+          'Order_Number ไม่ถูกต้อง',
+          'Order_Number ต้องขึ้นต้นด้วย 3810 หรือ 0107 เท่านั้น กรุณายิงใหม่อีกครั้ง',
+          'order'
+        )
+        return
+      }
       if (!isValidOrderNumberLength(cleanOrder)) {
-        setFeedback({
-          type: 'error',
-          message:
-            'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
-        })
+        openValidationPopup(
+          'ความยาว Order_Number ไม่ถูกต้อง',
+          'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หรือ 20 หลัก กรุณายิงใหม่อีกครั้ง',
+          'order'
+        )
         return
       }
       setFeedback(null)
@@ -1178,10 +1365,11 @@ export default function ClassDamageFormView({
       e.preventDefault()
       const cleanTag = sanitizeServiceTag7(serviceTag)
       if (!isValidServiceTagLength(cleanTag)) {
-        setFeedback({
-          type: 'error',
-          message: 'Service_Tag ต้องกำหนดให้ยาว 7 หลักเท่านั้น',
-        })
+        openValidationPopup(
+          'Service_Tag ไม่ถูกต้อง',
+          'Service_Tag ต้องมี 7 หลักเท่านั้น (ขาดหรือเกินไม่ได้) กรุณายิงใหม่อีกครั้ง',
+          'service_tag'
+        )
         return
       }
       setFeedback(null)
@@ -1223,10 +1411,11 @@ export default function ClassDamageFormView({
     const cleanTag = sanitizeServiceTag7(editingItem.serviceTag)
     const cleanPart = editingItem.partName.trim()
 
-    if (!isValidOrderNumberLength(cleanOrder)) {
+    if (!isValidOrderNumber(cleanOrder)) {
       setFeedback({
         type: 'error',
-        message: 'Order_Number ต้องเป็นตัวเลขเท่านั้น และยาว 16 หลัก หรือ 20 หลักเท่านั้น',
+        message:
+          'Order_Number ต้องขึ้นต้นด้วย 3810 หรือ 0107 เท่านั้น และยาว 16 หรือ 20 หลัก',
       })
       return
     }
@@ -1396,7 +1585,7 @@ export default function ClassDamageFormView({
             {!isDocReady
               ? 'กรุณากรอก เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
               : isClassReady
-              ? `เลือก ${damageType} แล้ว · Order_Number เฉพาะตัวเลข (16 หรือ 20 หลัก) · Service_Tag (7 หลัก)`
+              ? `เลือก ${damageType} แล้ว · Order_Number ขึ้นต้น 3810 หรือ 0107 (16/20 หลัก) · Service_Tag (7 หลัก)`
               : 'เลือก Class1 หรือ Class2 เพื่อทำ Step 3, 4, 5 ตามลำดับ'}
           </p>
         </div>
@@ -2079,18 +2268,14 @@ export default function ClassDamageFormView({
             <table className="w-full text-left text-xs sm:text-sm">
               <thead style={tableHeaderStyle}>
                 <tr className="text-[11px] font-extrabold uppercase tracking-wider">
-                  
-                  
                   <th className="px-3.5 py-3 whitespace-nowrap">Order_Number</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">Service_Tag</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">Part Name</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">Type</th>
                   <th className="px-3.5 py-3 text-center whitespace-nowrap">QTY</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">Remark</th>
-                  
                   <th className="px-3.5 py-3 whitespace-nowrap">Class</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">เลขที่เอกสาร</th>
-                  
                   <th
                     style={{
                       ...tableHeaderStyle,
@@ -2125,7 +2310,6 @@ export default function ClassDamageFormView({
                         darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-sky-50/40'
                       }`}
                     >
-                      
                       <td className="px-3.5 py-3 font-mono font-semibold whitespace-nowrap">
                         {row.orderNumber || '-'}
                       </td>
@@ -2144,8 +2328,6 @@ export default function ClassDamageFormView({
                       <td className="px-3.5 py-3 whitespace-nowrap">
                         {formatRemarkDash(row.remark)}
                       </td>
-
-
                       <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
                         {row.docNo}
                       </td>
@@ -2162,9 +2344,6 @@ export default function ClassDamageFormView({
                           {row.damageType}
                         </span>
                       </td>
-
-
-                      
                       <td
                         style={{
                           backgroundColor: darkMode ? '#1e293b' : '#ffffff',
@@ -2174,9 +2353,6 @@ export default function ClassDamageFormView({
                         }}
                         className="sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l"
                       >
-
-                        
-                        
                         <div className="inline-flex items-center justify-center gap-1">
                           <button
                             type="button"
@@ -2225,6 +2401,283 @@ export default function ClassDamageFormView({
       }}
       className="min-h-screen transition-colors"
     >
+      {/* Popup แจ้งเตือน Order_Number / Service_Tag ไม่ถูกต้อง */}
+      {validationPopup?.open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={validationPopup.title}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-sm rounded-3xl border p-6 text-center transition-all"
+          >
+            <div
+              style={{
+                backgroundColor: darkMode
+                  ? 'rgba(244, 63, 94, 0.18)'
+                  : '#ffe4e6',
+                color: darkMode ? '#fda4af' : '#be123c',
+              }}
+              className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
+            >
+              <AlertTriangle size={28} />
+            </div>
+            <h3 className="text-base font-extrabold">{validationPopup.title}</h3>
+            <p
+              style={{ color: mutedTextColor }}
+              className="mt-1.5 text-xs sm:text-sm leading-relaxed"
+            >
+              {validationPopup.message}
+            </p>
+            <button
+              type="button"
+              onClick={closeValidationPopup}
+              style={{
+                background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+                color: '#ffffff',
+                boxShadow: '0 8px 20px -8px rgba(225, 29, 72, 0.5)',
+              }}
+              className="mt-5 w-full rounded-2xl py-2.5 px-4 text-sm font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
+            >
+              ตกลง ยิงใหม่
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Popup แจ้งเตือนไม่พบ Part Name ในระบบ */}
+      {missingPartPrompt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ไม่พบ Part Name ในระบบ"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-md rounded-3xl border p-6 transition-all"
+          >
+            <div className="flex items-start gap-3">
+              <div
+                style={{
+                  backgroundColor: darkMode
+                    ? 'rgba(245, 158, 11, 0.18)'
+                    : '#fef3c7',
+                  color: darkMode ? '#fcd34d' : '#b45309',
+                }}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
+              >
+                <AlertTriangle size={24} />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold">
+                  ไม่พบ Part Name ในระบบ
+                </h3>
+                <p
+                  style={{ color: mutedTextColor }}
+                  className="mt-1 text-xs sm:text-sm leading-relaxed"
+                >
+                  ไม่พบ{' '}
+                  <span className="font-mono font-extrabold text-sky-600 dark:text-sky-400">
+                    {missingPartPrompt}
+                  </span>{' '}
+                  ในตาราง <code>products</code> ต้องการเพิ่มข้อมูลใหม่หรือไม่?
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMissingPartPrompt(null)
+                  focusAndResetField('part_name')
+                }}
+                style={softPillStyle}
+                className="rounded-2xl border px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const presetPart = missingPartPrompt
+                  setMissingPartPrompt(null)
+                  setAddPartModal({
+                    open: true,
+                    partName: presetPart,
+                    typeCarton: '',
+                    unit: 'กล่อง',
+                  })
+                  window.setTimeout(() => {
+                    newPartNameInputRef.current?.focus()
+                  }, 50)
+                }}
+                style={{
+                  background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 6px 14px -6px rgba(2, 132, 199, 0.5)',
+                }}
+                className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>เพิ่มข้อมูล</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Popup เพิ่มข้อมูล Part Name ลงตาราง products */}
+      {addPartModal?.open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="เพิ่มข้อมูล Part Name"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-md rounded-3xl border p-6 transition-all"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
+              <div>
+                <h3 className="text-base font-extrabold">เพิ่มข้อมูลสินค้า (products)</h3>
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
+                  บันทึกลงฐานข้อมูลทันที แล้วกลับไปที่ Step 5 (Part Name)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddPartModal(null)
+                  focusAndResetField('part_name')
+                }}
+                aria-label="ปิดหน้าต่างเพิ่มข้อมูล"
+                style={{ color: mutedTextColor }}
+                className="rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNewProduct} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-extrabold mb-1">
+                  part_name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  ref={newPartNameInputRef}
+                  type="text"
+                  required
+                  value={addPartModal.partName}
+                  onChange={(e) =>
+                    setAddPartModal({ ...addPartModal, partName: e.target.value })
+                  }
+                  placeholder="เช่น DELL-U2725QE"
+                  style={getFieldStyle(false)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold mb-1">
+                  type_carton <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={addPartModal.typeCarton}
+                  onChange={(e) =>
+                    setAddPartModal({ ...addPartModal, typeCarton: e.target.value })
+                  }
+                  placeholder="เช่น Monitor, Notebook, Desktop"
+                  style={getFieldStyle(false)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold mb-1">
+                  unit <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={addPartModal.unit}
+                  onChange={(e) =>
+                    setAddPartModal({ ...addPartModal, unit: e.target.value })
+                  }
+                  placeholder="เช่น กล่อง"
+                  style={getFieldStyle(false)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={savingProduct}
+                  onClick={() => {
+                    setAddPartModal(null)
+                    focusAndResetField('part_name')
+                  }}
+                  style={softPillStyle}
+                  className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProduct}
+                  style={{
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-60"
+                >
+                  <Save size={14} />
+                  <span>{savingProduct ? 'กำลังบันทึก...' : 'บันทึก'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Popup โหลดหลังบันทึก Part Name */}
+      {postSaveLoadingPopup.open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-sm rounded-3xl border p-6 text-center transition-all"
+          >
+            <div
+              style={{
+                backgroundColor: darkMode
+                  ? 'rgba(14, 165, 233, 0.18)'
+                  : '#e0f2fe',
+                color: darkMode ? '#7dd3fc' : '#0284c7',
+              }}
+              className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
+            >
+              <Loader2 size={28} className="animate-spin" />
+            </div>
+            <h3 className="text-base font-extrabold">{postSaveLoadingPopup.title}</h3>
+            <p style={{ color: mutedTextColor }} className="mt-1.5 text-xs">
+              {postSaveLoadingPopup.subtitle}
+            </p>
+          </div>
+        </div>
+      )}
+
       {editingItem && (
         <div
           role="dialog"
@@ -2271,7 +2724,7 @@ export default function ClassDamageFormView({
 
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Order_Number (ตัวเลข 16 หรือ 20 หลัก)
+                    Order_Number (3810 / 0107 · 16 หรือ 20 หลัก)
                   </label>
                   <input
                     type="text"
@@ -2449,7 +2902,7 @@ export default function ClassDamageFormView({
 
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Order_Number (ตัวเลข 16 หรือ 20 หลัก)
+                    Order_Number (3810 / 0107 · 16 หรือ 20 หลัก)
                   </label>
                   <input
                     type="text"
@@ -2873,7 +3326,7 @@ export default function ClassDamageFormView({
                       </label>
                       <span
                         style={{
-                          color: isValidOrderNumberLength(orderNumber)
+                          color: isValidOrderNumber(orderNumber)
                             ? darkMode
                               ? '#6ee7b7'
                               : '#059669'
@@ -2881,7 +3334,7 @@ export default function ClassDamageFormView({
                         }}
                         className="text-[11px] font-mono font-bold"
                       >
-                        ตัวเลข {orderNumber.length}
+                        3810/0107 · {orderNumber.length} หลัก
                       </span>
                     </div>
                     <input
@@ -2901,7 +3354,7 @@ export default function ClassDamageFormView({
                       onKeyDown={handleOrderKeyDown}
                       placeholder={
                         isClassReady
-                          ? 'ตัวเลข แล้วกด Enter'
+                          ? '3810 หรือ 0107 แล้วกด Enter'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
                       style={getFieldStyle(!isClassReady)}
@@ -2945,7 +3398,7 @@ export default function ClassDamageFormView({
                       onKeyDown={handleServiceTagKeyDown}
                       placeholder={
                         isClassReady
-                          ? 'SERVICE TAG แล้วกด ENTER'
+                          ? 'SERVICE TAG 7 หลัก แล้วกด ENTER'
                           : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                       }
                       style={getFieldStyle(!isClassReady)}

@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    
+    <linearGradient id="hexBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06b6d4" />
+      <stop offset="50%" stop-color="#2dd4bf" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+
+    
+    <linearGradient id="hexBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#102e54" />
+      <stop offset="100%" stop-color="#0b1f3b" />
+    </linearGradient>
+
+    
+    <filter id="osGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    
+    <linearGradient id="mintBar" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf" />
+      <stop offset="100%" stop-color="#0d9488" />
+    </linearGradient>
+
+    
+    <linearGradient id="amberBar" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+
+    <clipPath id="innerHexClip">
+      <polygon points="256,28 456,143 456,369 256,484 56,369 56,143" />
+    </clipPath>
+  </defs>
+
+  
+  <polygon points="256,12 470,135 470,377 256,500 42,377 42,135" fill="url(#hexBg)" stroke="url(#hexBorder)" stroke-width="14" stroke-linejoin="round" />
+
+  
+  <polygon points="256,28 456,143 456,369 256,484 56,369 56,143" fill="none" stroke="#0ea5e9" stroke-opacity="0.25" stroke-width="2" />
+
+  <g clip-path="url(#innerHexClip)">
+    
+    <g fill="url(#mintBar)" opacity="0.95">
+      <rect x="208" y="92" width="12" height="32" rx="3" />
+      <rect x="228" y="74" width="12" height="50" rx="3" />
+      <rect x="248" y="48" width="14" height="86" rx="3" />
+      <rect x="270" y="66" width="12" height="72" rx="3" />
+      <rect x="290" y="84" width="12" height="44" rx="3" />
+      <rect x="310" y="102" width="10" height="28" rx="3" />
+    </g>
+
+    
+    <g fill="url(#mintBar)" opacity="0.9">
+      <rect x="78" y="146" width="12" height="36" rx="3" />
+      <rect x="98" y="130" width="12" height="52" rx="3" />
+      <rect x="118" y="108" width="12" height="74" rx="3" />
+    </g>
+
+    
+    <g fill="url(#amberBar)" opacity="0.95">
+      <rect x="78" y="294" width="12" height="62" rx="3" />
+      <rect x="98" y="268" width="12" height="88" rx="3" />
+      <rect x="118" y="308" width="12" height="48" rx="3" />
+    </g>
+
+    
+    <g fill="url(#amberBar)" opacity="0.95">
+      <rect x="386" y="190" width="12" height="44" rx="3" />
+      <rect x="406" y="164" width="12" height="70" rx="3" />
+      <rect x="426" y="206" width="12" height="28" rx="3" />
+    </g>
+
+    
+    <g fill="url(#amberBar)" opacity="0.95">
+      <rect x="152" y="396" width="12" height="38" rx="3" />
+      <rect x="172" y="378" width="12" height="56" rx="3" />
+    </g>
+
+    
+    <g stroke="#2dd4bf" stroke-opacity="0.38" stroke-width="2" fill="none">
+      <path d="M98,408 L184,358 M118,424 L204,374 M138,440 L224,390" />
+      <path d="M98,408 L138,440 M126,391 L166,423 M155,375 L195,407 M184,358 L224,390" />
+    </g>
+
+    
+    <g stroke="#2dd4bf" stroke-opacity="0.38" stroke-width="2" fill="none">
+      <path d="M332,96 L432,146 M332,118 L432,168 M332,140 L432,190" />
+      <path d="M332,96 L332,140 M357,108 L357,152 M382,121 L382,165 M407,133 L407,177 M432,146 L432,190" />
+    </g>
+
+    
+    <g stroke="#0b1f3b" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+      
+      <polygon points="256,118 352,172 256,226 160,172" fill="#6b4423" />
+      
+      <line x1="256" y1="118" x2="256" y2="226" stroke="#0b1f3b" stroke-width="6" />
+
+      
+      <polygon points="256,118 160,172 118,148 214,94" fill="#c08d5e" />
+      
+      <polygon points="256,118 352,172 394,148 298,94" fill="#d09e6e" />
+
+      
+      <polygon points="160,218 256,272 256,396 160,342" fill="#9c6b3f" />
+      
+      <polygon points="352,218 256,272 256,396 352,342" fill="#7f532c" />
+
+      
+      <polygon points="160,172 256,226 218,284 122,230" fill="#c99563" />
+      
+      <polygon points="352,172 256,226 294,284 390,230" fill="#b37f4f" />
+    </g>
+
+    
+    <g filter="url(#osGlow)">
+      <circle cx="356" cy="346" r="58" fill="#0b1f3b" stroke="url(#hexBorder)" stroke-width="10" />
+    </g>
+    <text x="356" y="348" fill="#5eead4" font-family="system-ui, -apple-system, &#39;Segoe UI&#39;, Roboto, Arial, sans-serif" font-size="48" font-weight="900" text-anchor="middle" dominant-baseline="central" letter-spacing="1">OS</text>
+  </g>
+</svg>

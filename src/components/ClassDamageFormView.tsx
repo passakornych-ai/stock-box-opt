@@ -179,14 +179,6 @@ function normalizeLookupKey(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
-function normalizeUserRole(role?: string | null): SessionUser['role'] | null {
-  const clean = (role || '').trim().toLowerCase()
-  if (clean === 'admin') return 'admin'
-  if (clean === 'manager') return 'Manager'
-  if (clean === 'user') return 'user'
-  return null
-}
-
 function sanitizeDigitsOnly(value: string, maxLen = 20): string {
   return value.replace(/\D+/g, '').slice(0, maxLen)
 }
@@ -224,8 +216,16 @@ function isValidServiceTagLength(value: string): boolean {
   return value.trim().length === 7
 }
 
+function normalizeUserRole(role?: string | null): SessionUser['role'] | null {
+  const clean = (role || '').trim().toLowerCase()
+  if (clean === 'admin') return 'admin'
+  if (clean === 'manager') return 'Manager'
+  if (clean === 'user') return 'user'
+  return null
+}
+
 function isAdminRole(role?: string | null): boolean {
-  return (role || '').trim().toLowerCase() === 'admin'
+  return normalizeUserRole(role) === 'admin'
 }
 
 function normalizeClassLabel(

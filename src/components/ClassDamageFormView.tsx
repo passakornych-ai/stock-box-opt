@@ -103,6 +103,12 @@ interface EditingSavedDamageRow {
   remark: string
 }
 
+interface EditingDocNoModalState {
+  oldDocNo: string
+  newDocNo: string
+  rowCount: number
+}
+
 interface StoredClassDamageDraft {
   items: DamageItemRow[]
   docCustomCode: string
@@ -181,6 +187,10 @@ function sanitizeServiceTag(value: string): string {
   return value.replace(/\s+/g, '').toUpperCase()
 }
 
+function sanitizeDocNo(value: string): string {
+  return value.replace(/\s+/g, '-').toUpperCase()
+}
+
 function formatOrderLast10(value?: string | null): string {
   const clean = (value || '').trim()
   if (!clean) return '-'
@@ -204,6 +214,10 @@ function isValidOrderNumber(value: string): boolean {
 
 function isValidServiceTagLength(value: string): boolean {
   return value.trim().length === 7
+}
+
+function isAdminRole(role?: string | null): boolean {
+  return (role || '').trim().toLowerCase() === 'admin'
 }
 
 function normalizeClassLabel(
@@ -350,7 +364,7 @@ export default function ClassDamageFormView({
   const draftHydratedRef = useRef<boolean>(false)
 
   const [darkMode, setDarkMode] = useState(false)
-  const [, setSessionUser] = useState<SessionUser | null>(null)
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null)
   const [activeTab, setActiveTab] = useState<'form' | 'list'>('form')
   const [orientationAngle, setOrientationAngle] = useState(0)
 
@@ -380,6 +394,8 @@ export default function ClassDamageFormView({
 
   const [editingItem, setEditingItem] = useState<DamageItemRow | null>(null)
   const [editingSavedRow, setEditingSavedRow] = useState<EditingSavedDamageRow | null>(null)
+  const [editingDocModal, setEditingDocModal] = useState<EditingDocNoModalState | null>(null)
+  const [updatingDocNo, setUpdatingDocNo] = useState(false)
   const [deletingSavedRow, setDeletingSavedRow] = useState<SavedDamageRow | null>(null)
   const [updatingSaved, setUpdatingSaved] = useState(false)
   const [deletingSaved, setDeletingSaved] = useState(false)
@@ -405,6 +421,7 @@ export default function ClassDamageFormView({
     message: string
   } | null>(null)
 
+  const isAdmin = useMemo(() => isAdminRole(sessionUser?.role), [sessionUser?.role])
   const isDocReady = docCustomCode.trim().length > 0
   const isClassReady = isDocReady && (damageType === 'Class1' || damageType === 'Class2')
 
@@ -649,12 +666,13 @@ export default function ClassDamageFormView({
         groups.push(current)
       }
       current.rows.push(row)
-      current.totalQty += row.qty ?? 1
+      const qtyVal = row.qty ?? 1
+      current.totalQty += qtyVal
       const cls = normalizeClassLabel(row.status, row.remark)
       if (cls === 'Class1') {
-        current.class1Count += 1
+        current.class1Count += qtyVal
       } else {
-        current.class2Count += 1
+        current.class2Count += qtyVal
       }
     }
 
@@ -708,16 +726,38 @@ export default function ClassDamageFormView({
     setFilterYear(yr)
     setClientYear(yr)
 
+    let loadedLocalSession: SessionUser | null = null
     try {
       const rawSession =
         localStorage.getItem(MAIN_SESSION_KEY) ||
         localStorage.getItem(CENTER_SESSION_KEY)
       if (rawSession) {
-        setSessionUser(JSON.parse(rawSession) as SessionUser)
+        loadedLocalSession = JSON.parse(rawSession) as SessionUser
+        setSessionUser(loadedLocalSession)
       }
     } catch {
       setSessionUser(null)
     }
+
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getUser()
+        const authUser = data?.user
+        if (authUser) {
+          const metaRole =
+            (authUser.app_metadata?.role as string | undefined) ||
+            (authUser.user_metadata?.role as string | undefined)
+          if (metaRole) {
+            setSessionUser((prev) => ({
+              ...(prev || loadedLocalSession || { username: authUser.email || 'user' }),
+              role: metaRole,
+            }))
+          }
+        }
+      } catch {
+        // Keep localStorage session fallback
+      }
+    })()
 
     draftHydratedRef.current = false
     setItems([])
@@ -914,6 +954,73 @@ export default function ClassDamageFormView({
       ...prev,
       [docNo]: !prev[docNo],
     }))
+  }
+
+  const handleOpenEditDocModal = (
+    e: React.MouseEvent,
+    docNo: string,
+    rowCount: number
+  ) => {
+    e.stopPropagation()
+    if (!isAdmin) return
+    setEditingDocModal({
+      oldDocNo: docNo,
+      newDocNo: docNo,
+      rowCount,
+    })
+  }
+
+  const handleSaveDocNoUpdate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingDocModal || updatingDocNo || !isAdmin) return
+
+    const oldDocNo = editingDocModal.oldDocNo.trim()
+    const newDocNo = sanitizeDocNo(editingDocModal.newDocNo)
+
+    if (!newDocNo) {
+      setFeedback({
+        type: 'error',
+        message: 'กรุณากรอกเลขที่เอกสารใหม่ก่อนบันทึก',
+      })
+      return
+    }
+
+    if (oldDocNo === newDocNo) {
+      setEditingDocModal(null)
+      return
+    }
+
+    setUpdatingDocNo(true)
+    try {
+      const { error } = await supabase
+        .from('class_damage')
+        .update({ doc_no: newDocNo })
+        .eq('doc_no', oldDocNo)
+
+      if (error) {
+        setFeedback({
+          type: 'error',
+          message: `แก้ไขเลขที่เอกสารไม่สำเร็จ: ${error.message}`,
+        })
+        return
+      }
+
+      setEditingDocModal(null)
+      setExpandedDocs((prev) => {
+        const next = { ...prev }
+        const wasOpen = next[oldDocNo]
+        delete next[oldDocNo]
+        next[newDocNo] = wasOpen ?? true
+        return next
+      })
+      await loadSavedDamageRows()
+      setFeedback({
+        type: 'success',
+        message: `อัปเดตเลขที่เอกสารจาก "${oldDocNo}" เป็น "${newDocNo}" สำเร็จแล้ว`,
+      })
+    } finally {
+      setUpdatingDocNo(false)
+    }
   }
 
   const handleExportGroupXlsx = (
@@ -1921,7 +2028,7 @@ export default function ClassDamageFormView({
                         darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-slate-100/80'
                       }`}
                     >
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         {isOpen ? (
                           <ChevronDown size={17} className="text-rose-500 shrink-0" />
                         ) : (
@@ -1949,6 +2056,49 @@ export default function ClassDamageFormView({
                         >
                           {group.rows.length} รายการ
                         </span>
+                        <span
+                          style={{
+                            backgroundColor: darkMode
+                              ? 'rgba(16, 185, 129, 0.18)'
+                              : '#d1fae5',
+                            color: darkMode ? '#6ee7b7' : '#047857',
+                          }}
+                          className="rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                        >
+                          Class1: {group.class1Count}
+                        </span>
+                        <span
+                          style={{
+                            backgroundColor: darkMode
+                              ? 'rgba(14, 165, 233, 0.18)'
+                              : '#e0f2fe',
+                            color: darkMode ? '#7dd3fc' : '#0369a1',
+                          }}
+                          className="rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                        >
+                          Class2: {group.class2Count}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) =>
+                              handleOpenEditDocModal(e, group.docNo, group.rows.length)
+                            }
+                            style={{
+                              backgroundColor: darkMode
+                                ? 'rgba(245, 158, 11, 0.18)'
+                                : '#fef3c7',
+                              color: darkMode ? '#fcd34d' : '#b45309',
+                              borderColor: darkMode
+                                ? 'rgba(251, 191, 36, 0.35)'
+                                : 'rgba(253, 230, 138, 0.95)',
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
+                          >
+                            <Pencil size={12} />
+                            <span>แก้ไขเลขที่เอกสาร</span>
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2404,6 +2554,97 @@ export default function ClassDamageFormView({
       }}
       className="min-h-screen transition-colors"
     >
+      {/* Popup แก้ไขเลขที่เอกสารทั้งกลุ่ม (เฉพาะ Admin) */}
+      {editingDocModal && isAdmin && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="แก้ไขเลขที่เอกสาร"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-md rounded-3xl border p-6 transition-all"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
+              <div>
+                <h3 className="text-base font-extrabold">แก้ไขเลขที่เอกสาร (Admin)</h3>
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
+                  อัปเดตทุกรายการในเอกสารนี้ ({editingDocModal.rowCount} รายการ)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingDocModal(null)}
+                aria-label="ปิดหน้าต่างแก้ไขเลขที่เอกสาร"
+                style={{ color: mutedTextColor }}
+                className="rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDocNoUpdate} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-extrabold mb-1">
+                  เลขที่เอกสารเดิม
+                </label>
+                <div
+                  style={softSurfaceStyle}
+                  className="rounded-xl border px-3.5 py-2.5 font-mono text-xs font-bold opacity-80"
+                >
+                  {editingDocModal.oldDocNo}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold mb-1">
+                  เลขที่เอกสารใหม่ <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingDocModal.newDocNo}
+                  onChange={(e) =>
+                    setEditingDocModal({
+                      ...editingDocModal,
+                      newDocNo: sanitizeDocNo(e.target.value),
+                    })
+                  }
+                  style={getFieldStyle(false)}
+                  className="w-full rounded-xl border px-3.5 py-2.5 font-mono text-sm font-extrabold uppercase outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={updatingDocNo}
+                  onClick={() => setEditingDocModal(null)}
+                  style={softPillStyle}
+                  className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingDocNo}
+                  style={{
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-60"
+                >
+                  <Save size={14} />
+                  <span>{updatingDocNo ? 'กำลังบันทึก...' : 'บันทึกเลขที่เอกสาร'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Popup แจ้งเตือน Order_Number / Service_Tag ไม่ถูกต้อง */}
       {validationPopup?.open && (
         <div

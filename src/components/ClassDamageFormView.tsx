@@ -179,6 +179,14 @@ function normalizeLookupKey(value: string): string {
   return value.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+function normalizeUserRole(role?: string | null): SessionUser['role'] | null {
+  const clean = (role || '').trim().toLowerCase()
+  if (clean === 'admin') return 'admin'
+  if (clean === 'manager') return 'Manager'
+  if (clean === 'user') return 'user'
+  return null
+}
+
 function sanitizeDigitsOnly(value: string, maxLen = 20): string {
   return value.replace(/\D+/g, '').slice(0, maxLen)
 }
@@ -744,14 +752,22 @@ export default function ClassDamageFormView({
         const { data } = await supabase.auth.getUser()
         const authUser = data?.user
         if (authUser) {
-          const metaRole =
+          const rawRole =
             (authUser.app_metadata?.role as string | undefined) ||
             (authUser.user_metadata?.role as string | undefined)
-          if (metaRole) {
-            setSessionUser((prev) => ({
-              ...(prev || loadedLocalSession || { username: authUser.email || 'user' }),
-              role: metaRole,
-            }))
+          const normalizedRole = normalizeUserRole(rawRole)
+          if (normalizedRole) {
+            setSessionUser((prev) => {
+              const base: SessionUser = prev ??
+                loadedLocalSession ?? {
+                  username: authUser.email || 'user',
+                  role: normalizedRole,
+                }
+              return {
+                ...base,
+                role: normalizedRole,
+              }
+            })
           }
         }
       } catch {

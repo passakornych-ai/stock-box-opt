@@ -181,6 +181,12 @@ function sanitizeServiceTag(value: string): string {
   return value.replace(/\s+/g, '').toUpperCase()
 }
 
+function formatOrderLast10(value?: string | null): string {
+  const clean = (value || '').trim()
+  if (!clean) return '-'
+  return clean.length > 10 ? clean.slice(-10) : clean
+}
+
 function hasAllowedOrderPrefix(value: string): boolean {
   const digits = value.replace(/\D+/g, '')
   return ALLOWED_ORDER_PREFIXES.some((prefix) => digits.startsWith(prefix))
@@ -2067,15 +2073,7 @@ export default function ClassDamageFormView({
                                   {renderSortIcon('status')}
                                 </button>
                               </th>
-                              <th
-                                style={{
-                                  ...tableHeaderStyle,
-                                  borderColor: darkMode
-                                    ? 'rgba(148, 163, 184, 0.14)'
-                                    : 'rgba(203, 213, 225, 0.75)',
-                                }}
-                                className="sticky right-0 z-10 px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap border-l"
-                              >
+                              <th className="px-3.5 py-2.5 font-extrabold text-center whitespace-nowrap">
                                 จัดการ
                               </th>
                             </tr>
@@ -2106,8 +2104,11 @@ export default function ClassDamageFormView({
                                       : 'hover:bg-sky-50/40'
                                   }`}
                                 >
-                                  <td className="px-3.5 py-2.5 font-mono font-semibold whitespace-nowrap">
-                                    {row.order_number || '-'}
+                                  <td
+                                    title={row.order_number || '-'}
+                                    className="px-3.5 py-2.5 font-mono font-semibold whitespace-nowrap"
+                                  >
+                                    {formatOrderLast10(row.order_number)}
                                   </td>
                                   <td className="px-3.5 py-2.5 font-mono font-bold uppercase whitespace-nowrap">
                                     {row.service_tag
@@ -2148,17 +2149,7 @@ export default function ClassDamageFormView({
                                       {classLabel}
                                     </span>
                                   </td>
-                                  <td
-                                    style={{
-                                      backgroundColor: darkMode
-                                        ? '#1e293b'
-                                        : '#ffffff',
-                                      borderColor: darkMode
-                                        ? 'rgba(148, 163, 184, 0.14)'
-                                        : 'rgba(203, 213, 225, 0.75)',
-                                    }}
-                                    className="sticky right-0 z-10 px-3.5 py-2.5 text-center whitespace-nowrap border-l"
-                                  >
+                                  <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
                                     <div className="inline-flex items-center justify-center gap-1">
                                       <button
                                         type="button"
@@ -2301,15 +2292,7 @@ export default function ClassDamageFormView({
                   <th className="px-3.5 py-3 whitespace-nowrap">Remark</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">Class</th>
                   <th className="px-3.5 py-3 whitespace-nowrap">เลขที่เอกสาร</th>
-                  <th
-                    style={{
-                      ...tableHeaderStyle,
-                      borderColor: darkMode
-                        ? 'rgba(148, 163, 184, 0.14)'
-                        : 'rgba(203, 213, 225, 0.75)',
-                    }}
-                    className="sticky right-0 z-10 px-3.5 py-3 font-extrabold text-center whitespace-nowrap border-l"
-                  >
+                  <th className="px-3.5 py-3 font-extrabold text-center whitespace-nowrap">
                     จัดการ
                   </th>
                 </tr>
@@ -2335,8 +2318,11 @@ export default function ClassDamageFormView({
                         darkMode ? 'hover:bg-slate-800/70' : 'hover:bg-sky-50/40'
                       }`}
                     >
-                      <td className="px-3.5 py-3 font-mono font-semibold whitespace-nowrap">
-                        {row.orderNumber || '-'}
+                      <td
+                        title={row.orderNumber || '-'}
+                        className="px-3.5 py-3 font-mono font-semibold whitespace-nowrap"
+                      >
+                        {formatOrderLast10(row.orderNumber)}
                       </td>
                       <td className="px-3.5 py-3 font-mono font-bold uppercase whitespace-nowrap">
                         {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
@@ -2353,9 +2339,6 @@ export default function ClassDamageFormView({
                       <td className="px-3.5 py-3 whitespace-nowrap">
                         {formatRemarkDash(row.remark)}
                       </td>
-                      <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
-                        {row.docNo}
-                      </td>
                       <td className="px-3.5 py-3 whitespace-nowrap">
                         <span
                           style={{
@@ -2369,15 +2352,10 @@ export default function ClassDamageFormView({
                           {row.damageType}
                         </span>
                       </td>
-                      <td
-                        style={{
-                          backgroundColor: darkMode ? '#1e293b' : '#ffffff',
-                          borderColor: darkMode
-                            ? 'rgba(148, 163, 184, 0.14)'
-                            : 'rgba(203, 213, 225, 0.75)',
-                        }}
-                        className="sticky right-0 z-10 px-3.5 py-3 text-center whitespace-nowrap border-l"
-                      >
+                      <td className="px-3.5 py-3 font-mono text-xs font-extrabold whitespace-nowrap">
+                        {row.docNo}
+                      </td>
+                      <td className="px-3.5 py-3 text-center whitespace-nowrap">
                         <div className="inline-flex items-center justify-center gap-1">
                           <button
                             type="button"

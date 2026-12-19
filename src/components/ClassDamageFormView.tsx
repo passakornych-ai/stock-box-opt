@@ -35,6 +35,7 @@ const supabase = createClient()
 const MAIN_SESSION_KEY = 'fifo_session_user'
 const CENTER_SESSION_KEY = 'form_center_session_user'
 const ALLOWED_ORDER_PREFIXES = ['3810', '0107'] as const
+const DEFAULT_TYPE_OPTIONS = ['Monitor', 'Notebook', 'Desktop', 'EMC Storage'] as const
 
 export type ClassDamageCategory = 'PN' | 'DSV' | 'DHL' | 'EMC' | 'SNP'
 
@@ -176,8 +177,8 @@ function sanitizeDigitsOnly(value: string, maxLen = 20): string {
   return value.replace(/\D+/g, '').slice(0, maxLen)
 }
 
-function sanitizeServiceTag7(value: string): string {
-  return value.replace(/\s+/g, '').toUpperCase().slice(0, 7)
+function sanitizeServiceTag(value: string): string {
+  return value.replace(/\s+/g, '').toUpperCase()
 }
 
 function hasAllowedOrderPrefix(value: string): boolean {
@@ -520,6 +521,30 @@ export default function ClassDamageFormView({
     return map
   }, [products])
 
+  const typeOptions = useMemo(() => {
+    const seen = new Set<string>()
+    const list: string[] = []
+
+    for (const p of products) {
+      const clean = p.type_name.trim()
+      const key = normalizeLookupKey(clean)
+      if (clean && !seen.has(key)) {
+        seen.add(key)
+        list.push(clean)
+      }
+    }
+
+    for (const fallback of DEFAULT_TYPE_OPTIONS) {
+      const key = normalizeLookupKey(fallback)
+      if (!seen.has(key)) {
+        seen.add(key)
+        list.push(fallback)
+      }
+    }
+
+    return list
+  }, [products])
+
   const partNameOptions = useMemo(() => {
     const seen = new Set<string>()
     const list: string[] = []
@@ -718,7 +743,7 @@ export default function ClassDamageFormView({
           setOrderNumber(sanitizeDigitsOnly(parsed.orderNumber, 20))
         }
         if (typeof parsed.serviceTag === 'string') {
-          setServiceTag(sanitizeServiceTag7(parsed.serviceTag))
+          setServiceTag(sanitizeServiceTag(parsed.serviceTag))
         }
         if (typeof parsed.partName === 'string') {
           setPartName(parsed.partName)
@@ -954,7 +979,7 @@ export default function ClassDamageFormView({
       docNo: (row.doc_no || '-').trim(),
       damageType: classLabel,
       orderNumber: sanitizeDigitsOnly(row.order_number || '', 20),
-      serviceTag: sanitizeServiceTag7(row.service_tag || ''),
+      serviceTag: sanitizeServiceTag(row.service_tag || ''),
       partName: cleanPart,
       type: (row.type_carton || '').trim() || resolveTypeFromPartName(cleanPart),
       remark: formatRemarkDash(row.remark),
@@ -966,7 +991,7 @@ export default function ClassDamageFormView({
     if (!editingSavedRow || updatingSaved) return
 
     const cleanOrder = sanitizeDigitsOnly(editingSavedRow.orderNumber, 20)
-    const cleanTag = sanitizeServiceTag7(editingSavedRow.serviceTag)
+    const cleanTag = sanitizeServiceTag(editingSavedRow.serviceTag)
     const cleanPart = editingSavedRow.partName.trim()
 
     if (!isValidOrderNumber(cleanOrder)) {
@@ -1135,7 +1160,7 @@ export default function ClassDamageFormView({
     }
 
     const nextOrder = sanitizeDigitsOnly(overrides?.orderNumber ?? orderNumber, 20)
-    const nextTag = sanitizeServiceTag7(overrides?.serviceTag ?? serviceTag)
+    const nextTag = sanitizeServiceTag(overrides?.serviceTag ?? serviceTag)
     const nextPart = (overrides?.partName ?? partName).trim()
     const nextRemark = (overrides?.remark ?? remark).trim()
 
@@ -1258,7 +1283,7 @@ export default function ClassDamageFormView({
       return
     }
     if (!cleanType) {
-      setFeedback({ type: 'error', message: 'กรุณากรอก type_carton ก่อนบันทึก' })
+      setFeedback({ type: 'error', message: 'กรุณาเลือกหรือกรอก type_carton ก่อนบันทึก' })
       return
     }
 
@@ -1363,7 +1388,7 @@ export default function ClassDamageFormView({
   const handleServiceTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
-      const cleanTag = sanitizeServiceTag7(serviceTag)
+      const cleanTag = sanitizeServiceTag(serviceTag)
       if (!isValidServiceTagLength(cleanTag)) {
         openValidationPopup(
           'Service_Tag ไม่ถูกต้อง',
@@ -1398,7 +1423,7 @@ export default function ClassDamageFormView({
     setEditingItem({
       ...row,
       orderNumber: sanitizeDigitsOnly(row.orderNumber, 20),
-      serviceTag: sanitizeServiceTag7(row.serviceTag),
+      serviceTag: sanitizeServiceTag(row.serviceTag),
       type: resolveTypeFromPartName(row.partName) || row.type,
     })
   }
@@ -1408,7 +1433,7 @@ export default function ClassDamageFormView({
     if (!editingItem) return
 
     const cleanOrder = sanitizeDigitsOnly(editingItem.orderNumber, 20)
-    const cleanTag = sanitizeServiceTag7(editingItem.serviceTag)
+    const cleanTag = sanitizeServiceTag(editingItem.serviceTag)
     const cleanPart = editingItem.partName.trim()
 
     if (!isValidOrderNumber(cleanOrder)) {
@@ -1477,7 +1502,7 @@ export default function ClassDamageFormView({
           id: row.id || generateUuidV4(),
           doc_no: row.docNo,
           order_number: sanitizeDigitsOnly(row.orderNumber, 20) || null,
-          service_tag: sanitizeServiceTag7(row.serviceTag) || null,
+          service_tag: sanitizeServiceTag(row.serviceTag) || null,
           part_name: row.partName,
           type_carton: row.type || resolveTypeFromPartName(row.partName) || null,
           qty: 1,
@@ -2586,17 +2611,51 @@ export default function ClassDamageFormView({
                 <label className="block text-xs font-extrabold mb-1">
                   type_carton <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="text"
+                <select
                   required
-                  value={addPartModal.typeCarton}
-                  onChange={(e) =>
-                    setAddPartModal({ ...addPartModal, typeCarton: e.target.value })
+                  value={
+                    typeOptions.includes(addPartModal.typeCarton)
+                      ? addPartModal.typeCarton
+                      : addPartModal.typeCarton
+                      ? '__custom__'
+                      : ''
                   }
-                  placeholder="เช่น Monitor, Notebook, Desktop"
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setAddPartModal({
+                      ...addPartModal,
+                      typeCarton: val === '__custom__' ? ' ' : val,
+                    })
+                  }}
                   style={getFieldStyle(false)}
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
-                />
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400 cursor-pointer"
+                >
+                  <option value="">-- เลือก type_carton --</option>
+                  {typeOptions.map((typeName) => (
+                    <option key={typeName} value={typeName}>
+                      {typeName}
+                    </option>
+                  ))}
+                  <option value="__custom__">อื่นๆ (พิมพ์เอง)</option>
+                </select>
+
+                {addPartModal.typeCarton !== '' &&
+                  !typeOptions.includes(addPartModal.typeCarton) && (
+                    <input
+                      type="text"
+                      required
+                      value={addPartModal.typeCarton.trim()}
+                      onChange={(e) =>
+                        setAddPartModal({
+                          ...addPartModal,
+                          typeCarton: e.target.value,
+                        })
+                      }
+                      placeholder="พิมพ์ type_carton ใหม่"
+                      style={getFieldStyle(false)}
+                      className="mt-2 w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
+                    />
+                  )}
               </div>
 
               <div>
@@ -2747,16 +2806,15 @@ export default function ClassDamageFormView({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Service_Tag
+                    Service_Tag (7 หลัก)
                   </label>
                   <input
                     type="text"
-                    maxLength={7}
                     value={editingItem.serviceTag}
                     onChange={(e) =>
                       setEditingItem({
                         ...editingItem,
-                        serviceTag: sanitizeServiceTag7(e.target.value),
+                        serviceTag: sanitizeServiceTag(e.target.value),
                       })
                     }
                     style={getFieldStyle(false)}
@@ -2929,12 +2987,11 @@ export default function ClassDamageFormView({
                   </label>
                   <input
                     type="text"
-                    maxLength={7}
                     value={editingSavedRow.serviceTag}
                     onChange={(e) =>
                       setEditingSavedRow({
                         ...editingSavedRow,
-                        serviceTag: sanitizeServiceTag7(e.target.value),
+                        serviceTag: sanitizeServiceTag(e.target.value),
                       })
                     }
                     style={getFieldStyle(false)}
@@ -3387,11 +3444,10 @@ export default function ClassDamageFormView({
                       ref={serviceTagInputRef}
                       id="damage-service-tag"
                       type="text"
-                      maxLength={7}
                       disabled={!isClassReady}
                       value={serviceTag}
                       onChange={(e) => {
-                        setServiceTag(sanitizeServiceTag7(e.target.value))
+                        setServiceTag(sanitizeServiceTag(e.target.value))
                         if (feedback?.type === 'error') setFeedback(null)
                       }}
                       onFocus={(e) => scrollFieldIntoView(e.currentTarget)}

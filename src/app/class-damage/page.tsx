@@ -602,16 +602,30 @@ export default function ClassDamageHubPage() {
     }, 1500)
   }
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+  if (loadingPopup.open) return
+  setLoadingPopup({
+    open: true,
+    title: 'กำลังออกจากระบบ...',
+    subtitle: 'กำลังล้างเซสชันและกลับไปยังหน้าเข้าสู่ระบบ...',
+    accent: 'rose',
+  })
+
+  try {
     localStorage.removeItem(MAIN_SESSION_KEY)
     localStorage.removeItem(CENTER_SESSION_KEY)
-    void handleNavigateWithPopup(
-      '/login',
-      'กำลังออกจากระบบ...',
-      'กำลังกลับไปยังหน้าเข้าสู่ระบบ...',
-      'rose'
-    )
+    localStorage.removeItem('fifo_last_active_at')
+    await supabase.auth.signOut()
+  } catch {
+    // ไม่ให้ error จาก signOut บล็อกการออกจากระบบ
   }
+
+  router.replace('/login')
+  router.refresh()
+  setTimeout(() => {
+    resetLoadingPopup()
+  }, 800)
+}
 
   const handleOpenEditDocModal = (
     e: React.MouseEvent,

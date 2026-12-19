@@ -219,7 +219,7 @@ function isValidServiceTagLength(value: string): boolean {
 function normalizeUserRole(role?: string | null): SessionUser['role'] | null {
   const clean = (role || '').trim().toLowerCase()
   if (clean === 'admin') return 'admin'
-  if (clean === 'manager') return 'Manager'
+  if (clean === 'manager') return 'manager'
   if (clean === 'user') return 'user'
   return null
 }
@@ -757,14 +757,21 @@ export default function ClassDamageFormView({
             (authUser.user_metadata?.role as string | undefined)
           const normalizedRole = normalizeUserRole(rawRole)
           if (normalizedRole) {
+            const fallbackDisplayName =
+              (authUser.user_metadata?.display_name as string | undefined) ||
+              (authUser.user_metadata?.full_name as string | undefined) ||
+              authUser.email ||
+              'user'
             setSessionUser((prev) => {
               const base: SessionUser = prev ??
                 loadedLocalSession ?? {
                   username: authUser.email || 'user',
+                  display_name: fallbackDisplayName,
                   role: normalizedRole,
                 }
               return {
                 ...base,
+                display_name: base.display_name || fallbackDisplayName,
                 role: normalizedRole,
               }
             })

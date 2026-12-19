@@ -19,9 +19,11 @@ import {
   Loader2,
   LogOut,
   Moon,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   Search,
   Sun,
   X,
@@ -39,7 +41,7 @@ type ClassCategory = (typeof CLASS_CATEGORIES)[number]
 type ActiveView = 'dashboard' | 'form'
 type PopupAccent = 'emerald' | 'rose' | 'sky' | 'indigo' | 'blue'
 
-type DocSortKey = 'doc_no' | 'case_count' | 'total_qty'
+type DocSortKey = 'doc_no' | 'case_count' | 'class1_count' | 'class2_count' | 'total_qty'
 type DetailSortKey =
   | 'order_number'
   | 'service_tag'
@@ -90,6 +92,12 @@ interface GroupedDocument {
   class2Count: number
   latestCreatedAt: string
   items: SavedDamageRow[]
+}
+
+interface EditingDocNoModalState {
+  oldDocNo: string
+  newDocNo: string
+  rowCount: number
 }
 
 interface LoadingPopupState {
@@ -279,6 +287,18 @@ function resolveDisplayRole(u: SessionUser | null): string {
   return 'USER'
 }
 
+function isAdminUser(u: SessionUser | null): boolean {
+  if (!u) return false
+  const role = String((u as unknown as Record<string, unknown>).role || '')
+    .trim()
+    .toLowerCase()
+  return role === 'admin'
+}
+
+function sanitizeDocNo(value: string): string {
+  return value.replace(/\s+/g, '-').toUpperCase()
+}
+
 function normalizeClassLabel(
   status?: string | null,
   remark?: string | null
@@ -458,6 +478,15 @@ export default function ClassDamageHubPage() {
   const [rows, setRows] = useState<SavedDamageRow[]>([])
   const [loading, setLoading] = useState(false)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error'
+    message: string
+  } | null>(null)
+
+  const [editingDocModal, setEditingDocModal] =
+    useState<EditingDocNoModalState | null>(null)
+  const [updatingDocNo, setUpdatingDocNo] = useState(false)
+
   const [loadingPopup, setLoadingPopup] = useState<LoadingPopupState>({
     open: false,
     title: '',
@@ -481,6 +510,8 @@ export default function ClassDamageHubPage() {
   const [detailClassFilter, setDetailClassFilter] = useState<string>('ALL')
   const [detailSortKey, setDetailSortKey] = useState<DetailSortKey | null>(null)
   const [detailSortDir, setDetailSortDir] = useState<SortDir>('none')
+
+  const isAdmin = useMemo(() => isAdminUser(user), [user])
 
   const resetLoadingPopup = () => {
     setLoadingPopup((prev) => (prev.open ? { ...prev, open: false } : prev))
@@ -580,6 +611,69 @@ export default function ClassDamageHubPage() {
       'กำลังกลับไปยังหน้าเข้าสู่ระบบ...',
       'rose'
     )
+  }
+
+  const handleOpenEditDocModal = (
+    e: React.MouseEvent,
+    docNo: string,
+    rowCount: number
+  ) => {
+    e.stopPropagation()
+    if (!isAdmin) return
+    setEditingDocModal({
+      oldDocNo: docNo,
+      newDocNo: docNo,
+      rowCount,
+    })
+  }
+
+  const handleSaveDocNoUpdate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingDocModal || updatingDocNo || !isAdmin) return
+
+    const oldDocNo = editingDocModal.oldDocNo.trim()
+    const newDocNo = sanitizeDocNo(editingDocModal.newDocNo)
+
+    if (!newDocNo) {
+      setFeedback({
+        type: 'error',
+        message: 'กรุณากรอกเลขที่เอกสารใหม่ก่อนบันทึก',
+      })
+      return
+    }
+
+    if (oldDocNo === newDocNo) {
+      setEditingDocModal(null)
+      return
+    }
+
+    setUpdatingDocNo(true)
+    try {
+      const { error } = await supabase
+        .from('class_damage')
+        .update({ doc_no: newDocNo })
+        .eq('doc_no', oldDocNo)
+
+      if (error) {
+        setFeedback({
+          type: 'error',
+          message: `แก้ไขเลขที่เอกสารไม่สำเร็จ: ${error.message}`,
+        })
+        return
+      }
+
+      setEditingDocModal(null)
+      if (selectedDocNo === oldDocNo) {
+        setSelectedDocNo(newDocNo)
+      }
+      await loadDamageRows()
+      setFeedback({
+        type: 'success',
+        message: `อัปเดตเลขที่เอกสารจาก "${oldDocNo}" เป็น "${newDocNo}" สำเร็จแล้ว`,
+      })
+    } finally {
+      setUpdatingDocNo(false)
+    }
   }
 
   const dateOptions = useMemo(() => {
@@ -799,6 +893,10 @@ export default function ClassDamageHubPage() {
         })
       } else if (docSortKey === 'case_count') {
         cmp = a.caseCount - b.caseCount
+      } else if (docSortKey === 'class1_count') {
+        cmp = a.class1Count - b.class1Count
+      } else if (docSortKey === 'class2_count') {
+        cmp = a.class2Count - b.class2Count
       } else if (docSortKey === 'total_qty') {
         cmp = a.totalQty - b.totalQty
       }
@@ -1069,6 +1167,8 @@ export default function ClassDamageHubPage() {
       ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400'
       : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
 
+  const docTableColSpan = isAdmin ? 6 : 5
+
   return (
     <div
       style={{
@@ -1080,6 +1180,99 @@ export default function ClassDamageHubPage() {
       }}
       className="min-h-screen transition-colors"
     >
+      {/* Modal แก้ไขเลขที่เอกสาร (เฉพาะ Admin) */}
+      {editingDocModal && isAdmin && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="แก้ไขเลขที่เอกสาร"
+          onClick={() => setEditingDocModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={solidOverlayCardStyle}
+            className="w-full max-w-md rounded-3xl border p-6 transition-all"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
+              <div>
+                <h3 className="text-base font-extrabold">แก้ไขเลขที่เอกสาร (Admin)</h3>
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
+                  อัปเดตทุกรายการในเอกสารนี้ ({editingDocModal.rowCount} รายการ)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingDocModal(null)}
+                aria-label="ปิดหน้าต่างแก้ไขเลขที่เอกสาร"
+                style={{ color: mutedTextColor }}
+                className="rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDocNoUpdate} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-extrabold mb-1">
+                  เลขที่เอกสารเดิม
+                </label>
+                <div
+                  style={softInputStyle}
+                  className="rounded-xl border px-3.5 py-2.5 font-mono text-xs font-bold opacity-80"
+                >
+                  {editingDocModal.oldDocNo}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold mb-1">
+                  เลขที่เอกสารใหม่ <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingDocModal.newDocNo}
+                  onChange={(e) =>
+                    setEditingDocModal({
+                      ...editingDocModal,
+                      newDocNo: sanitizeDocNo(e.target.value),
+                    })
+                  }
+                  style={softInputStyle}
+                  className="w-full rounded-xl border px-3.5 py-2.5 font-mono text-sm font-extrabold uppercase outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={updatingDocNo}
+                  onClick={() => setEditingDocModal(null)}
+                  style={softPillStyle}
+                  className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingDocNo}
+                  style={{
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-60"
+                >
+                  <Save size={14} />
+                  <span>{updatingDocNo ? 'กำลังบันทึก...' : 'บันทึกเลขที่เอกสาร'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <header
           style={softCardStyle}
@@ -1239,6 +1432,43 @@ export default function ClassDamageHubPage() {
             </button>
           </div>
         </header>
+
+        {feedback && (
+          <div
+            role="alert"
+            style={
+              feedback.type === 'success'
+                ? {
+                    backgroundColor: darkMode
+                      ? 'rgba(16, 185, 129, 0.16)'
+                      : '#ecfdf5',
+                    color: darkMode ? '#6ee7b7' : '#065f46',
+                    borderColor: darkMode
+                      ? 'rgba(52, 211, 153, 0.3)'
+                      : 'rgba(167, 243, 208, 0.9)',
+                  }
+                : {
+                    backgroundColor: darkMode
+                      ? 'rgba(244, 63, 94, 0.16)'
+                      : '#fff1f2',
+                    color: darkMode ? '#fda4af' : '#9f1239',
+                    borderColor: darkMode
+                      ? 'rgba(251, 113, 133, 0.3)'
+                      : 'rgba(254, 205, 211, 0.9)',
+                  }
+            }
+            className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs sm:text-sm font-bold"
+          >
+            <span>{feedback.message}</span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-xs font-black opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              ปิด
+            </button>
+          </div>
+        )}
 
         {activeView === 'dashboard' ? (
           <>
@@ -1571,10 +1801,46 @@ export default function ClassDamageHubPage() {
                       </th>
                       <th
                         style={{ color: primaryTextColor }}
+                        className="px-4 py-3.5 font-extrabold text-center whitespace-nowrap"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleDocSort('class1_count')}
+                          style={{ color: primaryTextColor }}
+                          className="inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <span>CLASS 1</span>
+                          {renderDocSortIcon('class1_count')}
+                        </button>
+                      </th>
+                      <th
+                        style={{ color: primaryTextColor }}
+                        className="px-4 py-3.5 font-extrabold text-center whitespace-nowrap"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleDocSort('class2_count')}
+                          style={{ color: primaryTextColor }}
+                          className="inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <span>CLASS 2</span>
+                          {renderDocSortIcon('class2_count')}
+                        </button>
+                      </th>
+                      <th
+                        style={{ color: primaryTextColor }}
                         className="px-4 py-3.5 font-extrabold text-right whitespace-nowrap"
                       >
-                        จัดการ / ดูรายละเอียด
+                        ดูรายละเอียด
                       </th>
+                      {isAdmin && (
+                        <th
+                          style={{ color: primaryTextColor }}
+                          className="px-4 py-3.5 font-extrabold text-right whitespace-nowrap"
+                        >
+                          จัดการ
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody
@@ -1588,7 +1854,7 @@ export default function ClassDamageHubPage() {
                     {groupedDocuments.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={3}
+                          colSpan={docTableColSpan}
                           style={{ color: mutedTextColor }}
                           className="px-4 py-12 text-center text-xs sm:text-sm font-bold"
                         >
@@ -1640,6 +1906,32 @@ export default function ClassDamageHubPage() {
                               {doc.caseCount} case
                             </span>
                           </td>
+                          <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                            <span
+                              style={{
+                                backgroundColor: darkMode
+                                  ? 'rgba(16, 185, 129, 0.18)'
+                                  : '#d1fae5',
+                                color: darkMode ? '#6ee7b7' : '#047857',
+                              }}
+                              className="inline-flex items-center justify-center rounded-full px-3 py-1 text-xs font-extrabold tabular-nums"
+                            >
+                              {doc.class1Count}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                            <span
+                              style={{
+                                backgroundColor: darkMode
+                                  ? 'rgba(244, 63, 94, 0.18)'
+                                  : '#ffe4e6',
+                                color: darkMode ? '#fda4af' : '#be123c',
+                              }}
+                              className="inline-flex items-center justify-center rounded-full px-3 py-1 text-xs font-extrabold tabular-nums"
+                            >
+                              {doc.class2Count}
+                            </span>
+                          </td>
                           <td className="px-4 py-3.5 text-right whitespace-nowrap">
                             <button
                               type="button"
@@ -1660,6 +1952,33 @@ export default function ClassDamageHubPage() {
                               <span>ดูรายการข้างใน</span>
                             </button>
                           </td>
+                          {isAdmin && (
+                            <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={(e) =>
+                                  handleOpenEditDocModal(
+                                    e,
+                                    doc.doc_no,
+                                    doc.caseCount
+                                  )
+                                }
+                                style={{
+                                  backgroundColor: darkMode
+                                    ? 'rgba(245, 158, 11, 0.18)'
+                                    : '#fef3c7',
+                                  color: darkMode ? '#fcd34d' : '#b45309',
+                                  borderColor: darkMode
+                                    ? 'rgba(251, 191, 36, 0.35)'
+                                    : 'rgba(253, 230, 138, 0.95)',
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
+                              >
+                                <Pencil size={13} />
+                                <span>แก้ไขเลขที่เอกสาร</span>
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       ))
                     )}

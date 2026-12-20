@@ -14,6 +14,9 @@ import { insertIntoDetailTable } from '@/lib/detailSaver'
 
 const supabase = createClient()
 
+const ORDER_PREFIXES = ['3810', '1070'] as const
+const SERVICE_TAG_LENGTH = 7
+
 interface DraftIssueItem {
   id: string
   part_name: string
@@ -57,6 +60,28 @@ const getStockQty = (r?: StockBoxRow) =>
           0
       )
     : 0
+
+const getOrderPrefixError = (rawOrder: string): string | null => {
+  const trimmed = rawOrder.trim()
+  if (!trimmed) return null
+  const valid = ORDER_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
+  if (!valid) {
+    return 'Order_Number ต้องขึ้นต้นด้วย 3810 หรือ 1070 เท่านั้น'
+  }
+  return null
+}
+
+const getServiceTagError = (rawTag: string): string | null => {
+  const trimmed = rawTag.trim().toUpperCase()
+  if (!trimmed) return null
+  if (trimmed.length < SERVICE_TAG_LENGTH) {
+    return `Service_Tag น้อยกว่า ${SERVICE_TAG_LENGTH} หลัก (ปัจจุบัน ${trimmed.length} หลัก)`
+  }
+  if (trimmed.length > SERVICE_TAG_LENGTH) {
+    return `Service_Tag เกิน ${SERVICE_TAG_LENGTH} หลัก (ปัจจุบัน ${trimmed.length} หลัก)`
+  }
+  return null
+}
 
 interface ComboboxSelectProps {
   value: string
@@ -368,6 +393,9 @@ export default function IssuePage() {
   const [stockRows, setStockRows] = useState<StockBoxRow[]>([])
   const [operators, setOperators] = useState<Array<Record<string, unknown>>>([])
   const [typesList, setTypesList] = useState<Array<Record<string, unknown>>>([])
+  const [pendingOrderNumbers, setPendingOrderNumbers] = useState<Set<string>>(
+    () => new Set()
+  )
 
   const [orderNumber, setOrderNumber] = useState('')
   const [serviceTag, setServiceTag] = useState('')
@@ -394,7 +422,13 @@ export default function IssuePage() {
   const loadMasterData = useCallback(async () => {
     setLoading(true)
     try {
-      const [{ data: st }, { data: ops }, { data: tp }, { count }] = await Promise.all([
+      const [
+        { data: st },
+        { data: ops },
+        { data: tp },
+        { count },
+        { data: pendingOrders },
+      ] = await Promise.all([
         supabase.from('stock_box').select('*'),
         supabase.from('operators').select('*').order('operator'),
         supabase.from('types').select('*').order('type_name'),
@@ -402,7 +436,13 @@ export default function IssuePage() {
           .from('pending_transactions')
           .select('*', { count: 'exact', head: true })
           .eq('status', 'PENDING'),
+        supabase
+          .from('pending_transactions')
+          .select('order_number')
+          .eq('status', 'PENDING')
+          .not('order_number', 'is', null),
       ])
+
       if (st) {
         const available = (st as StockBoxRow[]).filter((r) => getStockQty(r) > 0)
         setStockRows(available)
@@ -414,6 +454,17 @@ export default function IssuePage() {
         setSubType((prev) => prev || String(typedTp[0].type_name || ''))
       }
       setPendingCount(count || 0)
+
+      const orderSet = new Set<string>()
+      ;(pendingOrders || []).forEach((row) => {
+        const val = String(
+          (row as { order_number?: string | null }).order_number || ''
+        )
+          .trim()
+          .toUpperCase()
+        if (val) orderSet.add(val)
+      })
+      setPendingOrderNumbers(orderSet)
     } finally {
       setLoading(false)
     }
@@ -486,6 +537,32 @@ export default function IssuePage() {
     )
   }, [stockRows, partName, lotNo, locationName])
 
+  const normalizedOrderNumber = orderNumber.trim().toUpperCase()
+  const orderPrefixError = useMemo(
+    () => getOrderPrefixError(orderNumber),
+    [orderNumber]
+  )
+  const serviceTagError = useMemo(
+    () => getServiceTagError(serviceTag),
+    [serviceTag]
+  )
+
+  const duplicateInDraft = useMemo(() => {
+    if (!normalizedOrderNumber) return null
+    return (
+      items.find(
+        (it) =>
+          it.id !== editingId &&
+          it.order_number.trim().toUpperCase() === normalizedOrderNumber
+      ) || null
+    )
+  }, [items, editingId, normalizedOrderNumber])
+
+  const duplicateInPending = useMemo(() => {
+    if (!normalizedOrderNumber) return false
+    return pendingOrderNumbers.has(normalizedOrderNumber)
+  }, [pendingOrderNumbers, normalizedOrderNumber])
+
   const resetFormFields = () => {
     setOrderNumber('')
     setServiceTag('')
@@ -507,6 +584,9 @@ export default function IssuePage() {
     const cleanPart = partName.trim()
     const cleanLoc = locationName.trim().toUpperCase()
     const cleanQty = Number(qty) || 0
+    const cleanOrder = orderNumber.trim()
+    const cleanOrderKey = cleanOrder.toUpperCase()
+    const cleanTag = serviceTag.trim().toUpperCase()
 
     if (!cleanPart || !cleanLoc || cleanQty <= 0) {
       setToast({
@@ -514,6 +594,40 @@ export default function IssuePage() {
         type: 'error',
       })
       return
+    }
+
+    const orderErr = getOrderPrefixError(cleanOrder)
+    if (orderErr) {
+      setToast({ msg: orderErr, type: 'error' })
+      return
+    }
+
+    const tagErr = getServiceTagError(cleanTag)
+    if (tagErr) {
+      setToast({ msg: tagErr, type: 'error' })
+      return
+    }
+
+    if (cleanOrderKey) {
+      const existsInDraft = items.some(
+        (it) =>
+          it.id !== editingId &&
+          it.order_number.trim().toUpperCase() === cleanOrderKey
+      )
+      if (existsInDraft) {
+        setToast({
+          msg: `Order_Number "${cleanOrder}" ซ้ำกับรายการที่เพิ่มไว้ รอ อนุมัติ แล้ว`,
+          type: 'error',
+        })
+        return
+      }
+      if (pendingOrderNumbers.has(cleanOrderKey)) {
+        setToast({
+          msg: `Order_Number "${cleanOrder}" มีอยู่ในรายการ รอ อนุมัติ บนระบบแล้ว`,
+          type: 'error',
+        })
+        return
+      }
     }
 
     const maxAvailable = getStockQty(selectedStock)
@@ -532,8 +646,8 @@ export default function IssuePage() {
       lot_no: lotNo.trim() || selectedStock?.lot_no || '-',
       location_name: cleanLoc,
       qty: cleanQty,
-      order_number: orderNumber.trim(),
-      service_tag: serviceTag.trim().toUpperCase(),
+      order_number: cleanOrder,
+      service_tag: cleanTag,
       sub_type: subType || String(typesList[0]?.type_name || 'เบิกใช้'),
       blow,
       stick,
@@ -579,6 +693,15 @@ export default function IssuePage() {
   }
 
   const handleImportRows = (rows: Record<string, string>[], fileName: string) => {
+    const seenOrders = new Set<string>(pendingOrderNumbers)
+    items.forEach((it) => {
+      const k = it.order_number.trim().toUpperCase()
+      if (k) seenOrders.add(k)
+    })
+
+    let skippedDuplicates = 0
+    let skippedInvalid = 0
+
     const imported = rows
       .map((r, idx) => {
         const pName = pickVal(r, ['part_name', 'part', 'carton_part'])
@@ -592,8 +715,24 @@ export default function IssuePage() {
           1,
           Number(pickVal(r, ['qty', 'quantity'])) || 1
         )
-        const ord = pickVal(r, ['order_number', 'order'])
-        const tag = pickVal(r, ['service_tag', 'tag']).toUpperCase()
+        const ord = pickVal(r, ['order_number', 'order']).trim()
+        const ordKey = ord.toUpperCase()
+        const tag = pickVal(r, ['service_tag', 'tag']).trim().toUpperCase()
+
+        if (!pName || !loc) return null
+        if (getOrderPrefixError(ord) || getServiceTagError(tag)) {
+          skippedInvalid += 1
+          return null
+        }
+
+        if (ordKey) {
+          if (seenOrders.has(ordKey)) {
+            skippedDuplicates += 1
+            return null
+          }
+          seenOrders.add(ordKey)
+        }
+
         const tSub =
           pickVal(r, ['sub_type', 'type']) ||
           String(typesList[0]?.type_name || 'เบิกใช้')
@@ -603,7 +742,6 @@ export default function IssuePage() {
         const p = pickVal(r, ['pull']) || '-'
         const rem = pickVal(r, ['remark']) || `Import: ${fileName}`
 
-        if (!pName || !loc) return null
         return {
           id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
           part_name: pName,
@@ -624,16 +762,28 @@ export default function IssuePage() {
       .filter(Boolean) as DraftIssueItem[]
 
     if (imported.length === 0) {
+      const reasons: string[] = []
+      if (skippedDuplicates > 0) reasons.push(`ซ้ำ ${skippedDuplicates}`)
+      if (skippedInvalid > 0) reasons.push(`ไม่ผ่านเงื่อนไข ${skippedInvalid}`)
       setToast({
-        msg: 'ไม่พบข้อมูลที่สมบูรณ์ (ต้องมีคอลัมน์ part_name และ location)',
+        msg:
+          reasons.length > 0
+            ? `ไม่พบรายการใหม่ (${reasons.join(', ')})`
+            : 'ไม่พบข้อมูลที่สมบูรณ์ (ต้องมีคอลัมน์ part_name และ location)',
         type: 'error',
       })
       return
     }
 
     setItems((prev) => [...prev, ...imported])
+    const notes: string[] = []
+    if (skippedDuplicates > 0) notes.push(`ข้ามซ้ำ ${skippedDuplicates}`)
+    if (skippedInvalid > 0) notes.push(`ข้ามไม่ผ่านเงื่อนไข ${skippedInvalid}`)
     setToast({
-      msg: `นำเข้า ${imported.length} รายการจากไฟล์ ${fileName} เรียบร้อยแล้ว`,
+      msg:
+        notes.length > 0
+          ? `นำเข้า ${imported.length} รายการ (${notes.join(', ')})`
+          : `นำเข้า ${imported.length} รายการจากไฟล์ ${fileName} เรียบร้อยแล้ว`,
       type: 'success',
     })
   }
@@ -641,6 +791,40 @@ export default function IssuePage() {
   const handleConfirmSend = async () => {
     if (!user || items.length === 0) return
     setSaving(true)
+
+    const orderKeys = Array.from(
+      new Set(
+        items
+          .map((it) => it.order_number.trim().toUpperCase())
+          .filter(Boolean)
+      )
+    )
+
+    if (orderKeys.length > 0) {
+      const { data: existingPending, error: dupErr } = await supabase
+        .from('pending_transactions')
+        .select('order_number')
+        .eq('status', 'PENDING')
+        .in('order_number', orderKeys)
+
+      if (!dupErr && existingPending && existingPending.length > 0) {
+        const dupOrders = Array.from(
+          new Set(
+            existingPending
+              .map((r) => String((r as { order_number?: string }).order_number || '').trim())
+              .filter(Boolean)
+          )
+        )
+        setSaving(false)
+        setConfirmOpen(false)
+        setToast({
+          msg: `ไม่สามารถส่งได้ พบ Order_Number ซ้ำในคิว รอ อนุมัติ: ${dupOrders.join(', ')}`,
+          type: 'error',
+        })
+        void loadMasterData()
+        return
+      }
+    }
 
     const activeDocNo = docNo || (await generateDocNumber('เบิกใช้'))
     const nowIso = new Date().toISOString()
@@ -753,6 +937,10 @@ export default function IssuePage() {
       : '-8px 0 14px -6px rgba(15, 23, 42, 0.08)',
   }
 
+  const orderHasAlert = Boolean(
+    orderPrefixError || duplicateInDraft || duplicateInPending
+  )
+
   return (
     <div
       style={{
@@ -811,7 +999,7 @@ export default function IssuePage() {
 
           <TransactionFileImporter
             darkMode={darkMode}
-            hintText="คอลัมน์แนะนำ: part_name, lot_no, location, qty, order_number, service_tag, type, remark"
+            hintText="คอลัมน์แนะนำ: part_name, lot_no, location, qty, order_number (3810/1070), service_tag (7 หลัก), type, remark"
             onRowsParsed={handleImportRows}
           />
 
@@ -822,32 +1010,60 @@ export default function IssuePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  Order_Number
+                  Order_Number (ขึ้นต้น 3810 / 1070)
                 </label>
                 <input
                   type="text"
                   value={orderNumber}
                   onChange={(e) => setOrderNumber(e.target.value)}
-                  placeholder="ระบุ Order Number"
-                  style={softInputStyle}
+                  placeholder="ระบุ Order Number (เช่น 3810... หรือ 1070...)"
+                  style={{
+                    ...softInputStyle,
+                    borderColor: orderHasAlert
+                      ? '#f43f5e'
+                      : softInputStyle.borderColor,
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-2xl border text-xs sm:text-sm font-medium outline-none focus:border-amber-400 transition"
                 />
+                {orderPrefixError && (
+                  <p className="mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                    {orderPrefixError}
+                  </p>
+                )}
+                {!orderPrefixError && (duplicateInDraft || duplicateInPending) && (
+                  <p className="mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                    {duplicateInDraft
+                      ? `ตรวจพบ Order_Number ซ้ำในรายการที่เพิ่มไว้ รอ อนุมัติ (${orderNumber.trim()})`
+                      : `ตรวจพบ Order_Number นี้กำลัง รอ อนุมัติ ในระบบแล้ว (${orderNumber.trim()})`}
+                  </p>
+                )}
               </div>
+
               <div>
                 <label
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  Service_Tag
+                  Service_Tag (ตัวพิมพ์ใหญ่ 7 หลัก)
                 </label>
                 <input
                   type="text"
                   value={serviceTag}
                   onChange={(e) => setServiceTag(e.target.value.toUpperCase())}
-                  placeholder="ระบุ Service Tag"
-                  style={softInputStyle}
+                  placeholder="ระบุ Service Tag (7 ตัวอักษร)"
+                  style={{
+                    ...softInputStyle,
+                    borderColor: serviceTagError
+                      ? '#f43f5e'
+                      : softInputStyle.borderColor,
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-2xl border text-xs sm:text-sm font-mono font-bold uppercase outline-none focus:border-amber-400 transition"
                 />
+                {serviceTagError && (
+                  <p className="mt-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                    {serviceTagError}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1259,7 +1475,17 @@ export default function IssuePage() {
                         style={{ color: primaryTextColor }}
                         className="py-3 px-3.5 text-xs font-mono font-bold"
                       >
-                        {it.order_number || '-'}
+                        <div className="inline-flex items-center gap-1.5">
+                          <span>{it.order_number || '-'}</span>
+                          {it.order_number &&
+                            pendingOrderNumbers.has(
+                              it.order_number.trim().toUpperCase()
+                            ) && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                                ซ้ำในคิว
+                              </span>
+                            )}
+                        </div>
                       </td>
                       <td
                         style={{ color: primaryTextColor }}

@@ -1588,3 +1588,4 @@ export default function StockPage() {
     </div>
   )
 }
+

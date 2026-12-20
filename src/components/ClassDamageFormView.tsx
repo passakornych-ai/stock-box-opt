@@ -197,13 +197,6 @@ function formatOrderLast10(value?: string | null): string {
   return clean.length > 10 ? clean.slice(-10) : clean
 }
 
-function buildOrderServiceKey(order?: string | null, tag?: string | null): string {
-  const cleanOrder = sanitizeDigitsOnly(order || '', 20)
-  const cleanTag = sanitizeServiceTag(tag || '')
-  if (!cleanOrder || !cleanTag) return ''
-  return `${cleanOrder}__${cleanTag}`
-}
-
 function hasAllowedOrderPrefix(value: string): boolean {
   const digits = value.replace(/\D+/g, '')
   return ALLOWED_ORDER_PREFIXES.some((prefix) => digits.startsWith(prefix))
@@ -221,6 +214,12 @@ function isValidOrderNumber(value: string): boolean {
 
 function isValidServiceTagLength(value: string): boolean {
   return value.trim().length === 7
+}
+
+function buildDuplicateKey(orderNumber?: string | null, serviceTag?: string | null): string {
+  const ord = sanitizeDigitsOnly(orderNumber || '', 20)
+  const tag = sanitizeServiceTag(serviceTag || '')
+  return `${ord}::${tag}`
 }
 
 function normalizeUserRole(role?: string | null): SessionUser['role'] | null {
@@ -537,31 +536,31 @@ export default function ClassDamageFormView({
     }
   }, [focusAndResetField, validationPopup?.targetField])
 
-  const findDuplicateOrderService = useCallback(
+  const findDuplicateRecord = useCallback(
     (
-      order: string,
-      tag: string,
-      opts?: { excludePendingId?: string; excludeSavedId?: string }
+      nextOrder: string,
+      nextTag: string,
+      options?: { excludePendingId?: string; excludeSavedId?: string }
     ): { source: 'pending' | 'saved'; docNo: string } | null => {
-      const key = buildOrderServiceKey(order, tag)
-      if (!key) return null
+      const targetKey = buildDuplicateKey(nextOrder, nextTag)
+      if (!targetKey || targetKey === '::') return null
 
-      const pendingMatch = items.find(
+      const pendingDup = items.find(
         (row) =>
-          row.id !== opts?.excludePendingId &&
-          buildOrderServiceKey(row.orderNumber, row.serviceTag) === key
+          row.id !== options?.excludePendingId &&
+          buildDuplicateKey(row.orderNumber, row.serviceTag) === targetKey
       )
-      if (pendingMatch) {
-        return { source: 'pending', docNo: pendingMatch.docNo }
+      if (pendingDup) {
+        return { source: 'pending', docNo: pendingDup.docNo }
       }
 
-      const savedMatch = savedRows.find(
+      const savedDup = savedRows.find(
         (row) =>
-          row.id !== opts?.excludeSavedId &&
-          buildOrderServiceKey(row.order_number, row.service_tag) === key
+          row.id !== options?.excludeSavedId &&
+          buildDuplicateKey(row.order_number, row.service_tag) === targetKey
       )
-      if (savedMatch) {
-        return { source: 'saved', docNo: (savedMatch.doc_no || '-').trim() }
+      if (savedDup) {
+        return { source: 'saved', docNo: (savedDup.doc_no || '-').trim() || '-' }
       }
 
       return null
@@ -1193,17 +1192,16 @@ export default function ClassDamageFormView({
       return
     }
 
-    const duplicate = findDuplicateOrderService(cleanOrder, cleanTag, {
+    const dup = findDuplicateRecord(cleanOrder, cleanTag, {
       excludeSavedId: editingSavedRow.id,
     })
-    if (duplicate) {
-      openValidationPopup(
-        'พบข้อมูลซ้ำในระบบ',
-        `Order_Number "${cleanOrder}" และ Service_Tag "${cleanTag}" มีอยู่แล้วใน${
-          duplicate.source === 'pending' ? 'รายการรอส่ง' : 'ฐานข้อมูล'
-        } (เอกสาร ${duplicate.docNo})`,
-        'service_tag'
-      )
+    if (dup) {
+      setFeedback({
+        type: 'error',
+        message: `ห้ามบันทึกซ้ำ! Order_Number "${cleanOrder}" และ Service_Tag "${cleanTag}" มีอยู่ใน${
+          dup.source === 'saved' ? `ฐานข้อมูล (เอกสาร ${dup.docNo})` : 'รายการรอส่ง'
+        }แล้ว`,
+      })
       return
     }
 
@@ -1379,14 +1377,16 @@ export default function ClassDamageFormView({
       return false
     }
 
-    const duplicate = findDuplicateOrderService(nextOrder, nextTag)
+    const duplicate = findDuplicateRecord(nextOrder, nextTag)
     if (duplicate) {
       openValidationPopup(
-        'พบข้อมูลซ้ำ (Order_Number + Service_Tag)',
-        `Order_Number "${nextOrder}" และ Service_Tag "${nextTag}" ซ้ำกับรายการที่มีอยู่แล้วใน${
-          duplicate.source === 'pending' ? 'รายการรอส่ง' : 'ฐานข้อมูล'
-        } (เอกสาร ${duplicate.docNo}) กรุณาตรวจสอบหรือยิงใหม่`,
-        'service_tag'
+        'ตรวจพบข้อมูลซ้ำ! ห้ามบันทึกซ้ำ',
+        `Order_Number "${nextOrder}" และ Service_Tag "${nextTag}" ซ้ำกับข้อมูลที่มีอยู่แล้วใน${
+          duplicate.source === 'saved'
+            ? `ฐานข้อมูล (เลขที่เอกสาร ${duplicate.docNo})`
+            : `รายการรอส่ง (เลขที่เอกสาร ${duplicate.docNo})`
+        } กรุณาตรวจสอบและยิงใหม่`,
+        'order'
       )
       return false
     }
@@ -1588,6 +1588,7 @@ export default function ClassDamageFormView({
   const handleServiceTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      const cleanOrder = sanitizeDigitsOnly(orderNumber, 20)
       const cleanTag = sanitizeServiceTag(serviceTag)
       if (!isValidServiceTagLength(cleanTag)) {
         openValidationPopup(
@@ -1597,17 +1598,20 @@ export default function ClassDamageFormView({
         )
         return
       }
-      const cleanOrder = sanitizeDigitsOnly(orderNumber, 20)
-      const duplicate = findDuplicateOrderService(cleanOrder, cleanTag)
-      if (duplicate) {
-        openValidationPopup(
-          'พบข้อมูลซ้ำ (Order_Number + Service_Tag)',
-          `Order_Number "${cleanOrder}" และ Service_Tag "${cleanTag}" ซ้ำกับรายการที่มีอยู่แล้วใน${
-            duplicate.source === 'pending' ? 'รายการรอส่ง' : 'ฐานข้อมูล'
-          } (เอกสาร ${duplicate.docNo}) กรุณายิงใหม่`,
-          'service_tag'
-        )
-        return
+      if (isValidOrderNumber(cleanOrder)) {
+        const duplicate = findDuplicateRecord(cleanOrder, cleanTag)
+        if (duplicate) {
+          openValidationPopup(
+            'ตรวจพบข้อมูลซ้ำ! ห้ามบันทึกซ้ำ',
+            `Order_Number "${cleanOrder}" และ Service_Tag "${cleanTag}" ซ้ำกับข้อมูลที่มีอยู่แล้วใน${
+              duplicate.source === 'saved'
+                ? `ฐานข้อมูล (เลขที่เอกสาร ${duplicate.docNo})`
+                : `รายการรอส่ง (เลขที่เอกสาร ${duplicate.docNo})`
+            } กรุณาตรวจสอบและยิงใหม่`,
+            'order'
+          )
+          return
+        }
       }
       setFeedback(null)
       dismissKeyboard(e.currentTarget)
@@ -1628,19 +1632,21 @@ export default function ClassDamageFormView({
     const cleanPart = partName.trim()
     if (!isClassReady || !cleanPart) return
 
-    if (isPartInMaster(cleanPart) || missingPartPrompt || addPartModal?.open) {
+    if (isPartInMaster(cleanPart) || missingPartPrompt || addPartModal?.open || validationPopup?.open) {
       return
     }
 
     if (isValidOrderNumber(orderNumber) && isValidServiceTagLength(serviceTag)) {
-      const duplicate = findDuplicateOrderService(orderNumber, serviceTag)
+      const duplicate = findDuplicateRecord(orderNumber, serviceTag)
       if (duplicate) {
         openValidationPopup(
-          'พบข้อมูลซ้ำ (Order_Number + Service_Tag)',
-          `Order_Number "${sanitizeDigitsOnly(orderNumber, 20)}" และ Service_Tag "${sanitizeServiceTag(serviceTag)}" ซ้ำกับรายการที่มีอยู่แล้วใน${
-            duplicate.source === 'pending' ? 'รายการรอส่ง' : 'ฐานข้อมูล'
-          } (เอกสาร ${duplicate.docNo})`,
-          'service_tag'
+          'ตรวจพบข้อมูลซ้ำ! ห้ามบันทึกซ้ำ',
+          `Order_Number "${sanitizeDigitsOnly(orderNumber, 20)}" และ Service_Tag "${sanitizeServiceTag(serviceTag)}" ซ้ำกับข้อมูลที่มีอยู่แล้วใน${
+            duplicate.source === 'saved'
+              ? `ฐานข้อมูล (เลขที่เอกสาร ${duplicate.docNo})`
+              : `รายการรอส่ง (เลขที่เอกสาร ${duplicate.docNo})`
+          } กรุณาตรวจสอบและยิงใหม่`,
+          'order'
         )
         return
       }
@@ -1697,17 +1703,16 @@ export default function ClassDamageFormView({
       return
     }
 
-    const duplicate = findDuplicateOrderService(cleanOrder, cleanTag, {
+    const dup = findDuplicateRecord(cleanOrder, cleanTag, {
       excludePendingId: editingItem.id,
     })
-    if (duplicate) {
-      openValidationPopup(
-        'พบข้อมูลซ้ำ (Order_Number + Service_Tag)',
-        `Order_Number "${cleanOrder}" และ Service_Tag "${cleanTag}" ซ้ำกับรายการที่มีอยู่แล้วใน${
-          duplicate.source === 'pending' ? 'รายการรอส่ง' : 'ฐานข้อมูล'
-        } (เอกสาร ${duplicate.docNo})`,
-        'service_tag'
-      )
+    if (dup) {
+      setFeedback({
+        type: 'error',
+        message: `ห้ามบันทึกซ้ำ! Order_Number "${cleanOrder}" และ Service_Tag "${cleanTag}" ซ้ำกับ${
+          dup.source === 'saved' ? `ฐานข้อมูล (เอกสาร ${dup.docNo})` : 'รายการรอส่งอื่น'
+        }`,
+      })
       return
     }
 
@@ -1743,29 +1748,63 @@ export default function ClassDamageFormView({
     dismissKeyboard()
 
     try {
-      const seenBatchKeys = new Set<string>()
-      const savedKeys = new Set(
-        savedRows
-          .map((r) => buildOrderServiceKey(r.order_number, r.service_tag))
-          .filter(Boolean)
-      )
-
+      // 1. ตรวจซ้ำภายในรายการรอส่งเอง
+      const seenInBatch = new Map<string, DamageItemRow>()
       for (const row of items) {
-        const cleanOrder = sanitizeDigitsOnly(row.orderNumber, 20)
-        const cleanTag = sanitizeServiceTag(row.serviceTag)
-        const key = buildOrderServiceKey(cleanOrder, cleanTag)
-        if (!key) continue
-
-        if (seenBatchKeys.has(key) || savedKeys.has(key)) {
+        const key = buildDuplicateKey(row.orderNumber, row.serviceTag)
+        if (seenInBatch.has(key)) {
           openValidationPopup(
-            'พบข้อมูลซ้ำก่อนบันทึก',
-            `พบ Order_Number "${cleanOrder}" และ Service_Tag "${cleanTag}" ซ้ำกัน กรุณาตรวจสอบและลบรายการที่ซ้ำก่อนบันทึก`,
-            'service_tag'
+            'พบรายการซ้ำในรายการรอส่ง!',
+            `Order_Number "${sanitizeDigitsOnly(row.orderNumber, 20)}" และ Service_Tag "${sanitizeServiceTag(row.serviceTag)}" ซ้ำกันเองในรายการรอส่ง กรุณาลบแถวที่ซ้ำก่อนบันทึก`,
+            'order'
           )
           setSubmitting(false)
           return
         }
-        seenBatchKeys.add(key)
+        seenInBatch.set(key, row)
+      }
+
+      // 2. ตรวจซ้ำกับฐานข้อมูล Supabase ล่าสุดก่อน insert
+      const orderNumbers = Array.from(
+        new Set(
+          items
+            .map((row) => sanitizeDigitsOnly(row.orderNumber, 20))
+            .filter(Boolean)
+        )
+      )
+      if (orderNumbers.length > 0) {
+        const { data: existingDbRows, error: checkError } = await supabase
+          .from('class_damage')
+          .select('doc_no, order_number, service_tag')
+          .in('order_number', orderNumbers)
+
+        if (!checkError && Array.isArray(existingDbRows)) {
+          const existingKeys = new Map<string, string>()
+          for (const dbRow of existingDbRows as Array<{
+            doc_no?: string | null
+            order_number?: string | null
+            service_tag?: string | null
+          }>) {
+            const k = buildDuplicateKey(dbRow.order_number, dbRow.service_tag)
+            if (k && k !== '::') {
+              existingKeys.set(k, (dbRow.doc_no || '-').trim() || '-')
+            }
+          }
+
+          for (const row of items) {
+            const key = buildDuplicateKey(row.orderNumber, row.serviceTag)
+            if (existingKeys.has(key)) {
+              const dupDoc = existingKeys.get(key) || '-'
+              openValidationPopup(
+                'พบข้อมูลซ้ำในฐานข้อมูล! ห้ามบันทึกซ้ำ',
+                `Order_Number "${sanitizeDigitsOnly(row.orderNumber, 20)}" และ Service_Tag "${sanitizeServiceTag(row.serviceTag)}" ถูกบันทึกไว้แล้วในเอกสาร ${dupDoc}`,
+                'order'
+              )
+              setSubmitting(false)
+              return
+            }
+          }
+        }
       }
 
       const now = new Date()
@@ -1885,7 +1924,7 @@ export default function ClassDamageFormView({
             {!isDocReady
               ? 'กรุณากรอก เลขที่เอกสาร ก่อนจึงจะเลือก Class ได้'
               : isClassReady
-              ? `เลือก ${damageType} แล้ว · Order_Number ขึ้นต้น 3810 หรือ 0107 (16/20 หลัก) · Service_Tag (7 หลัก)`
+              ? `เลือก ${damageType} แล้ว · Order_Number ขึ้นต้น 3810 หรือ 0107 (16/20 หลัก) · Service_Tag (7 หลัก) · ห้ามซ้ำ`
               : 'เลือก Class1 หรือ Class2 เพื่อทำ Step 3, 4, 5 ตามลำดับ'}
           </p>
         </div>
@@ -2807,7 +2846,7 @@ export default function ClassDamageFormView({
         </div>
       )}
 
-      {/* Popup แจ้งเตือน Order_Number / Service_Tag ไม่ถูกต้องหรือซ้ำ */}
+      {/* Popup แจ้งเตือน Order_Number / Service_Tag ไม่ถูกต้อง หรือ ซ้ำ */}
       {validationPopup?.open && (
         <div
           role="dialog"

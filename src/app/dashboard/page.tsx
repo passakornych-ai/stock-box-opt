@@ -50,9 +50,7 @@ interface SoftSelectProps {
   setOpenMenuId: React.Dispatch<React.SetStateAction<string | null>>
 }
 
-<<<<<<< HEAD
 interface EditStockModalState {
-=======
 interface EditingStockState {
   row: Record<string, unknown>
   idColumn: 'stock_box_id' | 'id'
@@ -65,7 +63,6 @@ interface EditingStockState {
   status: string
 }
 
-<<<<<<< HEAD
 interface DeleteStockModalState {
   row: Record<string, unknown>
   idColumn: 'stock_box_id' | 'id'
@@ -76,7 +73,6 @@ interface DeleteStockModalState {
   qtyBalance: number
 }
 
-=======
 function SoftDropdown({
   id,
   value,

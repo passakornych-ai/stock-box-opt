@@ -49,7 +49,6 @@ interface SoftSelectProps {
   setOpenMenuId: React.Dispatch<React.SetStateAction<string | null>>
 }
 
-interface EditStockModalState {
 interface EditingStockState {
   row: Record<string, unknown>
   idColumn: 'stock_box_id' | 'id'

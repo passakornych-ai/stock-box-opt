@@ -9,7 +9,11 @@ import {
   Check,
   ChevronDown,
   Download,
+  Pencil,
+  Save,
   Search,
+  Trash2,
+  X,
 } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { createClient } from '@/lib/supabase'
@@ -43,6 +47,28 @@ interface SoftSelectProps {
   mutedTextColor: string
   openMenuId: string | null
   setOpenMenuId: React.Dispatch<React.SetStateAction<string | null>>
+}
+
+interface EditStockModalState {
+  row: Record<string, unknown>
+  idColumn: 'stock_box_id' | 'id'
+  idValue: string
+  partName: string
+  typeCarton: string
+  lotNo: string
+  locationName: string
+  qtyBalance: string
+  status: string
+}
+
+interface DeleteStockModalState {
+  row: Record<string, unknown>
+  idColumn: 'stock_box_id' | 'id'
+  idValue: string
+  partName: string
+  lotNo: string
+  locationName: string
+  qtyBalance: number
 }
 
 function SoftDropdown({
@@ -177,8 +203,20 @@ function SoftDropdown({
   )
 }
 
+const getStockRowKey = (
+  r: Record<string, unknown>
+): { column: 'stock_box_id' | 'id'; value: string } | null => {
+  if (r?.stock_box_id !== undefined && r?.stock_box_id !== null && String(r.stock_box_id).trim() !== '') {
+    return { column: 'stock_box_id', value: String(r.stock_box_id).trim() }
+  }
+  if (r?.id !== undefined && r?.id !== null && String(r.id).trim() !== '') {
+    return { column: 'id', value: String(r.id).trim() }
+  }
+  return null
+}
+
 const getStockBoxId = (r: Record<string, unknown>, idx: number) =>
-  String(r?.stock_box_id || r?.id || `row-${idx}`)
+  getStockRowKey(r)?.value || `row-${idx}`
 
 const getPartName = (r: Record<string, unknown>) =>
   String(r?.part_name || '-').trim()
@@ -222,10 +260,20 @@ export default function StockPage() {
   const [sortKey, setSortKey] = useState<SortKey>('part_name')
   const [sortAsc, setSortAsc] = useState<boolean>(true)
 
+  const [editingRow, setEditingRow] = useState<EditStockModalState | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deletingRow, setDeletingRow] = useState<DeleteStockModalState | null>(null)
+  const [deletingStock, setDeletingStock] = useState(false)
+
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
     msg: '',
     type: 'success',
   })
+
+  const isAdmin = useMemo(
+    () => (user?.role || '').trim().toLowerCase() === 'admin',
+    [user?.role]
+  )
 
   const loadStockData = useCallback(async () => {
     setLoading(true)
@@ -442,6 +490,193 @@ export default function StockPage() {
     )
   }
 
+  const handleOpenEdit = (r: Record<string, unknown>) => {
+    if (!isAdmin) return
+    const keyInfo = getStockRowKey(r)
+    if (!keyInfo) {
+      setToast({
+        msg: 'ไม่พบคีย์หลักของแถวนี้ ไม่สามารถแก้ไขได้',
+        type: 'error',
+      })
+      return
+    }
+
+    setEditingRow({
+      row: r,
+      idColumn: keyInfo.column,
+      idValue: keyInfo.value,
+      partName: getPartName(r) === '-' ? '' : getPartName(r),
+      typeCarton: getTypeCarton(r) === '-' ? '' : getTypeCarton(r),
+      lotNo: getLotNo(r) === '-' ? '' : getLotNo(r),
+      locationName: getLocation(r) === '-' ? '' : getLocation(r),
+      qtyBalance: String(getQtyBalance(r)),
+      status: String(r?.status || getStatusText(r) || 'พร้อมใช้'),
+    })
+  }
+
+    const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingRow || !isAdmin || savingEdit) return
+
+    const qtyNum = Number(editingRow.qtyBalance)
+    if (!Number.isFinite(qtyNum) || qtyNum < 0) {
+      setToast({ msg: 'QTY ต้องเป็นตัวเลข 0 ขึ้นไป', type: 'error' })
+      return
+    }
+
+    const cleanPart = editingRow.partName.trim()
+    if (!cleanPart) {
+      setToast({ msg: 'กรุณาระบุ CARTON PART NO.', type: 'error' })
+      return
+    }
+
+    setSavingEdit(true)
+    try {
+      const cleanType = editingRow.typeCarton.trim() || null
+      const cleanLot = editingRow.lotNo.trim() || null
+      const cleanLoc = editingRow.locationName.trim().toUpperCase() || null
+      const nextStatus =
+        editingRow.status.trim() || (qtyNum > 0 ? 'พร้อมใช้' : 'หมด')
+
+      const beforeSnapshot = {
+        part_name: getPartName(editingRow.row),
+        type_carton: getTypeCarton(editingRow.row),
+        lot_no: getLotNo(editingRow.row),
+        location_name: getLocation(editingRow.row),
+        qty_balance: getQtyBalance(editingRow.row),
+        status: getStatusText(editingRow.row),
+      }
+
+      const afterSnapshot = {
+        part_name: cleanPart,
+        type_carton: cleanType || '-',
+        lot_no: cleanLot || '-',
+        location_name: cleanLoc || '-',
+        qty_balance: qtyNum,
+        status: nextStatus,
+      }
+
+      const { error } = await supabase
+        .from('stock_box')
+        .update({
+          part_name: cleanPart,
+          type_carton: cleanType,
+          lot_no: cleanLot,
+          location_name: cleanLoc,
+          qty_balance: qtyNum,
+        })
+        .eq(editingRow.idColumn, editingRow.idValue)
+
+      if (error) {
+        setToast({
+          msg: `แก้ไขสต๊อกไม่สำเร็จ: ${error.message}`,
+          type: 'error',
+        })
+        return
+      }
+
+      async function writeDashboardActivityLog(params: {
+  user: SessionUser | null
+  action: 'STOCK_UPDATE' | 'STOCK_DELETE'
+  stockBoxId: string
+  partName: string
+  summary: string
+  meta: Record<string, unknown>
+}): Promise<boolean> {
+  try {
+    const actor =
+      params.user?.display_name || params.user?.username || 'admin'
+    const nowIso = new Date().toISOString()
+
+    const { error } = await supabase.from('activity_logs').insert({
+      action: params.action,
+      module: 'dashboard',
+      target_table: 'stock_box',
+      target_id: params.stockBoxId,
+      part_name: params.partName,
+      description: params.summary,
+      actor,
+      role: params.user?.role || 'admin',
+      metadata: params.meta,
+      created_at: nowIso,
+    })
+
+    if (error) {
+      console.warn('ActivityLog insert skipped:', error.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.warn('ActivityLog insert error:', err)
+    return false
+  }
+}
+
+
+      setEditingRow(null)
+      await loadStockData()
+      setToast({
+        msg: 'อัปเดตข้อมูลสต๊อกและบันทึก ActivityLog เรียบร้อยแล้ว',
+        type: 'success',
+      })
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+
+  const handleOpenDelete = (r: Record<string, unknown>) => {
+    if (!isAdmin) return
+    const keyInfo = getStockRowKey(r)
+    if (!keyInfo) {
+      setToast({
+        msg: 'ไม่พบคีย์หลักของแถวนี้ ไม่สามารถลบได้',
+        type: 'error',
+      })
+      return
+    }
+
+    setDeletingRow({
+      row: r,
+      idColumn: keyInfo.column,
+      idValue: keyInfo.value,
+      partName: getPartName(r),
+      lotNo: getLotNo(r),
+      locationName: getLocation(r),
+      qtyBalance: getQtyBalance(r),
+    })
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deletingRow || !isAdmin || deletingStock) return
+
+    setDeletingStock(true)
+    try {
+      const { error } = await supabase
+        .from('stock_box')
+        .delete()
+        .eq(deletingRow.idColumn, deletingRow.idValue)
+
+      if (error) {
+        setToast({
+          msg: `ลบสต๊อกไม่สำเร็จ: ${error.message}`,
+          type: 'error',
+        })
+        return
+      }
+
+      const deletedName = deletingRow.partName
+      setDeletingRow(null)
+      await loadStockData()
+      setToast({
+        msg: `ลบรายการ ${deletedName} ออกจาก stock_box แล้ว`,
+        type: 'success',
+      })
+    } finally {
+      setDeletingStock(false)
+    }
+  }
+
   const handleExportExcel = () => {
     if (filteredRows.length === 0) {
       setToast({ msg: 'ไม่มีข้อมูลสต๊อกสำหรับ Export', type: 'error' })
@@ -493,10 +728,20 @@ export default function StockPage() {
       : '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset',
   }
 
+  const softPillStyle: React.CSSProperties = {
+    backgroundColor: darkMode ? '#0f172a' : '#ffffff',
+    color: secondaryTextColor,
+    borderColor: darkMode
+      ? 'rgba(148, 163, 184, 0.2)'
+      : 'rgba(203, 213, 225, 0.85)',
+  }
+
   const tableHeaderStyle: React.CSSProperties = {
     backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
     color: primaryTextColor,
   }
+
+  const columnCount = isAdmin ? 7 : 6
 
   return (
     <div
@@ -509,6 +754,226 @@ export default function StockPage() {
       }}
       className="min-h-screen transition-colors"
     >
+      {/* Modal แก้ไขสต๊อก (เฉพาะ Admin) */}
+      {editingRow && isAdmin && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="แก้ไขรายการสต๊อก"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-lg rounded-3xl border p-6 transition-all"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
+              <div>
+                <h3 className="text-base font-extrabold">แก้ไขรายการสต๊อก (Admin)</h3>
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5 font-mono">
+                  {editingRow.idColumn}: {editingRow.idValue}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRow(null)}
+                aria-label="ปิดหน้าต่างแก้ไข"
+                style={{ color: mutedTextColor }}
+                className="rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveEdit(e)} className="mt-4 space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    CARTON PART NO. *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingRow.partName}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, partName: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    TYPE_CARTONS
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.typeCarton}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, typeCarton: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    LOT (FIFO)
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.lotNo}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, lotNo: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    LOCATION
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.locationName}
+                    onChange={(e) =>
+                      setEditingRow({
+                        ...editingRow,
+                        locationName: e.target.value,
+                      })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    QTY BALANCE *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={editingRow.qtyBalance}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, qtyBalance: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-black outline-none focus:border-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    STATUS
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.status}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, status: e.target.value })
+                    }
+                    placeholder="เช่น พร้อมใช้, หมด"
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={savingEdit}
+                  onClick={() => setEditingRow(null)}
+                  style={softPillStyle}
+                  className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  style={{
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 6px 14px -6px rgba(5, 150, 105, 0.5)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-60"
+                >
+                  <Save size={14} />
+                  <span>{savingEdit ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal ยืนยันลบสต๊อก (เฉพาะ Admin) */}
+      {deletingRow && isAdmin && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ยืนยันการลบรายการสต๊อก"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-md rounded-3xl border p-6 transition-all"
+          >
+            <h3 className="text-base font-extrabold text-rose-600 dark:text-rose-400">
+              ยืนยันการลบรายการสต๊อก
+            </h3>
+            <p
+              style={{ color: secondaryTextColor }}
+              className="mt-2 text-xs sm:text-sm leading-relaxed"
+            >
+              ต้องการลบ{' '}
+              <span className="font-mono font-extrabold">
+                {deletingRow.partName}
+              </span>{' '}
+              (Lot: <span className="font-mono">{deletingRow.lotNo}</span> ·
+              Location: <span className="font-mono">{deletingRow.locationName}</span> ·
+              QTY: <span className="font-mono font-bold">{deletingRow.qtyBalance}</span>)
+              ออกจาก <code>stock_box</code> ใช่หรือไม่?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingStock}
+                onClick={() => setDeletingRow(null)}
+                style={softPillStyle}
+                className="rounded-2xl border px-4 py-2 text-xs font-bold hover:-translate-y-0.5 transition cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={deletingStock}
+                onClick={() => void handleConfirmDelete()}
+                style={{
+                  background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 6px 14px -6px rgba(225, 29, 72, 0.5)',
+                }}
+                className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer disabled:opacity-60"
+              >
+                {deletingStock ? 'กำลังลบ...' : 'ยืนยันลบ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <Navbar
           user={user}
@@ -876,6 +1341,14 @@ export default function StockPage() {
                   >
                     STATUS
                   </th>
+                  {isAdmin && (
+                    <th
+                      style={{ color: primaryTextColor }}
+                      className="py-3.5 px-4 text-center whitespace-nowrap"
+                    >
+                      จัดการ
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody
@@ -889,7 +1362,7 @@ export default function StockPage() {
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={columnCount}
                       style={{ color: mutedTextColor }}
                       className="py-12 text-center text-xs sm:text-sm font-bold"
                     >
@@ -1016,6 +1489,31 @@ export default function StockPage() {
                             {statusText}
                           </span>
                         </td>
+
+                        {isAdmin && (
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(r)}
+                                aria-label="แก้ไขรายการสต๊อก"
+                                title="แก้ไข"
+                                className="inline-flex items-center justify-center rounded-xl p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 transition cursor-pointer"
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDelete(r)}
+                                aria-label="ลบรายการสต๊อก"
+                                title="ลบ"
+                                className="inline-flex items-center justify-center rounded-xl p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 transition cursor-pointer"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     )
                   })

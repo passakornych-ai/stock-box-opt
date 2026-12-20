@@ -61,7 +61,6 @@ interface EditingStockState {
   status: string
 }
 
-<<<<<<< HEAD
 interface DeleteStockModalState {
   row: Record<string, unknown>
   idColumn: 'stock_box_id' | 'id'
@@ -72,8 +71,6 @@ interface DeleteStockModalState {
   qtyBalance: number
 }
 
-=======
->>>>>>> 4d489645699720dfb302fbdffd53bd0325f54b29
 function SoftDropdown({
   id,
   value,
@@ -1591,7 +1588,4 @@ export default function StockPage() {
     </div>
   )
 }
-<<<<<<< HEAD
 
-=======
->>>>>>> 4d489645699720dfb302fbdffd53bd0325f54b29

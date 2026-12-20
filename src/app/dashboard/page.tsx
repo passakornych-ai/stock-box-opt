@@ -9,7 +9,11 @@ import {
   Check,
   ChevronDown,
   Download,
+  Pencil,
+  Save,
   Search,
+  Trash2,
+  X,
 } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { createClient } from '@/lib/supabase'
@@ -43,6 +47,18 @@ interface SoftSelectProps {
   mutedTextColor: string
   openMenuId: string | null
   setOpenMenuId: React.Dispatch<React.SetStateAction<string | null>>
+}
+
+interface EditingStockState {
+  row: Record<string, unknown>
+  idColumn: 'stock_box_id' | 'id'
+  idValue: string
+  partName: string
+  typeCarton: string
+  lotNo: string
+  locationName: string
+  qtyBalance: string
+  status: string
 }
 
 function SoftDropdown({
@@ -180,6 +196,18 @@ function SoftDropdown({
 const getStockBoxId = (r: Record<string, unknown>, idx: number) =>
   String(r?.stock_box_id || r?.id || `row-${idx}`)
 
+const getStockRecordKey = (
+  r: Record<string, unknown>
+): { column: 'stock_box_id' | 'id'; value: string } | null => {
+  if (r?.stock_box_id !== undefined && r?.stock_box_id !== null && String(r.stock_box_id).trim() !== '') {
+    return { column: 'stock_box_id', value: String(r.stock_box_id) }
+  }
+  if (r?.id !== undefined && r?.id !== null && String(r.id).trim() !== '') {
+    return { column: 'id', value: String(r.id) }
+  }
+  return null
+}
+
 const getPartName = (r: Record<string, unknown>) =>
   String(r?.part_name || '-').trim()
 
@@ -222,10 +250,20 @@ export default function StockPage() {
   const [sortKey, setSortKey] = useState<SortKey>('part_name')
   const [sortAsc, setSortAsc] = useState<boolean>(true)
 
+  const [editingRow, setEditingRow] = useState<EditingStockState | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deletingRow, setDeletingRow] = useState<Record<string, unknown> | null>(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
+
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
     msg: '',
     type: 'success',
   })
+
+  const isAdmin = useMemo(
+    () => (user?.role || '').trim().toLowerCase() === 'admin',
+    [user?.role]
+  )
 
   const loadStockData = useCallback(async () => {
     setLoading(true)
@@ -467,6 +505,106 @@ export default function StockPage() {
     })
   }
 
+  const handleOpenEdit = (r: Record<string, unknown>) => {
+    if (!isAdmin) return
+    const key = getStockRecordKey(r)
+    if (!key) {
+      setToast({ msg: 'ไม่พบคีย์อ้างอิงของรายการนี้', type: 'error' })
+      return
+    }
+    setEditingRow({
+      row: r,
+      idColumn: key.column,
+      idValue: key.value,
+      partName: getPartName(r) === '-' ? '' : getPartName(r),
+      typeCarton: getTypeCarton(r) === '-' ? '' : getTypeCarton(r),
+      lotNo: getLotNo(r) === '-' ? '' : getLotNo(r),
+      locationName: getLocation(r) === '-' ? '' : getLocation(r),
+      qtyBalance: String(getQtyBalance(r)),
+      status: getStatusText(r),
+    })
+  }
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingRow || !isAdmin || savingEdit) return
+
+    const qtyNum = Number(editingRow.qtyBalance)
+    if (!Number.isFinite(qtyNum) || qtyNum < 0) {
+      setToast({ msg: 'QTY ต้องเป็นตัวเลข 0 ขึ้นไป', type: 'error' })
+      return
+    }
+
+    const cleanPart = editingRow.partName.trim()
+    if (!cleanPart) {
+      setToast({ msg: 'กรุณาระบุ CARTON PART NO.', type: 'error' })
+      return
+    }
+
+    setSavingEdit(true)
+    try {
+      const nextStatus =
+        editingRow.status.trim() || (qtyNum > 0 ? 'พร้อมใช้' : 'หมด')
+
+      const { error } = await supabase
+        .from('stock_box')
+        .update({
+          part_name: cleanPart,
+          type_carton: editingRow.typeCarton.trim() || null,
+          lot_no: editingRow.lotNo.trim() || null,
+          location_name: editingRow.locationName.trim().toUpperCase() || null,
+          qty_balance: qtyNum,
+          status: nextStatus,
+        })
+        .eq(editingRow.idColumn, editingRow.idValue)
+
+      if (error) {
+        setToast({
+          msg: `แก้ไขสต๊อกไม่สำเร็จ: ${error.message}`,
+          type: 'error',
+        })
+        return
+      }
+
+      setEditingRow(null)
+      await loadStockData()
+      setToast({ msg: 'อัปเดตข้อมูลสต๊อกเรียบร้อยแล้ว', type: 'success' })
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deletingRow || !isAdmin || deletingBusy) return
+    const key = getStockRecordKey(deletingRow)
+    if (!key) {
+      setToast({ msg: 'ไม่พบคีย์อ้างอิงสำหรับลบรายการ', type: 'error' })
+      return
+    }
+
+    setDeletingBusy(true)
+    try {
+      const { error } = await supabase
+        .from('stock_box')
+        .delete()
+        .eq(key.column, key.value)
+
+      if (error) {
+        setToast({
+          msg: `ลบรายการไม่สำเร็จ: ${error.message}`,
+          type: 'error',
+        })
+        return
+      }
+
+      setDeletingRow(null)
+      await loadStockData()
+      setToast({ msg: 'ลบรายการสต๊อกเรียบร้อยแล้ว', type: 'success' })
+    } finally {
+      setDeletingBusy(false)
+    }
+  }
+
   const primaryTextColor = darkMode ? '#f1f5f9' : '#0f172a'
   const secondaryTextColor = darkMode ? '#cbd5e1' : '#334155'
   const mutedTextColor = darkMode ? '#94a3b8' : '#64748b'
@@ -498,6 +636,12 @@ export default function StockPage() {
     color: primaryTextColor,
   }
 
+  const stickyActionShadow = darkMode
+    ? 'shadow-[-8px_0_16px_-12px_rgba(2,6,23,0.9)]'
+    : 'shadow-[-8px_0_16px_-12px_rgba(15,23,42,0.22)]'
+
+  const colCount = isAdmin ? 7 : 6
+
   return (
     <div
       style={{
@@ -509,6 +653,224 @@ export default function StockPage() {
       }}
       className="min-h-screen transition-colors"
     >
+      {/* Modal แก้ไขสต๊อก (Admin) */}
+      {editingRow && isAdmin && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="แก้ไขข้อมูลสต๊อก"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-lg rounded-3xl border p-6 transition-all"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
+              <div>
+                <h3 className="text-base font-extrabold">แก้ไขข้อมูลสต๊อก</h3>
+                <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
+                  {editingRow.idColumn}: <span className="font-mono">{editingRow.idValue}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRow(null)}
+                aria-label="ปิดหน้าต่างแก้ไข"
+                style={{ color: mutedTextColor }}
+                className="rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveEdit(e)} className="mt-4 space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    CARTON PART NO. *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingRow.partName}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, partName: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    TYPE_CARTONS
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.typeCarton}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, typeCarton: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    LOT (FIFO)
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.lotNo}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, lotNo: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono outline-none focus:border-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    LOCATION
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.locationName}
+                    onChange={(e) =>
+                      setEditingRow({
+                        ...editingRow,
+                        locationName: e.target.value.toUpperCase(),
+                      })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono uppercase outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    QTY *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={editingRow.qtyBalance}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, qtyBalance: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold mb-1">
+                    STATUS
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRow.status}
+                    onChange={(e) =>
+                      setEditingRow({ ...editingRow, status: e.target.value })
+                    }
+                    style={softInputStyle}
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={savingEdit}
+                  onClick={() => setEditingRow(null)}
+                  style={{
+                    backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+                    color: secondaryTextColor,
+                  }}
+                  className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-85 transition cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  style={{
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-95 transition cursor-pointer disabled:opacity-60"
+                >
+                  <Save size={14} />
+                  <span>{savingEdit ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal ยืนยันลบสต๊อก (Admin) */}
+      {deletingRow && isAdmin && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ยืนยันการลบสต๊อก"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
+        >
+          <div
+            style={softCardStyle}
+            className="w-full max-w-md rounded-3xl border p-6 transition-all"
+          >
+            <h3 className="text-base font-extrabold text-rose-600 dark:text-rose-400">
+              ยืนยันการลบรายการสต๊อก
+            </h3>
+            <p style={{ color: secondaryTextColor }} className="mt-2 text-xs sm:text-sm">
+              ต้องการลบ{' '}
+              <span className="font-mono font-extrabold">{getPartName(deletingRow)}</span>{' '}
+              (Lot: <span className="font-mono">{getLotNo(deletingRow)}</span> · Location:{' '}
+              <span className="font-mono">{getLocation(deletingRow)}</span> · QTY:{' '}
+              <span className="font-mono font-bold">{getQtyBalance(deletingRow)}</span>)
+              ออกจากระบบใช่หรือไม่?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => setDeletingRow(null)}
+                style={{
+                  backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+                  color: secondaryTextColor,
+                }}
+                className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-85 transition cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => void handleConfirmDelete()}
+                style={{
+                  background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
+                  color: '#ffffff',
+                }}
+                className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-95 transition cursor-pointer disabled:opacity-60"
+              >
+                {deletingBusy ? 'กำลังลบ...' : 'ยืนยันลบ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <Navbar
           user={user}
@@ -876,6 +1238,17 @@ export default function StockPage() {
                   >
                     STATUS
                   </th>
+                  {isAdmin && (
+                    <th
+                      style={{
+                        color: primaryTextColor,
+                        backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
+                      }}
+                      className={`sticky right-0 z-20 py-3.5 px-4 text-center whitespace-nowrap ${stickyActionShadow}`}
+                    >
+                      จัดการ
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody
@@ -889,7 +1262,7 @@ export default function StockPage() {
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={colCount}
                       style={{ color: mutedTextColor }}
                       className="py-12 text-center text-xs sm:text-sm font-bold"
                     >
@@ -905,26 +1278,34 @@ export default function StockPage() {
                     const locText = getLocation(r)
                     const hasLoc = locText && locText !== '-'
                     const isAvailable = qty > 0
+                    const rowBg = darkMode ? '#1e293b' : '#ffffff'
 
                     return (
                       <tr
                         key={getStockBoxId(r, idx)}
-                        className={`transition-colors ${
-                          !isAvailable ? 'opacity-65' : ''
-                        } ${
-                          darkMode
-                            ? 'hover:bg-slate-800/70'
-                            : 'hover:bg-sky-50/60'
+                        style={{ backgroundColor: rowBg }}
+                        className={`group transition-colors ${
+                          !isAvailable ? 'opacity-75' : ''
                         }`}
                       >
                         <td
                           style={{ color: primaryTextColor }}
-                          className="py-3.5 px-4 font-mono font-extrabold text-xs sm:text-sm tracking-tight whitespace-nowrap"
+                          className={`py-3.5 px-4 font-mono font-extrabold text-xs sm:text-sm tracking-tight whitespace-nowrap ${
+                            darkMode
+                              ? 'group-hover:bg-slate-800/70'
+                              : 'group-hover:bg-sky-50/60'
+                          }`}
                         >
                           {getPartName(r)}
                         </td>
 
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td
+                          className={`py-3.5 px-4 whitespace-nowrap ${
+                            darkMode
+                              ? 'group-hover:bg-slate-800/70'
+                              : 'group-hover:bg-sky-50/60'
+                          }`}
+                        >
                           <span
                             style={{
                               backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
@@ -941,12 +1322,22 @@ export default function StockPage() {
 
                         <td
                           style={{ color: mutedTextColor }}
-                          className="py-3.5 px-4 font-mono text-xs font-semibold whitespace-nowrap"
+                          className={`py-3.5 px-4 font-mono text-xs font-semibold whitespace-nowrap ${
+                            darkMode
+                              ? 'group-hover:bg-slate-800/70'
+                              : 'group-hover:bg-sky-50/60'
+                          }`}
                         >
                           {getLotNo(r)}
                         </td>
 
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td
+                          className={`py-3.5 px-4 whitespace-nowrap ${
+                            darkMode
+                              ? 'group-hover:bg-slate-800/70'
+                              : 'group-hover:bg-sky-50/60'
+                          }`}
+                        >
                           {hasLoc ? (
                             <span
                               style={{
@@ -978,12 +1369,22 @@ export default function StockPage() {
                               ? primaryTextColor
                               : mutedTextColor,
                           }}
-                          className="py-3.5 px-4 text-right font-mono font-black text-sm tabular-nums whitespace-nowrap"
+                          className={`py-3.5 px-4 text-right font-mono font-black text-sm tabular-nums whitespace-nowrap ${
+                            darkMode
+                              ? 'group-hover:bg-slate-800/70'
+                              : 'group-hover:bg-sky-50/60'
+                          }`}
                         >
                           {qty.toLocaleString()}
                         </td>
 
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <td
+                          className={`py-3.5 px-4 text-right whitespace-nowrap ${
+                            darkMode
+                              ? 'group-hover:bg-slate-800/70'
+                              : 'group-hover:bg-sky-50/60'
+                          }`}
+                        >
                           <span
                             style={
                               isAvailable
@@ -1016,6 +1417,34 @@ export default function StockPage() {
                             {statusText}
                           </span>
                         </td>
+
+                        {isAdmin && (
+                          <td
+                            style={{ backgroundColor: rowBg }}
+                            className={`sticky right-0 z-10 py-3.5 px-4 text-center whitespace-nowrap ${stickyActionShadow}`}
+                          >
+                            <div className="inline-flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(r)}
+                                aria-label="แก้ไขสต๊อก"
+                                title="แก้ไข"
+                                className="inline-flex items-center justify-center rounded-xl p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 transition cursor-pointer"
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingRow(r)}
+                                aria-label="ลบสต๊อก"
+                                title="ลบ"
+                                className="inline-flex items-center justify-center rounded-xl p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 transition cursor-pointer"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     )
                   })

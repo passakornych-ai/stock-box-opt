@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import {
   Box,
   AlertTriangle,
+  ClipboardCheck,
   ArrowRight,
   Moon,
   Sun,
@@ -20,7 +21,7 @@ const supabase = createClient()
 const CENTER_SESSION_KEY = 'form_center_session_user'
 const MAIN_SESSION_KEY = 'fifo_session_user'
 
-type PopupAccent = 'emerald' | 'sky'
+type PopupAccent = 'emerald' | 'sky' | 'amber'
 
 interface LoadingPopupState {
   open: boolean
@@ -144,7 +145,7 @@ export default function CenterHubPage() {
     title: string,
     subtitle: string,
     accent: PopupAccent,
-    prefetchTable: 'stock_box' | 'class_damage'
+    prefetchTable: 'stock_box' | 'class_damage' | 'stock_check_headers'
   ) => {
     if (loadingPopup.open) return
     setLoadingPopup({ open: true, title, subtitle, accent })
@@ -217,6 +218,8 @@ export default function CenterHubPage() {
   const popupIconCls =
     loadingPopup.accent === 'sky'
       ? 'bg-sky-500/12 text-sky-600 dark:text-sky-400'
+      : loadingPopup.accent === 'amber'
+      ? 'bg-amber-500/12 text-amber-600 dark:text-amber-400'
       : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
 
   return (
@@ -230,7 +233,7 @@ export default function CenterHubPage() {
       }}
       className="min-h-screen transition-colors"
     >
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* แถบเครื่องมือด้านบน */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -269,7 +272,7 @@ export default function CenterHubPage() {
             </button>
           </div>
 
-          {user  && (
+          {user && (
             <div className="flex flex-wrap items-center gap-2">
               <span
                 style={softPillStyle}
@@ -314,10 +317,10 @@ export default function CenterHubPage() {
             style={{ color: mutedTextColor }}
             className="text-xs sm:text-sm mt-1 mb-5"
           >
-            เลือกหมวดหมู่ที่ต้องการเข้าใช้งาน ระหว่าง Stock Box และ Class Damage
+            เลือกหมวดหมู่ที่ต้องการเข้าใช้งาน ระหว่าง Stock Box, Class Damage และ Check Stock
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <button
               type="button"
               disabled={loadingPopup.open}
@@ -433,11 +436,69 @@ export default function CenterHubPage() {
                 />
               </div>
             </button>
+
+            <button
+              type="button"
+              disabled={loadingPopup.open}
+              onClick={() =>
+                void handleNavigateWithPopup(
+                  '/check-stock',
+                  'กำลังโหลดข้อมูล Check Stock',
+                  'กำลังเตรียมแบบฟอร์มตรวจนับสต๊อก EMC / SNP...',
+                  'amber',
+                  'stock_check_headers'
+                )
+              }
+              style={softSubCardStyle}
+              className="text-left rounded-3xl border p-5 hover:-translate-y-0.5 hover:border-amber-400/80 transition-all cursor-pointer disabled:opacity-70 flex flex-col justify-between gap-4 group"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <ClipboardCheck size={22} />
+                  </div>
+                  <div>
+                    <div
+                      style={{ color: primaryTextColor }}
+                      className="text-base font-extrabold"
+                    >
+                      Check Stock
+                    </div>
+                    <p
+                      style={{ color: mutedTextColor }}
+                      className="text-xs mt-1 leading-relaxed"
+                    >
+                      ตรวจนับสต๊อก EMC / SNP ตาม Order_Number (3810 / 0107) พร้อม Dashboard สรุปผล
+                    </p>
+                  </div>
+                </div>
+                <span
+                  style={{
+                    backgroundColor: darkMode ? '#451a03' : '#fef3c7',
+                    color: darkMode ? '#fcd34d' : '#b45309',
+                  }}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
+                >
+                  CHECK STOCK
+                </span>
+              </div>
+
+              <div
+                style={{ color: darkMode ? '#fbbf24' : '#d97706' }}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold"
+              >
+                <span>ไปยัง Check Stock</span>
+                <ArrowRight
+                  size={15}
+                  className="group-hover:translate-x-0.5 transition-transform"
+                />
+              </div>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Popup โหลดข้อมูลเมื่อกดปุ่ม Stock Box หรือ Class Damage */}
+      {/* Popup โหลดข้อมูลเมื่อกดปุ่ม Stock Box, Class Damage หรือ Check Stock */}
       {loadingPopup.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 px-4">
           <div

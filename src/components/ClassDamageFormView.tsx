@@ -35,7 +35,16 @@ const supabase = createClient()
 const MAIN_SESSION_KEY = 'fifo_session_user'
 const CENTER_SESSION_KEY = 'form_center_session_user'
 const ALLOWED_ORDER_PREFIXES = ['3810', '0107'] as const
-const DEFAULT_TYPE_OPTIONS = ['Monitor', 'Notebook', 'Desktop', 'EMC Storage'] as const
+const DEFAULT_TYPE_OPTIONS = [
+  'Monitor',
+  'Notebook',
+  'Server',
+  'CPU',
+  'ไม่พบข้อมูล',
+  'EMC Storage',
+  'Desktop',
+  'AIO',
+] as const
 
 export type ClassDamageCategory = 'PN' | 'DSV' | 'DHL' | 'EMC' | 'SNP'
 
@@ -176,7 +185,7 @@ function formatDateTimeDisplay(date: Date): string {
 }
 
 function normalizeLookupKey(value: string): string {
-  return value.replace(/\s+/g, ' ').trim().toLowerCase()
+  return value.replace(/\s+/g, ' ').trim().toUpperCase()
 }
 
 function normalizeOrderKey(value?: string | null): string {
@@ -189,6 +198,10 @@ function sanitizeDigitsOnly(value: string, maxLen = 20): string {
 
 function sanitizeServiceTag(value: string): string {
   return value.replace(/\s+/g, '').toUpperCase()
+}
+
+function sanitizePartName(value: string): string {
+  return value.toUpperCase()
 }
 
 function sanitizeDocNo(value: string): string {
@@ -277,7 +290,7 @@ function getRowSortValue(row: SavedDamageRow, col: SortColumn): string | number 
     case 'service_tag':
       return (row.service_tag || '').trim().toUpperCase()
     case 'part_name':
-      return (row.part_name || '').trim().toLowerCase()
+      return (row.part_name || '').trim().toUpperCase()
     case 'type_carton':
       return (row.type_carton || '').trim().toLowerCase()
     case 'qty':
@@ -371,6 +384,7 @@ export default function ClassDamageFormView({
   const serviceTagInputRef = useRef<HTMLInputElement | null>(null)
   const partNameInputRef = useRef<HTMLInputElement | null>(null)
   const newPartNameInputRef = useRef<HTMLInputElement | null>(null)
+  const typeDropdownRef = useRef<HTMLDivElement | null>(null)
   const lastAutoSignatureRef = useRef<string>('')
   const draftHydratedRef = useRef<boolean>(false)
 
@@ -414,6 +428,8 @@ export default function ClassDamageFormView({
   const [validationPopup, setValidationPopup] = useState<ValidationPopupState | null>(null)
   const [missingPartPrompt, setMissingPartPrompt] = useState<string | null>(null)
   const [addPartModal, setAddPartModal] = useState<MissingPartModalState | null>(null)
+  const [typeDropdownOpen, setTypeDropdownOpen] = useState(false)
+  const [customTypeMode, setCustomTypeMode] = useState(false)
   const [savingProduct, setSavingProduct] = useState(false)
   const [postSaveLoadingPopup, setPostSaveLoadingPopup] = useState<{
     open: boolean
@@ -496,6 +512,19 @@ export default function ClassDamageFormView({
         ? '0 1px 3px 0 rgba(15, 23, 42, 0.03) inset'
         : 'none',
   })
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        typeDropdownRef.current &&
+        !typeDropdownRef.current.contains(event.target as Node)
+      ) {
+        setTypeDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   const focusAndResetField = useCallback(
     (target: 'order' | 'service_tag' | 'part_name') => {
@@ -610,20 +639,20 @@ export default function ClassDamageFormView({
     const seen = new Set<string>()
     const list: string[] = []
 
+    for (const fallback of DEFAULT_TYPE_OPTIONS) {
+      const key = normalizeLookupKey(fallback)
+      if (!seen.has(key)) {
+        seen.add(key)
+        list.push(fallback)
+      }
+    }
+
     for (const p of products) {
       const clean = p.type_name.trim()
       const key = normalizeLookupKey(clean)
       if (clean && !seen.has(key)) {
         seen.add(key)
         list.push(clean)
-      }
-    }
-
-    for (const fallback of DEFAULT_TYPE_OPTIONS) {
-      const key = normalizeLookupKey(fallback)
-      if (!seen.has(key)) {
-        seen.add(key)
-        list.push(fallback)
       }
     }
 
@@ -634,7 +663,7 @@ export default function ClassDamageFormView({
     const seen = new Set<string>()
     const list: string[] = []
     for (const p of products) {
-      const clean = p.part_name.trim()
+      const clean = sanitizePartName(p.part_name).trim()
       const key = normalizeLookupKey(clean)
       if (clean && !seen.has(key)) {
         seen.add(key)
@@ -850,7 +879,12 @@ export default function ClassDamageFormView({
       if (rawDraft) {
         const parsed = JSON.parse(rawDraft) as Partial<StoredClassDamageDraft>
         if (Array.isArray(parsed.items) && parsed.items.length > 0) {
-          setItems(parsed.items)
+          setItems(
+            parsed.items.map((row) => ({
+              ...row,
+              partName: sanitizePartName(row.partName || ''),
+            }))
+          )
         }
         if (typeof parsed.docCustomCode === 'string' && parsed.docCustomCode) {
           setDocCustomCode(parsed.docCustomCode)
@@ -869,7 +903,7 @@ export default function ClassDamageFormView({
           setServiceTag(sanitizeServiceTag(parsed.serviceTag))
         }
         if (typeof parsed.partName === 'string') {
-          setPartName(parsed.partName)
+          setPartName(sanitizePartName(parsed.partName))
         }
         if (typeof parsed.remark === 'string') {
           setRemark(parsed.remark)
@@ -914,7 +948,7 @@ export default function ClassDamageFormView({
         damageType,
         orderNumber,
         serviceTag,
-        partName,
+        partName: sanitizePartName(partName),
         remark,
       }
       localStorage.setItem(draftStorageKey, JSON.stringify(payload))
@@ -951,7 +985,10 @@ export default function ClassDamageFormView({
       const merged = new Map<string, ProductOption>()
       if (Array.isArray(data)) {
         for (const row of data as ProductRow[]) {
-          const cleanPart = typeof row.part_name === 'string' ? row.part_name.trim() : ''
+          const cleanPart =
+            typeof row.part_name === 'string'
+              ? sanitizePartName(row.part_name).trim()
+              : ''
           const cleanType = typeof row.type_name === 'string' ? row.type_name.trim() : ''
           const cleanId = typeof row.product_id === 'string' ? row.product_id.trim() : ''
           const cleanUnit = typeof row.unit === 'string' ? row.unit.trim() : ''
@@ -1112,7 +1149,7 @@ export default function ClassDamageFormView({
     const mapToSheetRow = (r: SavedDamageRow) => ({
       'order number': (r.order_number || '').trim(),
       'service tag': (r.service_tag || '').trim().toUpperCase(),
-      'part name': (r.part_name || '').trim(),
+      'part name': sanitizePartName(r.part_name || '').trim(),
       type: (r.type_carton || '').trim(),
       remark: formatRemarkDash(r.remark),
     })
@@ -1163,7 +1200,7 @@ export default function ClassDamageFormView({
 
   const handleOpenEditSavedRow = (row: SavedDamageRow) => {
     const classLabel = normalizeClassLabel(row.status, row.remark)
-    const cleanPart = (row.part_name || '').trim()
+    const cleanPart = sanitizePartName(row.part_name || '').trim()
     setEditingSavedRow({
       id: row.id,
       docNo: (row.doc_no || '-').trim(),
@@ -1182,7 +1219,7 @@ export default function ClassDamageFormView({
 
     const cleanOrder = sanitizeDigitsOnly(editingSavedRow.orderNumber, 20)
     const cleanTag = sanitizeServiceTag(editingSavedRow.serviceTag)
-    const cleanPart = editingSavedRow.partName.trim()
+    const cleanPart = sanitizePartName(editingSavedRow.partName).trim()
 
     if (!isValidOrderNumber(cleanOrder)) {
       setFeedback({
@@ -1373,7 +1410,7 @@ export default function ClassDamageFormView({
 
     const nextOrder = sanitizeDigitsOnly(overrides?.orderNumber ?? orderNumber, 20)
     const nextTag = sanitizeServiceTag(overrides?.serviceTag ?? serviceTag)
-    const nextPart = (overrides?.partName ?? partName).trim()
+    const nextPart = sanitizePartName(overrides?.partName ?? partName).trim()
     const nextRemark = (overrides?.remark ?? remark).trim()
 
     if (!hasAllowedOrderPrefix(nextOrder)) {
@@ -1508,7 +1545,7 @@ export default function ClassDamageFormView({
     e.preventDefault()
     if (!addPartModal || savingProduct) return
 
-    const cleanPart = addPartModal.partName.trim()
+    const cleanPart = sanitizePartName(addPartModal.partName).trim()
     const cleanType = addPartModal.typeCarton.trim()
     const cleanUnit = addPartModal.unit.trim() || 'กล่อง'
 
@@ -1554,6 +1591,8 @@ export default function ClassDamageFormView({
         ]
       })
 
+      setTypeDropdownOpen(false)
+      setCustomTypeMode(false)
       setAddPartModal(null)
       setPartName(cleanPart)
       setPostSaveLoadingPopup({
@@ -1579,15 +1618,16 @@ export default function ClassDamageFormView({
   }
 
   const handlePartNameChange = (val: string) => {
-    setPartName(val)
-    if (isClassReady && orderNumber.trim() && serviceTag.trim() && val.trim()) {
-      const matchedKey = normalizeLookupKey(val)
+    const upperVal = sanitizePartName(val)
+    setPartName(upperVal)
+    if (isClassReady && orderNumber.trim() && serviceTag.trim() && upperVal.trim()) {
+      const matchedKey = normalizeLookupKey(upperVal)
       const isExactOption = partNameOptions.some(
         (opt) => normalizeLookupKey(opt) === matchedKey
       )
       if (isExactOption) {
         dismissKeyboard(partNameInputRef.current)
-        commitCompletedStepRow({ partName: val })
+        commitCompletedStepRow({ partName: upperVal })
       }
     }
   }
@@ -1657,19 +1697,6 @@ export default function ClassDamageFormView({
     }
   }
 
-  const handlePartNameBlur = () => {
-    const cleanPart = partName.trim()
-    if (!isClassReady || !cleanPart) return
-
-    if (isPartInMaster(cleanPart) || missingPartPrompt || addPartModal?.open) {
-      return
-    }
-
-    if (isValidOrderNumber(orderNumber) && isValidServiceTagLength(serviceTag)) {
-      setMissingPartPrompt(cleanPart)
-    }
-  }
-
   const handleRemoveItem = (id: string) => {
     setItems((prev) => prev.filter((row) => row.id !== id))
     if (editingItem?.id === id) {
@@ -1678,11 +1705,13 @@ export default function ClassDamageFormView({
   }
 
   const handleOpenEditItem = (row: DamageItemRow) => {
+    const cleanPart = sanitizePartName(row.partName).trim()
     setEditingItem({
       ...row,
       orderNumber: sanitizeDigitsOnly(row.orderNumber, 20),
       serviceTag: sanitizeServiceTag(row.serviceTag),
-      type: resolveTypeFromPartName(row.partName) || row.type,
+      partName: cleanPart,
+      type: resolveTypeFromPartName(cleanPart) || row.type,
     })
   }
 
@@ -1692,7 +1721,7 @@ export default function ClassDamageFormView({
 
     const cleanOrder = sanitizeDigitsOnly(editingItem.orderNumber, 20)
     const cleanTag = sanitizeServiceTag(editingItem.serviceTag)
-    const cleanPart = editingItem.partName.trim()
+    const cleanPart = sanitizePartName(editingItem.partName).trim()
 
     if (!isValidOrderNumber(cleanOrder)) {
       setFeedback({
@@ -1824,13 +1853,14 @@ export default function ClassDamageFormView({
       const savedDocList = Array.from(new Set(items.map((r) => r.docNo)))
       const payload = items.map((row) => {
         const cleanRemark = formatRemarkDash(row.remark)
+        const cleanPart = sanitizePartName(row.partName).trim()
         return {
           id: row.id || generateUuidV4(),
           doc_no: row.docNo,
           order_number: sanitizeDigitsOnly(row.orderNumber, 20) || null,
           service_tag: sanitizeServiceTag(row.serviceTag) || null,
-          part_name: row.partName,
-          type_carton: row.type || resolveTypeFromPartName(row.partName) || null,
+          part_name: cleanPart,
+          type_carton: row.type || resolveTypeFromPartName(cleanPart) || null,
           qty: 1,
           remark: cleanRemark,
           status: row.damageType,
@@ -2478,8 +2508,8 @@ export default function ClassDamageFormView({
                                       ? row.service_tag.toUpperCase()
                                       : '-'}
                                   </td>
-                                  <td className="px-3.5 py-2.5 font-extrabold whitespace-nowrap">
-                                    {row.part_name || '-'}
+                                  <td className="px-3.5 py-2.5 font-mono font-extrabold uppercase whitespace-nowrap">
+                                    {sanitizePartName(row.part_name || '') || '-'}
                                   </td>
                                   <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
                                     {row.type_carton || '-'}
@@ -2690,8 +2720,8 @@ export default function ClassDamageFormView({
                       <td className="px-3.5 py-3 font-mono font-bold uppercase whitespace-nowrap">
                         {row.serviceTag ? row.serviceTag.toUpperCase() : '-'}
                       </td>
-                      <td className="px-3.5 py-3 font-extrabold whitespace-nowrap">
-                        {row.partName}
+                      <td className="px-3.5 py-3 font-mono font-extrabold uppercase whitespace-nowrap">
+                        {sanitizePartName(row.partName)}
                       </td>
                       <td className="px-3.5 py-3 font-semibold whitespace-nowrap">
                         {displayType}
@@ -2938,7 +2968,7 @@ export default function ClassDamageFormView({
                 >
                   ไม่พบ{' '}
                   <span className="font-mono font-extrabold text-sky-600 dark:text-sky-400">
-                    {missingPartPrompt}
+                    {sanitizePartName(missingPartPrompt)}
                   </span>{' '}
                   ในตาราง <code>products</code> ต้องการเพิ่มข้อมูลใหม่หรือไม่?
                 </p>
@@ -2960,8 +2990,10 @@ export default function ClassDamageFormView({
               <button
                 type="button"
                 onClick={() => {
-                  const presetPart = missingPartPrompt
+                  const presetPart = sanitizePartName(missingPartPrompt)
                   setMissingPartPrompt(null)
+                  setTypeDropdownOpen(false)
+                  setCustomTypeMode(false)
                   setAddPartModal({
                     open: true,
                     partName: presetPart,
@@ -3009,6 +3041,8 @@ export default function ClassDamageFormView({
               <button
                 type="button"
                 onClick={() => {
+                  setTypeDropdownOpen(false)
+                  setCustomTypeMode(false)
                   setAddPartModal(null)
                   focusAndResetField('part_name')
                 }}
@@ -3031,63 +3065,150 @@ export default function ClassDamageFormView({
                   required
                   value={addPartModal.partName}
                   onChange={(e) =>
-                    setAddPartModal({ ...addPartModal, partName: e.target.value })
+                    setAddPartModal({
+                      ...addPartModal,
+                      partName: sanitizePartName(e.target.value),
+                    })
                   }
-                  placeholder="เช่น DELL-U2725QE"
+                  placeholder="เช่น E2526H"
                   style={getFieldStyle(false)}
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-extrabold mb-1">
+              <div ref={typeDropdownRef} className="relative">
+                <label className="block text-xs font-extrabold mb-1.5">
                   type_carton <span className="text-rose-500">*</span>
                 </label>
-                <select
-                  required
-                  value={
-                    typeOptions.includes(addPartModal.typeCarton)
-                      ? addPartModal.typeCarton
-                      : addPartModal.typeCarton
-                      ? '__custom__'
-                      : ''
-                  }
-                  onChange={(e) => {
-                    const val = e.target.value
-                    setAddPartModal({
-                      ...addPartModal,
-                      typeCarton: val === '__custom__' ? ' ' : val,
-                    })
-                  }}
-                  style={getFieldStyle(false)}
-                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400 cursor-pointer"
-                >
-                  <option value="">-- เลือก type_carton --</option>
-                  {typeOptions.map((typeName) => (
-                    <option key={typeName} value={typeName}>
-                      {typeName}
-                    </option>
-                  ))}
-                  <option value="__custom__">อื่นๆ (พิมพ์เอง)</option>
-                </select>
 
-                {addPartModal.typeCarton !== '' &&
-                  !typeOptions.includes(addPartModal.typeCarton) && (
-                    <input
-                      type="text"
-                      required
-                      value={addPartModal.typeCarton.trim()}
-                      onChange={(e) =>
+                <button
+                  type="button"
+                  onClick={() => setTypeDropdownOpen((prev) => !prev)}
+                  style={{
+                    ...getFieldStyle(false),
+                    borderColor: typeDropdownOpen
+                      ? '#38bdf8'
+                      : getFieldStyle(false).borderColor,
+                  }}
+                  className="w-full flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none transition cursor-pointer"
+                >
+                  <span
+                    className={
+                      addPartModal.typeCarton || customTypeMode ? '' : 'opacity-50'
+                    }
+                  >
+                    {customTypeMode
+                      ? 'อื่นๆ (พิมพ์เอง)'
+                      : addPartModal.typeCarton || '-'}
+                  </span>
+                  <ChevronDown
+                    size={16}
+                    style={{
+                      color: typeDropdownOpen ? '#0ea5e9' : mutedTextColor,
+                      transform: typeDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    }}
+                    className="transition-transform duration-150 shrink-0"
+                  />
+                </button>
+
+                {typeDropdownOpen && (
+                  <div
+                    style={{
+                      backgroundColor: darkMode ? '#1e293b' : '#ffffff',
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.25)'
+                        : 'rgba(203, 213, 225, 0.9)',
+                      boxShadow: darkMode
+                        ? '0 14px 32px -8px rgba(2, 6, 23, 0.75)'
+                        : '0 14px 32px -8px rgba(15, 23, 42, 0.14)',
+                    }}
+                    className="absolute left-0 right-0 z-50 mt-1.5 max-h-56 overflow-y-auto rounded-2xl border py-1.5"
+                  >
+                    {[...typeOptions]
+                      .sort((a, b) => a.localeCompare(b, 'th'))
+                      .map((typeName) => {
+                        const selected =
+                          !customTypeMode && addPartModal.typeCarton === typeName
+                        return (
+                          <button
+                            key={typeName}
+                            type="button"
+                            onClick={() => {
+                              setCustomTypeMode(false)
+                              setAddPartModal({
+                                ...addPartModal,
+                                typeCarton: typeName,
+                              })
+                              setTypeDropdownOpen(false)
+                            }}
+                            style={
+                              selected
+                                ? {
+                                    backgroundColor: darkMode
+                                      ? 'rgba(14, 165, 233, 0.18)'
+                                      : '#e0f2fe',
+                                    color: darkMode ? '#7dd3fc' : '#0369a1',
+                                  }
+                                : { color: primaryTextColor }
+                            }
+                            className={`w-full px-3.5 py-2.5 text-left text-sm font-medium transition cursor-pointer ${
+                              darkMode
+                                ? 'hover:bg-slate-800'
+                                : 'hover:bg-slate-100/80'
+                            }`}
+                          >
+                            {typeName}
+                          </button>
+                        )
+                      })}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomTypeMode(true)
                         setAddPartModal({
                           ...addPartModal,
-                          typeCarton: e.target.value,
+                          typeCarton: '',
                         })
+                        setTypeDropdownOpen(false)
+                      }}
+                      style={
+                        customTypeMode
+                          ? {
+                              backgroundColor: darkMode
+                                ? 'rgba(14, 165, 233, 0.18)'
+                                : '#e0f2fe',
+                              color: darkMode ? '#7dd3fc' : '#0369a1',
+                            }
+                          : { color: primaryTextColor }
                       }
-                      placeholder="พิมพ์ type_carton ใหม่"
-                      style={getFieldStyle(false)}
-                      className="mt-2 w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
-                    />
-                  )}
+                      className={`w-full px-3.5 py-2.5 text-left text-sm font-medium border-t transition cursor-pointer ${
+                        darkMode
+                          ? 'border-slate-700/70 hover:bg-slate-800'
+                          : 'border-slate-200/70 hover:bg-slate-100/80'
+                      }`}
+                    >
+                      อื่นๆ (พิมพ์เอง)
+                    </button>
+                  </div>
+                )}
+
+                {customTypeMode && (
+                  <input
+                    type="text"
+                    required
+                    value={addPartModal.typeCarton}
+                    onChange={(e) =>
+                      setAddPartModal({
+                        ...addPartModal,
+                        typeCarton: e.target.value,
+                      })
+                    }
+                    placeholder="พิมพ์ type_carton ใหม่"
+                    style={getFieldStyle(false)}
+                    className="mt-2 w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
+                  />
+                )}
               </div>
 
               <div>
@@ -3112,6 +3233,8 @@ export default function ClassDamageFormView({
                   type="button"
                   disabled={savingProduct}
                   onClick={() => {
+                    setTypeDropdownOpen(false)
+                    setCustomTypeMode(false)
                     setAddPartModal(null)
                     focusAndResetField('part_name')
                   }}
@@ -3263,7 +3386,7 @@ export default function ClassDamageFormView({
                     list="damage-part-name-list"
                     value={editingItem.partName}
                     onChange={(e) => {
-                      const nextVal = e.target.value
+                      const nextVal = sanitizePartName(e.target.value)
                       const syncedType = resolveTypeFromPartName(nextVal)
                       setEditingItem({
                         ...editingItem,
@@ -3272,7 +3395,7 @@ export default function ClassDamageFormView({
                       })
                     }}
                     style={getFieldStyle(false)}
-                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -3440,7 +3563,7 @@ export default function ClassDamageFormView({
                     list="damage-part-name-list"
                     value={editingSavedRow.partName}
                     onChange={(e) => {
-                      const nextVal = e.target.value
+                      const nextVal = sanitizePartName(e.target.value)
                       const syncedType = resolveTypeFromPartName(nextVal)
                       setEditingSavedRow({
                         ...editingSavedRow,
@@ -3449,7 +3572,7 @@ export default function ClassDamageFormView({
                       })
                     }}
                     style={getFieldStyle(false)}
-                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
@@ -3535,8 +3658,8 @@ export default function ClassDamageFormView({
               className="mt-2 text-xs sm:text-sm"
             >
               ต้องการลบรายการ{' '}
-              <span className="font-extrabold">
-                {deletingSavedRow.part_name || '-'}
+              <span className="font-mono font-extrabold uppercase">
+                {sanitizePartName(deletingSavedRow.part_name || '') || '-'}
               </span>{' '}
               (Service Tag:{' '}
               <span className="font-mono font-bold">
@@ -3915,11 +4038,11 @@ export default function ClassDamageFormView({
                     onKeyDown={handlePartNameKeyDown}
                     placeholder={
                       isClassReady
-                        ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'
+                        ? 'เลือกหรือพิมพ์ Part Name (ตัวพิมพ์ใหญ่) แล้วกด Enter...'
                         : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                     }
                     style={getFieldStyle(!isClassReady)}
-                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400 transition scroll-mt-28"
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold uppercase outline-none focus:border-sky-400 transition scroll-mt-28"
                   />
                   <datalist id="damage-part-name-list">
                     {partNameOptions.map((name) => (

@@ -349,14 +349,14 @@ export default function LoginPage() {
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wide mb-2"
             >
-              FIFO INVENTORY
+              INVENTORY
             </div>
 
             <h1
               style={{ color: primaryTextColor }}
               className="text-2xl font-black tracking-tight"
             >
-              STOCK BOX{' '}
+              WAREHOUSE Management{' '}
               <span style={{ color: darkMode ? '#34d399' : '#059669' }}>
                 OS
               </span>
@@ -365,7 +365,7 @@ export default function LoginPage() {
               style={{ color: mutedTextColor }}
               className="text-xs sm:text-sm mt-1"
             >
-              ระบบจัดการสต็อกกล่องเปล่าแบบ Lot / FIFO
+              ระบบจัดการสต็อก
             </p>
 
             <div
@@ -374,7 +374,7 @@ export default function LoginPage() {
             >
               <Clock size={12} />
               <span>
-                ออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน {activeTimeoutMinutes} นาที
+                ออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน
               </span>
             </div>
           </div>
@@ -519,7 +519,7 @@ export default function LoginPage() {
                 className="py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <ShieldCheck size={15} />
-                <span>Admin (Man)</span>
+                <span>Admin</span>
               </button>
 
               <button
@@ -537,7 +537,7 @@ export default function LoginPage() {
                 className="py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <UserCheck size={15} />
-                <span>Staff (Rod)</span>
+                <span>Staff (OPT_DELL)</span>
               </button>
             </div>
           </div>

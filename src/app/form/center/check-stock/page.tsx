@@ -215,13 +215,13 @@ export default function CheckStockPage() {
       localStorage.getItem(CENTER_SESSION_KEY) ||
       localStorage.getItem(MAIN_SESSION_KEY)
     if (!raw) {
-      router.replace('/login')
+      router.replace('/form/center/login')
       return unsub
     }
     try {
       setUser(JSON.parse(raw) as SessionUser)
     } catch {
-      router.replace('/login')
+      router.replace('/form/center/login')
       return unsub
     }
 
@@ -232,7 +232,7 @@ export default function CheckStockPage() {
   const handleLogout = () => {
     localStorage.removeItem(CENTER_SESSION_KEY)
     localStorage.removeItem(MAIN_SESSION_KEY)
-    router.replace('/login')
+    router.replace('/form/center/login')
   }
 
   // ตัวเลือกปีจากข้อมูลจริง
@@ -882,7 +882,7 @@ export default function CheckStockPage() {
 
                 <button
                   type="button"
-                  onClick={() => router.push('/center')}
+                  onClick={() => router.push('/form/center')}
                   style={softPillStyle}
                   className="px-3.5 py-1.5 rounded-full border font-bold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
                 >

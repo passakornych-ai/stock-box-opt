@@ -386,7 +386,7 @@ export default function FormCenterLoginPage() {
               className="mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold"
             >
               <Clock size={12} style={{ color: '#0284c7' }} />
-              <span>ออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน {activeTimeoutMinutes} นาที</span>
+              <span>ออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน</span>
             </div>
           </div>
 
@@ -493,7 +493,7 @@ export default function FormCenterLoginPage() {
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => fillDemoAccount('Man', '1234')}
+                onClick={() => fillDemoAccount('mate', '1234')}
                 style={{
                   backgroundColor: darkMode
                     ? 'rgba(147, 51, 234, 0.14)'
@@ -506,12 +506,12 @@ export default function FormCenterLoginPage() {
                 className="py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <ShieldCheck size={15} />
-                <span>Admin (Man)</span>
+                <span>Admin</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => fillDemoAccount('Rod', '1111')}
+                onClick={() => fillDemoAccount('OPT_DELL', '1111')}
                 style={{
                   backgroundColor: darkMode
                     ? 'rgba(14, 165, 233, 0.14)'
@@ -524,7 +524,7 @@ export default function FormCenterLoginPage() {
                 className="py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <UserCheck size={15} />
-                <span>Staff (Rod)</span>
+                <span>Staff (OPT_DELL)</span>
               </button>
             </div>
           </div>

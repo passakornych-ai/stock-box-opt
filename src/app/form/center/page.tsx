@@ -9,6 +9,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ArrowUpFromLine,
+  ClipboardCheck,
   Layers,
   Loader2,
   LogOut,
@@ -22,8 +23,8 @@ import { SessionUser } from '@/lib/types'
 import { getSavedDarkMode, setSavedDarkMode, subscribeDarkMode } from '@/lib/theme'
 
 const supabase = createClient()
-type MainMode = 'BOX' | 'CLASS'
-type CardAccent = 'sky' | 'amber' | 'indigo'
+type MainMode = 'BOX' | 'CLASS' | 'CHECK'
+type CardAccent = 'sky' | 'amber' | 'indigo' | 'emerald'
 
 interface FormCardItem {
   title: string
@@ -34,7 +35,7 @@ interface FormCardItem {
   accent: CardAccent
   loadingTitle: string
   loadingSubtitle: string
-  prefetchTable: 'stock_box' | 'class_damage'
+  prefetchTable: 'stock_box' | 'class_damage' | 'stock_check_headers'
 }
 
 interface LoadingPopupState {
@@ -241,7 +242,22 @@ export default function FormCenterPage() {
     prefetchTable: 'class_damage',
   }))
 
-  const activeCards: FormCardItem[] = activeMode === 'BOX' ? boxForms : classForms
+  const checkForms: FormCardItem[] = [
+    {
+      title: '1. ตรวจนับสต๊อก (Check Stock)',
+      desc: 'ตรวจนับ EMC / SNP',
+      href: '/form/center/check-stock',
+      icon: ClipboardCheck,
+      badge: 'CHECK STOCK',
+      accent: 'emerald',
+      loadingTitle: 'กำลังโหลดหน้า Check Stock',
+      loadingSubtitle: 'กำลังเตรียมระบบตรวจนับสต๊อก EMC / SNP...',
+      prefetchTable: 'stock_check_headers',
+    },
+  ]
+
+  const activeCards: FormCardItem[] =
+    activeMode === 'BOX' ? boxForms : activeMode === 'CLASS' ? classForms : checkForms
 
   const displayName = resolveDisplayName(user)
   const displayRole = resolveDisplayRole(user)
@@ -257,6 +273,12 @@ export default function FormCenterPage() {
       return {
         backgroundColor: darkMode ? 'rgba(99, 102, 241, 0.18)' : '#e0e7ff',
         color: darkMode ? '#a5b4fc' : '#4f46e5',
+      }
+    }
+    if (accent === 'emerald') {
+      return {
+        backgroundColor: darkMode ? 'rgba(16, 185, 129, 0.18)' : '#d1fae5',
+        color: darkMode ? '#6ee7b7' : '#059669',
       }
     }
     return {
@@ -357,7 +379,7 @@ export default function FormCenterPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <button
               type="button"
               onClick={() => setActiveMode('BOX')}
@@ -378,9 +400,9 @@ export default function FormCenterPage() {
                         : 'rgba(203, 213, 225, 0.85)',
                     }
               }
-              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition cursor-pointer flex items-center justify-between gap-4"
+              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition cursor-pointer flex items-center justify-between gap-3"
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3.5">
                 <div
                   style={
                     activeMode === 'BOX'
@@ -395,12 +417,12 @@ export default function FormCenterPage() {
                           color: darkMode ? '#6ee7b7' : '#047857',
                         }
                   }
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                 >
-                  <Package size={24} />
+                  <Package size={22} />
                 </div>
                 <div>
-                  <div className="text-base sm:text-lg font-extrabold">
+                  <div className="text-sm sm:text-base font-extrabold">
                     1. ทำรายการกล่อง
                   </div>
                   <div
@@ -412,7 +434,7 @@ export default function FormCenterPage() {
                     }}
                     className="text-xs mt-0.5"
                   >
-                    แบบฟอร์มรับเข้าคลัง • เบิกใช้กล่อง • ย้ายตำแหน่ง (3 แบบฟอร์ม)
+                    รับเข้า • เบิกใช้ • ย้ายตำแหน่ง
                   </div>
                 </div>
               </div>
@@ -430,7 +452,7 @@ export default function FormCenterPage() {
                         color: darkMode ? '#6ee7b7' : '#047857',
                       }
                 }
-                className="px-3 py-1 rounded-full text-xs font-extrabold shrink-0"
+                className="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
               >
                 3 ฟอร์ม
               </span>
@@ -456,9 +478,9 @@ export default function FormCenterPage() {
                         : 'rgba(203, 213, 225, 0.85)',
                     }
               }
-              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition cursor-pointer flex items-center justify-between gap-4"
+              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition cursor-pointer flex items-center justify-between gap-3"
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3.5">
                 <div
                   style={
                     activeMode === 'CLASS'
@@ -473,12 +495,12 @@ export default function FormCenterPage() {
                           color: darkMode ? '#7dd3fc' : '#0369a1',
                         }
                   }
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                 >
-                  <Layers size={24} />
+                  <Layers size={22} />
                 </div>
                 <div>
-                  <div className="text-base sm:text-lg font-extrabold">
+                  <div className="text-sm sm:text-base font-extrabold">
                     2. ทำรายการ CLASS
                   </div>
                   <div
@@ -490,7 +512,7 @@ export default function FormCenterPage() {
                     }}
                     className="text-xs mt-0.5"
                   >
-                    PN • DSV • DHL • EMC • SNP (5 แบบฟอร์ม)
+                    PN • DSV • DHL • EMC • SNP
                   </div>
                 </div>
               </div>
@@ -508,9 +530,87 @@ export default function FormCenterPage() {
                         color: secondaryTextColor,
                       }
                 }
-                className="px-3 py-1 rounded-full text-xs font-extrabold shrink-0"
+                className="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
               >
                 {classForms.length} ฟอร์ม
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMode('CHECK')}
+              style={
+                activeMode === 'CHECK'
+                  ? {
+                      background:
+                        'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                      color: '#ffffff',
+                      borderColor: 'transparent',
+                      boxShadow: '0 12px 24px -8px rgba(217, 119, 6, 0.5)',
+                    }
+                  : {
+                      backgroundColor: darkMode ? '#0f172a' : '#f8fafc',
+                      color: primaryTextColor,
+                      borderColor: darkMode
+                        ? 'rgba(148, 163, 184, 0.16)'
+                        : 'rgba(203, 213, 225, 0.85)',
+                    }
+              }
+              className="p-5 rounded-2xl border text-left hover:-translate-y-0.5 transition cursor-pointer flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3.5">
+                <div
+                  style={
+                    activeMode === 'CHECK'
+                      ? {
+                          backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                          color: '#ffffff',
+                        }
+                      : {
+                          backgroundColor: darkMode
+                            ? 'rgba(245, 158, 11, 0.16)'
+                            : '#fef3c7',
+                          color: darkMode ? '#fcd34d' : '#b45309',
+                        }
+                  }
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                >
+                  <ClipboardCheck size={22} />
+                </div>
+                <div>
+                  <div className="text-sm sm:text-base font-extrabold">
+                    3. Check Stock
+                  </div>
+                  <div
+                    style={{
+                      color:
+                        activeMode === 'CHECK'
+                          ? 'rgba(255, 255, 255, 0.88)'
+                          : mutedTextColor,
+                    }}
+                    className="text-xs mt-0.5"
+                  >
+                    ตรวจนับ EMC / SNP
+                  </div>
+                </div>
+              </div>
+              <span
+                style={
+                  activeMode === 'CHECK'
+                    ? {
+                        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                        color: '#ffffff',
+                      }
+                    : {
+                        backgroundColor: darkMode
+                          ? 'rgba(245, 158, 11, 0.16)'
+                          : '#fef3c7',
+                        color: darkMode ? '#fcd34d' : '#b45309',
+                      }
+                }
+                className="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
+              >
+                {checkForms.length} ฟอร์ม
               </span>
             </button>
           </div>
@@ -535,6 +635,13 @@ export default function FormCenterPage() {
                       : '#e0e7ff',
                     color: darkMode ? '#a5b4fc' : '#4338ca',
                   }
+                : item.accent === 'emerald'
+                ? {
+                    backgroundColor: darkMode
+                      ? 'rgba(16, 185, 129, 0.18)'
+                      : '#d1fae5',
+                    color: darkMode ? '#6ee7b7' : '#047857',
+                  }
                 : {
                     backgroundColor: darkMode
                       ? 'rgba(14, 165, 233, 0.18)'
@@ -556,6 +663,13 @@ export default function FormCenterPage() {
                       'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
                     color: '#ffffff',
                     boxShadow: '0 8px 20px -8px rgba(79, 70, 229, 0.5)',
+                  }
+                : item.accent === 'emerald'
+                ? {
+                    background:
+                      'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    boxShadow: '0 8px 20px -8px rgba(5, 150, 105, 0.5)',
                   }
                 : {
                     background:

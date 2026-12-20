@@ -197,7 +197,7 @@ export default function FormCenterPage() {
   const boxForms: FormCardItem[] = [
     {
       title: '1. รับกล่องเข้าคลัง (Receive)',
-      desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
+      desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ',
       href: '/form/center/receive',
       icon: ArrowDownToLine,
       badge: 'RECEIVE',
@@ -208,13 +208,13 @@ export default function FormCenterPage() {
     },
     {
       title: '2. เบิกใช้กล่อง (Issue)',
-      desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
+      desc: 'เบิกใช้กล่องเปล่าออกจากคลัง',
       href: '/form/center/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',
       accent: 'amber',
       loadingTitle: 'กำลังโหลดแบบฟอร์ม Issue',
-      loadingSubtitle: 'กำลังเตรียมข้อมูลสต็อกสำหรับเบิกใช้กล่อง (FIFO)...',
+      loadingSubtitle: 'กำลังเตรียมข้อมูลสต็อกสำหรับเบิกใช้กล่อง ...',
       prefetchTable: 'stock_box',
     },
     {

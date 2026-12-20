@@ -46,14 +46,14 @@ interface CheckHeaderRow {
 
 const VALID_PREFIXES = ['3810', '0107'] as const
 
-const formatDateCompact = (d = new Date()) => {
+const formatDateCompact = (d: Date) => {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}${m}${day}`
 }
 
-const formatDateIso = (d = new Date()) => {
+const formatDateIso = (d: Date) => {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
@@ -75,8 +75,8 @@ export default function CheckStockPage() {
   const [darkMode, setDarkMode] = useState(false)
   const [activeTab, setActiveTab] = useState<ActiveTab>('WORK')
 
-  const [docNo] = useState(() => `ST-EMC-SNP-${formatDateCompact()}`)
-  const [checkDate] = useState(() => formatDateIso())
+  const [docNo, setDocNo] = useState('')
+  const [checkDate, setCheckDate] = useState('')
 
   // Step 1 & Step 2
   const [category, setCategory] = useState<CheckCategory | ''>('')
@@ -116,6 +116,10 @@ export default function CheckStockPage() {
   useEffect(() => {
     setDarkMode(getSavedDarkMode())
     const unsub = subscribeDarkMode(setDarkMode)
+
+    const now = new Date()
+    setDocNo(`ST-EMC-SNP-${formatDateCompact(now)}`)
+    setCheckDate(formatDateIso(now))
 
     const raw =
       localStorage.getItem('form_center_session_user') ||
@@ -217,6 +221,10 @@ export default function CheckStockPage() {
     setSubmitting(true)
 
     try {
+      const now = new Date()
+      const activeDocNo = docNo || `ST-EMC-SNP-${formatDateCompact(now)}`
+      const activeCheckDate = checkDate || formatDateIso(now)
+
       const emcCount = pendingItems.filter((i) => i.category === 'EMC').length
       const snpCount = pendingItems.filter((i) => i.category === 'SNP').length
 
@@ -224,14 +232,14 @@ export default function CheckStockPage() {
         .from('stock_check_headers')
         .upsert(
           {
-            doc_no: docNo,
-            check_date: checkDate,
+            doc_no: activeDocNo,
+            check_date: activeCheckDate,
             status: 'SUBMITTED',
             total_items: pendingItems.length,
             emc_count: emcCount,
             snp_count: snpCount,
             created_by: user.username || 'user',
-            submitted_at: new Date().toISOString(),
+            submitted_at: now.toISOString(),
           },
           { onConflict: 'doc_no' }
         )
@@ -244,7 +252,7 @@ export default function CheckStockPage() {
 
       const payloadItems = pendingItems.map((item) => ({
         header_id: headerData.id,
-        doc_no: docNo,
+        doc_no: activeDocNo,
         category: item.category,
         order_number: item.order_number,
         order_prefix: item.order_prefix,
@@ -261,8 +269,10 @@ export default function CheckStockPage() {
         throw new Error(itemsErr.message)
       }
 
+      setDocNo(activeDocNo)
+      setCheckDate(activeCheckDate)
       setToast({
-        msg: `บันทึกรายการทั้งหมด (${pendingItems.length} รายการ) ใน ${docNo} เรียบร้อยแล้ว`,
+        msg: `บันทึกรายการทั้งหมด (${pendingItems.length} รายการ) ใน ${activeDocNo} เรียบร้อยแล้ว`,
         type: 'success',
       })
       setPendingItems([])
@@ -387,7 +397,7 @@ export default function CheckStockPage() {
               >
                 เลขที่เอกสาร:{' '}
                 <strong style={{ color: darkMode ? '#7dd3fc' : '#0284c7' }}>
-                  {docNo}
+                  {docNo || 'กำลังสร้างเลขที่เอกสาร...'}
                 </strong>
               </p>
             </div>
@@ -561,19 +571,13 @@ export default function CheckStockPage() {
                       <th style={{ color: primaryTextColor }} className="py-3.5 px-4">
                         ผู้สร้าง
                       </th>
-                      <th
-                        style={{ color: primaryTextColor }}
-                        className="py-3.5 px-4 text-center"
-                      >
-                        สถานะ
-                      </th>
                     </tr>
                   </thead>
                   <tbody style={dividerStyle} className="divide-y">
                     {headers.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={6}
                           style={{ color: mutedTextColor }}
                           className="py-10 text-center font-bold"
                         >
@@ -626,17 +630,6 @@ export default function CheckStockPage() {
                           >
                             {h.created_by}
                           </td>
-                          <td className="py-3 px-4 text-center">
-                            <span
-                              style={{
-                                backgroundColor: darkMode ? '#064e3b' : '#d1fae5',
-                                color: darkMode ? '#6ee7b7' : '#047857',
-                              }}
-                              className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold"
-                            >
-                              {h.status}
-                            </span>
-                          </td>
                         </tr>
                       ))
                     )}
@@ -678,7 +671,7 @@ export default function CheckStockPage() {
                       }}
                       className="inline-flex items-center rounded-full border px-3 py-0.5 font-mono font-extrabold"
                     >
-                      {docNo}
+                      {docNo || '...'}
                     </span>
                   </p>
                 </div>
@@ -893,15 +886,6 @@ export default function CheckStockPage() {
                       <th style={{ color: primaryTextColor }} className="py-3 px-4">
                         Order_Number
                       </th>
-                      <th style={{ color: primaryTextColor }} className="py-3 px-4">
-                        Prefix
-                      </th>
-                      <th
-                        style={{ color: primaryTextColor }}
-                        className="py-3 px-4 text-right"
-                      >
-                        จำนวนหลัก
-                      </th>
                       <th
                         style={{ color: primaryTextColor }}
                         className="py-3 px-4 text-center"
@@ -914,7 +898,7 @@ export default function CheckStockPage() {
                     {pendingItems.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={4}
                           style={{ color: mutedTextColor }}
                           className="py-9 text-center font-bold"
                         >
@@ -964,18 +948,6 @@ export default function CheckStockPage() {
                             className="py-2.5 px-4 font-mono font-extrabold"
                           >
                             {item.order_number}
-                          </td>
-                          <td
-                            style={{ color: mutedTextColor }}
-                            className="py-2.5 px-4 font-mono text-xs font-semibold"
-                          >
-                            {item.order_prefix}
-                          </td>
-                          <td
-                            style={{ color: primaryTextColor }}
-                            className="py-2.5 px-4 text-right font-mono font-bold"
-                          >
-                            {item.digit_count}
                           </td>
                           <td className="py-2.5 px-4 text-center">
                             <button

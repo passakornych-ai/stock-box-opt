@@ -1547,6 +1547,19 @@ export default function ClassDamageFormView({
     }
   }
 
+  const handlePartNameBlur = () => {
+    const cleanPart = partName.trim()
+    if (!isClassReady || !cleanPart) return
+
+    if (isPartInMaster(cleanPart) || missingPartPrompt || addPartModal?.open) {
+      return
+    }
+
+    if (isValidOrderNumber(orderNumber) && isValidServiceTagLength(serviceTag)) {
+      setMissingPartPrompt(cleanPart)
+    }
+  }
+
   const handleRemoveItem = (id: string) => {
     setItems((prev) => prev.filter((row) => row.id !== id))
     if (editingItem?.id === id) {
@@ -3715,12 +3728,14 @@ export default function ClassDamageFormView({
                     ref={partNameInputRef}
                     id="damage-part-name"
                     type="text"
+                    enterKeyHint="done"
                     list="damage-part-name-list"
                     disabled={!isClassReady}
                     value={partName}
                     onChange={(e) => handlePartNameChange(e.target.value)}
                     onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                     onKeyDown={handlePartNameKeyDown}
+                    onBlur={handlePartNameBlur}
                     placeholder={
                       isClassReady
                         ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'

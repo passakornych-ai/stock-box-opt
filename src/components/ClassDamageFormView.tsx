@@ -2595,7 +2595,7 @@ export default function ClassDamageFormView({
                 </span>
               </div>
               <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
-                เก็บงานค้างให้อัตโนมัติแม้ปิดหรือออกจากแอป · กดบันทึกรายการแล้วใช้งานต่อได้ทันที
+                กดที่ &quot;เลขที่เอกสาร&quot; เพื่อแก้ไข · กดหัวคอลัมน์เพื่อเรียงลำดับ
               </p>
             </div>
           </div>

@@ -785,7 +785,7 @@ export default function IssuePage() {
                 style={{ color: primaryTextColor }}
                 className="text-lg sm:text-xl font-extrabold"
               >
-                เบิกใช้กล่อง (Issue FIFO)
+                เบิกใช้กล่อง (Issue Box)
               </h1>
               <p style={{ color: mutedTextColor }} className="text-xs mt-1">
                 เลขที่เอกสาร:{' '}
@@ -811,7 +811,7 @@ export default function IssuePage() {
 
           <TransactionFileImporter
             darkMode={darkMode}
-            hintText="รองรับ .xlsx, .csv, .txt • คอลัมน์แนะนำ: part_name, lot_no, location, qty, order_number, service_tag, type, remark"
+            hintText="คอลัมน์แนะนำ: part_name, lot_no, location, qty, order_number, service_tag, type, remark"
             onRowsParsed={handleImportRows}
           />
 
@@ -857,7 +857,7 @@ export default function IssuePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  1. Carton Part
+                  Carton Part
                 </label>
                 <ComboboxSelect
                   value={partName}
@@ -879,7 +879,7 @@ export default function IssuePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  2. Lot (FIFO)
+                  Lot
                 </label>
                 <ComboboxSelect
                   value={lotNo}
@@ -901,7 +901,7 @@ export default function IssuePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  3. Location
+                  Location
                 </label>
                 <ComboboxSelect
                   value={locationName}

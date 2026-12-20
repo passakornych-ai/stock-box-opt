@@ -746,7 +746,7 @@ export default function ReceivePage() {
                 style={{ color: primaryTextColor }}
                 className="text-lg sm:text-xl font-extrabold"
               >
-                รับกล่องเข้าคลัง (Receive)
+                รับกล่องเข้าคลัง (Receive Box)
               </h1>
               <p style={{ color: mutedTextColor }} className="text-xs mt-1">
                 เลขที่เอกสาร:{' '}
@@ -772,7 +772,7 @@ export default function ReceivePage() {
 
           <TransactionFileImporter
             darkMode={darkMode}
-            hintText="รองรับ .xlsx, .csv, .txt • คอลัมน์แนะนำ: part_name, lot_no, type_carton, location, qty, type, remark"
+            hintText="คอลัมน์แนะนำ: part_name, lot_no, type_carton, location, qty, type, remark"
             onRowsParsed={handleImportRows}
           />
 
@@ -783,7 +783,7 @@ export default function ReceivePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  1. Carton Part
+                  Carton Part
                 </label>
                 <ComboboxInput
                   value={partName}
@@ -801,7 +801,7 @@ export default function ReceivePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  2. Lot
+                  Lot
                 </label>
                 <input
                   type="date"
@@ -817,7 +817,7 @@ export default function ReceivePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  3. Location
+                  Location
                 </label>
                 <ComboboxInput
                   value={newLocationName}

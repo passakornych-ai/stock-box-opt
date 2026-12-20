@@ -69,7 +69,7 @@ export default function FormHubPage() {
   const boxForms: BoxFormCardItem[] = [
     {
       title: '1. รับกล่องเข้าคลัง (Receive)',
-      desc: 'บันทึกรับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ พร้อมสร้างเลขที่เอกสารอัตโนมัติ',
+      desc: 'รับกล่องเปล่าเข้าคลัง แยกกล่องรับเข้าคลัง / กล่องนอกรายการ',
       href: '/receive',
       icon: ArrowDownToLine,
       badge: 'RECEIVE',
@@ -77,7 +77,7 @@ export default function FormHubPage() {
     },
     {
       title: '2. เบิกใช้กล่อง (Issue)',
-      desc: 'เบิกใช้กล่องตามระบบ FIFO พร้อม Order Number, Service Tag และผู้ปฏิบัติงาน',
+      desc: 'เบิกใช้กล่องเปล่าออกจากคลัง',
       href: '/issue',
       icon: ArrowUpFromLine,
       badge: 'ISSUE',

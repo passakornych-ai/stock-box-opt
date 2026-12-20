@@ -82,7 +82,7 @@ export default function Navbar({
               <span className="font-extrabold text-base sm:text-lg tracking-tight">
                 STOCK BOX <span className="text-sky-500">OS</span>
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">
+              <span className="inline-flex items-center rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
                 • LIVE
               </span>
             </div>

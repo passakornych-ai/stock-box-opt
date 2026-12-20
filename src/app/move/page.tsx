@@ -763,7 +763,7 @@ export default function MovePage() {
                 style={{ color: primaryTextColor }}
                 className="text-lg sm:text-xl font-extrabold"
               >
-                ย้ายตำแหน่งจัดเก็บ (Move)
+                ย้ายตำแหน่งจัดเก็บ (Move Box)
               </h1>
               <p style={{ color: mutedTextColor }} className="text-xs mt-1">
                 เลขที่เอกสาร:{' '}
@@ -789,7 +789,7 @@ export default function MovePage() {
 
           <TransactionFileImporter
             darkMode={darkMode}
-            hintText="รองรับ .xlsx, .csv, .txt • คอลัมน์แนะนำ: part_name, lot_no, location, new_location_name, qty, remark"
+            hintText="คอลัมน์แนะนำ: part_name, lot_no, location, new_location_name, qty, remark"
             onRowsParsed={handleImportRows}
           />
 
@@ -800,7 +800,7 @@ export default function MovePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  1. Carton Part
+                  Carton Part
                 </label>
                 <ComboboxSelect
                   value={partName}
@@ -822,7 +822,7 @@ export default function MovePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  2. Lot
+                  Lot
                 </label>
                 <ComboboxSelect
                   value={lotNo}
@@ -844,7 +844,7 @@ export default function MovePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  3. Location ต้นทาง
+                  Location ต้นทาง
                 </label>
                 <ComboboxSelect
                   value={locationName}
@@ -935,7 +935,7 @@ export default function MovePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  4. NewLocation (ปลายทาง)
+                  NewLocation (ปลายทาง)
                 </label>
                 <ComboboxFreeInput
                   value={newLocationName}

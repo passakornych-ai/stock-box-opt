@@ -308,13 +308,13 @@ export default function CenterHubPage() {
             style={{ color: primaryTextColor }}
             className="text-lg sm:text-xl font-extrabold"
           >
-            Center หลัก
+            หน้าหลัก
           </h1>
           <p
             style={{ color: mutedTextColor }}
             className="text-xs sm:text-sm mt-1 mb-5"
           >
-            เลือกหมวดหมู่ที่ต้องการเข้าใช้งานระหว่าง Stock Box และ Class Damage
+            เลือกหมวดหมู่ที่ต้องการเข้าใช้งาน ระหว่าง Stock Box และ Class Damage
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -325,7 +325,7 @@ export default function CenterHubPage() {
                 void handleNavigateWithPopup(
                   '/dashboard',
                   'กำลังโหลดข้อมูล Stock Box',
-                  'กำลังเตรียมข้อมูลสต็อกสินค้า (Dashboard / FIFO)...',
+                  'กำลังเตรียมข้อมูลสต็อกสินค้า Dashboard ...',
                   'emerald',
                   'stock_box'
                 )
@@ -349,7 +349,7 @@ export default function CenterHubPage() {
                       style={{ color: mutedTextColor }}
                       className="text-xs mt-1 leading-relaxed"
                     >
-                      เข้าสู่หน้าสต็อกสินค้า (Dashboard / FIFO) สำหรับดูยอดคงเหลือและจัดการคลังกล่อง
+                      เข้าสู่หน้าสต็อก Dashboard สำหรับดูยอดคงเหลือและจัดการคลังกล่อง
                     </p>
                   </div>
                 </div>

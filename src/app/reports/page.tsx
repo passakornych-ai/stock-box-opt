@@ -683,7 +683,7 @@ export default function ReportsPage() {
                 className="px-4 py-2 rounded-2xl text-xs font-extrabold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <Download size={14} />
-                <span>Export .xlsx</span>
+                <span>Export</span>
               </button>
             </div>
           </div>

@@ -775,16 +775,15 @@ export default function StockPage() {
                 type="button"
                 onClick={handleExportExcel}
                 style={{
-                  backgroundColor: darkMode ? '#064e3b' : '#ecfdf5',
-                  color: darkMode ? '#6ee7b7' : '#047857',
-                  borderColor: darkMode
-                    ? 'rgba(52, 211, 153, 0.3)'
-                    : 'rgba(167, 243, 208, 0.9)',
+                  background:
+                    'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: '#ffffff',
+                  boxShadow: '0 6px 16px -6px rgba(5, 150, 105, 0.45)',
                 }}
-                className="inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold hover:-translate-y-0.5 transition cursor-pointer"
+                className="px-4 py-2 rounded-2xl text-xs font-extrabold inline-flex items-center gap-1.5 hover:-translate-y-0.5 transition cursor-pointer"
               >
                 <Download size={14} />
-                <span>Export Excel</span>
+                <span>Export</span>
               </button>
             </div>
           </div>

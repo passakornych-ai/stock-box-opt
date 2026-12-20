@@ -103,8 +103,10 @@ const formatDateIso = (d: Date) => {
 const sanitizeFileName = (value: string) =>
   value.replace(/[\\/:*?"<>|]/g, '-').trim() || 'check-stock'
 
+const sanitizeDigits = (value: string) => value.replace(/\D+/g, '')
+
 const detectOrderPrefix = (value: string): '3810' | '0107' | null => {
-  const trimmed = value.trim()
+  const trimmed = sanitizeDigits(value)
   if (trimmed.startsWith('3810')) return '3810'
   if (trimmed.startsWith('0107')) return '0107'
   return null
@@ -292,7 +294,7 @@ export default function CheckStockPage() {
     setFilterDay('')
   }
 
-  const digitCount = orderNumber.trim().length
+  const digitCount = sanitizeDigits(orderNumber).length
   const matchedPrefix = detectOrderPrefix(orderNumber)
 
   const emcPendingCount = useMemo(
@@ -491,9 +493,9 @@ export default function CheckStockPage() {
       return
     }
 
-    const cleanOrder = orderNumber.trim().toUpperCase()
+    const cleanOrder = sanitizeDigits(orderNumber)
     if (!cleanOrder) {
-      setOrderError('กรุณากรอกหรือยิงบาร์โค้ด Order_Number')
+      setOrderError('กรุณากรอกหรือยิงบาร์โค้ด Order_Number เป็นตัวเลข')
       return
     }
 
@@ -504,7 +506,7 @@ export default function CheckStockPage() {
     }
 
     const isDuplicate = pendingItems.some(
-      (item) => item.order_number.toUpperCase() === cleanOrder
+      (item) => sanitizeDigits(item.order_number) === cleanOrder
     )
     if (isDuplicate) {
       setOrderError(`Order_Number "${cleanOrder}" มีอยู่ในรายการรอส่งแล้ว`)
@@ -529,15 +531,15 @@ export default function CheckStockPage() {
   const handleOpenEditPending = (item: PendingCheckItem) => {
     setEditingPending(item)
     setEditPendingCategory(item.category)
-    setEditPendingOrder(item.order_number)
+    setEditPendingOrder(sanitizeDigits(item.order_number))
     setEditPendingError(null)
   }
 
   const handleSaveEditPending = () => {
     if (!editingPending) return
-    const cleanOrder = editPendingOrder.trim().toUpperCase()
+    const cleanOrder = sanitizeDigits(editPendingOrder)
     if (!cleanOrder) {
-      setEditPendingError('กรุณากรอก Order_Number')
+      setEditPendingError('กรุณากรอก Order_Number เป็นตัวเลข')
       return
     }
     const prefix = detectOrderPrefix(cleanOrder)
@@ -546,7 +548,7 @@ export default function CheckStockPage() {
       return
     }
     const isDuplicate = pendingItems.some(
-      (i) => i.id !== editingPending.id && i.order_number.toUpperCase() === cleanOrder
+      (i) => i.id !== editingPending.id && sanitizeDigits(i.order_number) === cleanOrder
     )
     if (isDuplicate) {
       setEditPendingError(`Order_Number "${cleanOrder}" ซ้ำกับรายการอื่น`)
@@ -1364,11 +1366,15 @@ export default function CheckStockPage() {
                   <input
                     ref={orderInputRef}
                     id="order-number-input"
-                    type="text"
+                    type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    min={0}
+                    step={1}
                     disabled={!category}
                     value={orderNumber}
                     onChange={(e) => {
-                      setOrderNumber(e.target.value.toUpperCase())
+                      setOrderNumber(sanitizeDigits(e.target.value))
                       if (orderError) setOrderError(null)
                     }}
                     onKeyDown={(e) => {
@@ -1384,7 +1390,7 @@ export default function CheckStockPage() {
                     }
                     autoComplete="off"
                     style={softInputStyle}
-                    className="flex-1 rounded-2xl border px-4 py-3 font-mono text-sm font-bold outline-none focus:border-sky-400 transition disabled:opacity-50"
+                    className="flex-1 rounded-2xl border px-4 py-3 font-mono text-sm font-bold outline-none focus:border-sky-400 transition disabled:opacity-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button
                     type="button"
@@ -1618,14 +1624,18 @@ export default function CheckStockPage() {
               ))}
             </div>
             <input
-              type="text"
+              type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              min={0}
+              step={1}
               value={editPendingOrder}
               onChange={(e) => {
-                setEditPendingOrder(e.target.value.toUpperCase())
+                setEditPendingOrder(sanitizeDigits(e.target.value))
                 setEditPendingError(null)
               }}
               style={softInputStyle}
-              className="w-full rounded-2xl border px-4 py-2.5 font-mono text-sm font-bold outline-none"
+              className="w-full rounded-2xl border px-4 py-2.5 font-mono text-sm font-bold outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             {editPendingError && (
               <p className="text-xs font-bold text-rose-500">{editPendingError}</p>

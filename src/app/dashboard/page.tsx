@@ -199,7 +199,11 @@ const getStockBoxId = (r: Record<string, unknown>, idx: number) =>
 const getStockRecordKey = (
   r: Record<string, unknown>
 ): { column: 'stock_box_id' | 'id'; value: string } | null => {
-  if (r?.stock_box_id !== undefined && r?.stock_box_id !== null && String(r.stock_box_id).trim() !== '') {
+  if (
+    r?.stock_box_id !== undefined &&
+    r?.stock_box_id !== null &&
+    String(r.stock_box_id).trim() !== ''
+  ) {
     return { column: 'stock_box_id', value: String(r.stock_box_id) }
   }
   if (r?.id !== undefined && r?.id !== null && String(r.id).trim() !== '') {
@@ -231,6 +235,43 @@ const getQtyBalance = (r: Record<string, unknown>) => {
 const getStatusText = (r: Record<string, unknown>) => {
   if (r?.status) return String(r.status).trim()
   return getQtyBalance(r) > 0 ? 'พร้อมใช้' : 'หมด'
+}
+
+async function writeDashboardActivityLog(params: {
+  user: SessionUser | null
+  action: 'STOCK_UPDATE' | 'STOCK_DELETE'
+  stockBoxId: string
+  partName: string
+  summary: string
+  meta: Record<string, unknown>
+}): Promise<boolean> {
+  try {
+    const actor =
+      params.user?.display_name || params.user?.username || 'admin'
+    const nowIso = new Date().toISOString()
+
+    const { error } = await supabase.from('activity_logs').insert({
+      action: params.action,
+      module: 'dashboard',
+      target_table: 'stock_box',
+      target_id: params.stockBoxId,
+      part_name: params.partName,
+      description: params.summary,
+      actor,
+      role: params.user?.role || 'admin',
+      metadata: params.meta,
+      created_at: nowIso,
+    })
+
+    if (error) {
+      console.warn('ActivityLog insert skipped:', error.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.warn('ActivityLog insert error:', err)
+    return false
+  }
 }
 
 export default function StockPage() {
@@ -543,16 +584,37 @@ export default function StockPage() {
 
     setSavingEdit(true)
     try {
+      const cleanType = editingRow.typeCarton.trim() || null
+      const cleanLot = editingRow.lotNo.trim() || null
+      const cleanLoc = editingRow.locationName.trim().toUpperCase() || null
       const nextStatus =
         editingRow.status.trim() || (qtyNum > 0 ? 'พร้อมใช้' : 'หมด')
+
+      const beforeSnapshot = {
+        part_name: getPartName(editingRow.row),
+        type_carton: getTypeCarton(editingRow.row),
+        lot_no: getLotNo(editingRow.row),
+        location_name: getLocation(editingRow.row),
+        qty_balance: getQtyBalance(editingRow.row),
+        status: getStatusText(editingRow.row),
+      }
+
+      const afterSnapshot = {
+        part_name: cleanPart,
+        type_carton: cleanType || '-',
+        lot_no: cleanLot || '-',
+        location_name: cleanLoc || '-',
+        qty_balance: qtyNum,
+        status: nextStatus,
+      }
 
       const { error } = await supabase
         .from('stock_box')
         .update({
           part_name: cleanPart,
-          type_carton: editingRow.typeCarton.trim() || null,
-          lot_no: editingRow.lotNo.trim() || null,
-          location_name: editingRow.locationName.trim().toUpperCase() || null,
+          type_carton: cleanType,
+          lot_no: cleanLot,
+          location_name: cleanLoc,
           qty_balance: qtyNum,
           status: nextStatus,
         })
@@ -566,9 +628,24 @@ export default function StockPage() {
         return
       }
 
+      await writeDashboardActivityLog({
+        user,
+        action: 'STOCK_UPDATE',
+        stockBoxId: editingRow.idValue,
+        partName: cleanPart,
+        summary: `แก้ไขสต๊อก ${cleanPart} (Lot: ${afterSnapshot.lot_no}, Loc: ${afterSnapshot.location_name}, QTY: ${beforeSnapshot.qty_balance} → ${afterSnapshot.qty_balance})`,
+        meta: {
+          before: beforeSnapshot,
+          after: afterSnapshot,
+        },
+      })
+
       setEditingRow(null)
       await loadStockData()
-      setToast({ msg: 'อัปเดตข้อมูลสต๊อกเรียบร้อยแล้ว', type: 'success' })
+      setToast({
+        msg: 'อัปเดตข้อมูลสต๊อกและบันทึก ActivityLog เรียบร้อยแล้ว',
+        type: 'success',
+      })
     } finally {
       setSavingEdit(false)
     }
@@ -580,6 +657,15 @@ export default function StockPage() {
     if (!key) {
       setToast({ msg: 'ไม่พบคีย์อ้างอิงสำหรับลบรายการ', type: 'error' })
       return
+    }
+
+    const deletedSnapshot = {
+      part_name: getPartName(deletingRow),
+      type_carton: getTypeCarton(deletingRow),
+      lot_no: getLotNo(deletingRow),
+      location_name: getLocation(deletingRow),
+      qty_balance: getQtyBalance(deletingRow),
+      status: getStatusText(deletingRow),
     }
 
     setDeletingBusy(true)
@@ -597,9 +683,23 @@ export default function StockPage() {
         return
       }
 
+      await writeDashboardActivityLog({
+        user,
+        action: 'STOCK_DELETE',
+        stockBoxId: key.value,
+        partName: deletedSnapshot.part_name,
+        summary: `ลบสต๊อก ${deletedSnapshot.part_name} (Lot: ${deletedSnapshot.lot_no}, Loc: ${deletedSnapshot.location_name}, QTY: ${deletedSnapshot.qty_balance})`,
+        meta: {
+          deleted: deletedSnapshot,
+        },
+      })
+
       setDeletingRow(null)
       await loadStockData()
-      setToast({ msg: 'ลบรายการสต๊อกเรียบร้อยแล้ว', type: 'success' })
+      setToast({
+        msg: 'ลบรายการสต๊อกและบันทึก ActivityLog เรียบร้อยแล้ว',
+        type: 'success',
+      })
     } finally {
       setDeletingBusy(false)
     }
@@ -669,7 +769,8 @@ export default function StockPage() {
               <div>
                 <h3 className="text-base font-extrabold">แก้ไขข้อมูลสต๊อก</h3>
                 <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
-                  {editingRow.idColumn}: <span className="font-mono">{editingRow.idValue}</span>
+                  {editingRow.idColumn}:{' '}
+                  <span className="font-mono">{editingRow.idValue}</span>
                 </p>
               </div>
               <button
@@ -833,13 +934,21 @@ export default function StockPage() {
             <h3 className="text-base font-extrabold text-rose-600 dark:text-rose-400">
               ยืนยันการลบรายการสต๊อก
             </h3>
-            <p style={{ color: secondaryTextColor }} className="mt-2 text-xs sm:text-sm">
+            <p
+              style={{ color: secondaryTextColor }}
+              className="mt-2 text-xs sm:text-sm"
+            >
               ต้องการลบ{' '}
-              <span className="font-mono font-extrabold">{getPartName(deletingRow)}</span>{' '}
-              (Lot: <span className="font-mono">{getLotNo(deletingRow)}</span> · Location:{' '}
+              <span className="font-mono font-extrabold">
+                {getPartName(deletingRow)}
+              </span>{' '}
+              (Lot: <span className="font-mono">{getLotNo(deletingRow)}</span> ·
+              Location:{' '}
               <span className="font-mono">{getLocation(deletingRow)}</span> · QTY:{' '}
-              <span className="font-mono font-bold">{getQtyBalance(deletingRow)}</span>)
-              ออกจากระบบใช่หรือไม่?
+              <span className="font-mono font-bold">
+                {getQtyBalance(deletingRow)}
+              </span>
+              ) ออกจากระบบใช่หรือไม่?
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button

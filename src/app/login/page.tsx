@@ -506,7 +506,7 @@ export default function LoginPage() {
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => fillDemoAccount('Man', '1234')}
+                onClick={() => fillDemoAccount('mate', '1234')}
                 style={{
                   backgroundColor: darkMode
                     ? 'rgba(168, 85, 247, 0.14)'
@@ -524,7 +524,7 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => fillDemoAccount('Rod', '1111')}
+                onClick={() => fillDemoAccount('OPT_DELL', '1111')}
                 style={{
                   backgroundColor: darkMode
                     ? 'rgba(14, 165, 233, 0.14)'

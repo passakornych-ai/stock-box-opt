@@ -54,7 +54,6 @@ interface SoftSelectProps {
 interface EditStockModalState {
 =======
 interface EditingStockState {
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
   row: Record<string, unknown>
   idColumn: 'stock_box_id' | 'id'
   idValue: string
@@ -78,7 +77,6 @@ interface DeleteStockModalState {
 }
 
 =======
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
 function SoftDropdown({
   id,
   value,
@@ -331,7 +329,6 @@ export default function StockPage() {
   const [savingEdit, setSavingEdit] = useState(false)
   const [deletingRow, setDeletingRow] = useState<Record<string, unknown> | null>(null)
   const [deletingBusy, setDeletingBusy] = useState(false)
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
 
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' }>({
     msg: '',
@@ -976,7 +973,6 @@ export default function StockPage() {
     : 'shadow-[-8px_0_16px_-12px_rgba(15,23,42,0.22)]'
 
   const colCount = isAdmin ? 7 : 6
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
 
   return (
     <div
@@ -993,7 +989,6 @@ export default function StockPage() {
       {/* Modal แก้ไขสต๊อก (เฉพาะ Admin) */}
 =======
       {/* Modal แก้ไขสต๊อก (Admin) */}
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
       {editingRow && isAdmin && (
         <div
           role="dialog"
@@ -1002,7 +997,6 @@ export default function StockPage() {
           aria-label="แก้ไขรายการสต๊อก"
 =======
           aria-label="แก้ไขข้อมูลสต๊อก"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
         >
           <div
@@ -1020,7 +1014,6 @@ export default function StockPage() {
                 <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
                   {editingRow.idColumn}:{' '}
                   <span className="font-mono">{editingRow.idValue}</span>
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                 </p>
               </div>
               <button
@@ -1067,7 +1060,6 @@ export default function StockPage() {
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-bold outline-none focus:border-sky-400"
 =======
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                   />
                 </div>
               </div>
@@ -1088,7 +1080,6 @@ export default function StockPage() {
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
 =======
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono outline-none focus:border-sky-400"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                   />
                 </div>
 
@@ -1114,7 +1105,6 @@ export default function StockPage() {
                     }
                     style={softInputStyle}
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono uppercase outline-none focus:border-sky-400"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                   />
                 </div>
               </div>
@@ -1126,7 +1116,6 @@ export default function StockPage() {
                     QTY BALANCE *
 =======
                     QTY *
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                   </label>
                   <input
                     type="number"
@@ -1142,7 +1131,6 @@ export default function StockPage() {
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-black outline-none focus:border-sky-400"
 =======
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-sky-400"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                   />
                 </div>
 
@@ -1163,7 +1151,6 @@ export default function StockPage() {
 =======
                     style={softInputStyle}
                     className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-medium outline-none focus:border-sky-400"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                   />
                 </div>
               </div>
@@ -1182,7 +1169,6 @@ export default function StockPage() {
                     color: secondaryTextColor,
                   }}
                   className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-85 transition cursor-pointer"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                 >
                   ยกเลิก
                 </button>
@@ -1199,7 +1185,6 @@ export default function StockPage() {
 =======
                   }}
                   className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-95 transition cursor-pointer disabled:opacity-60"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                 >
                   <Save size={14} />
                   <span>{savingEdit ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}</span>
@@ -1214,7 +1199,6 @@ export default function StockPage() {
       {/* Modal ยืนยันลบสต๊อก (เฉพาะ Admin) */}
 =======
       {/* Modal ยืนยันลบสต๊อก (Admin) */}
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
       {deletingRow && isAdmin && (
         <div
           role="dialog"
@@ -1223,7 +1207,6 @@ export default function StockPage() {
           aria-label="ยืนยันการลบรายการสต๊อก"
 =======
           aria-label="ยืนยันการลบสต๊อก"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs px-4"
         >
           <div
@@ -1260,7 +1243,6 @@ export default function StockPage() {
                 {getQtyBalance(deletingRow)}
               </span>
               ) ออกจากระบบใช่หรือไม่?
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -1278,7 +1260,6 @@ export default function StockPage() {
                   color: secondaryTextColor,
                 }}
                 className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-85 transition cursor-pointer"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
               >
                 ยกเลิก
               </button>
@@ -1288,7 +1269,6 @@ export default function StockPage() {
                 disabled={deletingStock}
 =======
                 disabled={deletingBusy}
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                 onClick={() => void handleConfirmDelete()}
                 style={{
                   background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
@@ -1304,7 +1284,6 @@ export default function StockPage() {
                 className="rounded-2xl px-4 py-2 text-xs font-extrabold hover:opacity-95 transition cursor-pointer disabled:opacity-60"
               >
                 {deletingBusy ? 'กำลังลบ...' : 'ยืนยันลบ'}
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
               </button>
             </div>
           </div>
@@ -1689,7 +1668,6 @@ export default function StockPage() {
                         backgroundColor: darkMode ? '#0f172a' : '#f1f5f9',
                       }}
                       className={`sticky right-0 z-20 py-3.5 px-4 text-center whitespace-nowrap ${stickyActionShadow}`}
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                     >
                       จัดการ
                     </th>
@@ -1711,7 +1689,6 @@ export default function StockPage() {
                       colSpan={columnCount}
 =======
                       colSpan={colCount}
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                       style={{ color: mutedTextColor }}
                       className="py-12 text-center text-xs sm:text-sm font-bold"
                     >
@@ -1885,7 +1862,6 @@ export default function StockPage() {
                                 type="button"
                                 onClick={() => handleOpenEdit(r)}
                                 aria-label="แก้ไขสต๊อก"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                                 title="แก้ไข"
                                 className="inline-flex items-center justify-center rounded-xl p-1.5 text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/50 transition cursor-pointer"
                               >
@@ -1899,7 +1875,6 @@ export default function StockPage() {
 =======
                                 onClick={() => setDeletingRow(r)}
                                 aria-label="ลบสต๊อก"
->>>>>>> 7d179d619b70fc05e3ad3eaa7d5cab38ba498220
                                 title="ลบ"
                                 className="inline-flex items-center justify-center rounded-xl p-1.5 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 transition cursor-pointer"
                               >

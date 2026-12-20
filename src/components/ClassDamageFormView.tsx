@@ -3196,7 +3196,7 @@ export default function ClassDamageFormView({
             <form onSubmit={(e) => void handleSaveEditItem(e)} className="mt-4 space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-extrabold mb-1">Class</label>
+                  <label className="block text-xs font-extrabold mb-1">Class *</label>
                   <select
                     value={editingItem.damageType}
                     onChange={(e) =>
@@ -3215,7 +3215,7 @@ export default function ClassDamageFormView({
 
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Order_Number (3810 / 0107 · 16 หรือ 20 หลัก)
+                    Order_Number ( 3810 / 0107 ) *
                   </label>
                   <input
                     type="text"
@@ -3238,7 +3238,7 @@ export default function ClassDamageFormView({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Service_Tag (7 หลัก)
+                    Service_Tag (7 หลัก) *
                   </label>
                   <input
                     type="text"
@@ -3280,7 +3280,7 @@ export default function ClassDamageFormView({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Type (จาก type_name)
+                    Type
                   </label>
                   <input
                     type="text"

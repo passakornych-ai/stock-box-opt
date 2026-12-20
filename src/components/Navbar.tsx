@@ -83,11 +83,11 @@ export default function Navbar({
                 STOCK BOX <span className="text-sky-500">OS</span>
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">
-                • LIVE FIFO
+                • LIVE
               </span>
             </div>
             <p className={`text-xs truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              ระบบจัดการคลังสินค้า & สต๊อกกล่องเปล่าแบบเรียลไทม์
+              ระบบจัดการสต๊อกกล่องเปล่า
             </p>
           </div>
         </div>

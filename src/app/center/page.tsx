@@ -269,7 +269,7 @@ export default function CenterHubPage() {
             </button>
           </div>
 
-          {user && (
+          {user  && (
             <div className="flex flex-wrap items-center gap-2">
               <span
                 style={softPillStyle}

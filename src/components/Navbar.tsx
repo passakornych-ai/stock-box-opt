@@ -101,7 +101,7 @@ export default function Navbar({
                   : 'bg-slate-50 border-slate-200 text-slate-700'
               }`}
             >
-              {user.role === 'admin' ? 'Admin' : 'Staff'} ({user.username}) •{' '}
+              {user.role === 'admin' ? '' : ''} ({user.username}) •{' '}
               {user.role.toUpperCase()}
             </span>
           )}

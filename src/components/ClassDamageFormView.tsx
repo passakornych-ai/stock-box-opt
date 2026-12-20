@@ -3538,7 +3538,7 @@ export default function ClassDamageFormView({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-extrabold mb-1">
-                    Service_Tag (7 หลัก ตัวพิมพ์ใหญ่)
+                    Service_Tag (7 หลัก)
                   </label>
                   <input
                     type="text"
@@ -4038,7 +4038,7 @@ export default function ClassDamageFormView({
                     onKeyDown={handlePartNameKeyDown}
                     placeholder={
                       isClassReady
-                        ? 'เลือกหรือพิมพ์ Part Name (ตัวพิมพ์ใหญ่) แล้วกด Enter...'
+                        ? 'เลือกหรือพิมพ์ Part Name แล้วกด Enter...'
                         : 'กรอกเลขที่เอกสารและเลือก Class ก่อน...'
                     }
                     style={getFieldStyle(!isClassReady)}

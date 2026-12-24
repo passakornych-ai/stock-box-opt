@@ -677,7 +677,7 @@ export default function FormCenterIssuePage() {
                   style={{ color: primaryTextColor }}
                   className="text-lg font-extrabold tracking-tight"
                 >
-                  เบิกใช้กล่อง (Issue FIFO)
+                  เบิกใช้กล่อง (Issue)
                 </h1>
                 <p style={{ color: mutedTextColor }} className="text-xs mt-0.5">
                   เลขที่เอกสาร:{' '}
@@ -767,7 +767,7 @@ export default function FormCenterIssuePage() {
                   style={{ color: secondaryTextColor }}
                   className="block text-xs font-extrabold mb-1.5"
                 >
-                  2. Lot (FIFO)
+                  2. Lot
                 </label>
                 <ComboboxInput
                   value={lotNo}

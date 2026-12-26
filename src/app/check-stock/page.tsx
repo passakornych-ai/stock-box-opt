@@ -1493,9 +1493,9 @@ export default function CheckStockPage() {
                         </button>
                       </th>
                       
-                      <th style={{ color: primaryTextColor }} className="py-3 px-4">
+                      {/* <th style={{ color: primaryTextColor }} className="py-3 px-4">
                         หมวด
-                      </th>
+                      </th> */}
                       <th style={{ color: primaryTextColor }} className="py-3 px-4">
                         Order_Number
                       </th>

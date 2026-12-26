@@ -468,7 +468,7 @@ export default function CenterHubPage() {
                       style={{ color: mutedTextColor }}
                       className="text-xs mt-1 leading-relaxed"
                     >
-                      ตรวจนับสต๊อก EMC / SNP ตาม Order_Number (3810 / 0107) พร้อม Dashboard สรุปผล
+                      ตรวจนับสต๊อก EMC / SNP 
                     </p>
                   </div>
                 </div>

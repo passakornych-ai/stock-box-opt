@@ -1480,7 +1480,7 @@ export default function CheckStockPage() {
                         #
                       </th>
 
-                      <th style={{ color: primaryTextColor }} className="py-3.5 px-4">
+                      <th style={{ color: primaryTextColor }} className="py-3 px-4">
                         <button
                           type="button"
                           onClick={() => handleToggleSort('check_date')}

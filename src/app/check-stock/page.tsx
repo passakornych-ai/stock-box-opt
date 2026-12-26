@@ -1479,6 +1479,20 @@ export default function CheckStockPage() {
                       <th style={{ color: primaryTextColor }} className="py-3 px-4">
                         #
                       </th>
+
+                      <th style={{ color: primaryTextColor }} className="py-3.5 px-4">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSort('check_date')}
+                          className={`inline-flex items-center gap-1.5 px-2 py-1 -mx-2 rounded-xl font-extrabold uppercase tracking-wider transition cursor-pointer ${
+                            darkMode ? 'hover:bg-slate-800' : 'hover:bg-slate-200/80'
+                          }`}
+                        >
+                          <span>หมวด</span>
+                          {renderSortIcon('check_date')}
+                        </button>
+                      </th>
+                      
                       <th style={{ color: primaryTextColor }} className="py-3 px-4">
                         หมวด
                       </th>

@@ -1246,7 +1246,10 @@ export default function ClassDamageFormView({
       return
     }
 
-    const dupLocal = findDuplicateOrderLocation(cleanOrder)
+        const dupLocal = findDuplicateOrderLocation(cleanOrder, {
+      excludeSavedId: editingSavedRow.id,
+    })
+
     if (dupLocal) {
       openValidationPopup(
         'Order_Number ซ้ำกัน',
